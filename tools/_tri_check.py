@@ -1,0 +1,110 @@
+# -*- coding: utf-8 -*-
+"""三方一致性核对：本地工作区 / 服务器 / GitHub。
+
+用法: python tools/_tri_check.py
+比对的是「内容 sha256」，GitHub 侧按 .gitattributes 的 LF 规范化后再算，
+否则本地 CRLF 与远端 LF 永远对不上。
+"""
+import base64
+import hashlib
+import json
+import os
+import sys
+import urllib.request
+
+import paramiko
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _env import need  # noqa: E402
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOKEN = os.environ.get("YJ_GH_TOKEN") or os.environ.get("GH_TOKEN") or ""
+REPO = os.environ.get("YJ_GH_REPO") or "xingshizhilu-1/yitian-c2"
+REMOTE = "/opt/yitian"
+
+# 服务器凭据一律从环境变量 / 项目根 .env 取，绝不写进源码。
+# 这个文件曾经硬编码 HOST/PORT/USER/PWD，而仓库当时是公开的，
+# 等于把 root 口令连同 IP 一起挂在互联网上——任何人 clone 一次
+# 就能直接登服务器。现在统一走 _env.need()，缺变量就明确报错退出，
+# 不做任何默认值兜底（有默认值等于又有了一份明文）。
+HOST = need("YJ_HOST")
+PORT = int(os.environ.get("YJ_SSH_PORT") or 22)
+USER = need("YJ_SSH_USER")
+PWD = need("YJ_SSH_PWD")
+
+FILES = [
+    "yitian/common/config.py",
+    "yitian/implant/agent.py",
+    "yitian/implant/ops.py",
+    "yitian/server/api.py",
+    "yitian/server/cli.py",
+    "yitian/server/core.py",
+    "yitian/server/delivery.py",
+    "yitian/server/listeners.py",
+    "yitian/server/registry.py",
+]
+
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def norm(raw):
+    """按 .gitattributes (* text=auto eol=lf) 规范化。"""
+    if b"\x00" in raw[:8192]:
+        return raw
+    return raw.replace(b"\r\n", b"\n")
+
+
+def local_sha(rel):
+    with open(os.path.join(ROOT, rel.replace("/", os.sep)), "rb") as fh:
+        return hashlib.sha256(norm(fh.read())).hexdigest()
+
+
+def gh_sha(rel):
+    """走 contents API 取文件（自动 base64），再算规范化 sha。"""
+    url = "https://api.github.com/repos/%s/contents/%s?ref=main" % (REPO, rel)
+    req = urllib.request.Request(url)
+    req.add_header("Authorization", "token " + TOKEN)
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("User-Agent", "yitian")
+    with _OPENER.open(req, timeout=60) as r:
+        obj = json.loads(r.read().decode("utf-8"))
+    raw = base64.b64decode(obj["content"])
+    return hashlib.sha256(norm(raw)).hexdigest()
+
+
+def main():
+    cli = paramiko.SSHClient()
+    cli.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    cli.connect(HOST, port=PORT, username=USER, password=PWD, timeout=30,
+                allow_agent=False, look_for_keys=False)
+
+    print("%-30s %-12s %-12s %-12s %s" % (
+        "文件", "本地", "服务器", "GitHub", "结论"))
+    print("-" * 88)
+    bad = 0
+    for rel in FILES:
+        _, out, _ = cli.exec_command(
+            "sha256sum %s/%s 2>/dev/null | awk '{print $1}'" % (REMOTE, rel))
+        srv = out.read().decode().strip()
+        lo = local_sha(rel)
+        try:
+            gh = gh_sha(rel)
+        except Exception as exc:
+            gh = "ERR:" + str(exc)[:20]
+        ok = (lo == srv == gh)
+        if not ok:
+            bad += 1
+        print("%-30s %-12s %-12s %-12s %s" % (
+            rel, lo[:10], srv[:10], gh[:10], "OK" if ok else "MISMATCH"))
+
+    _, out, _ = cli.exec_command("systemctl is-active yitian")
+    print("\n服务状态: " + out.read().decode().strip())
+    cli.close()
+    print("\n结论: " + ("三方完全一致" if bad == 0 else "%d 个文件不一致" % bad))
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

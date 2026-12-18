@@ -1,0 +1,11 @@
+# 统一换行符，避免 Windows 上提交后 clone 到 Linux 出现全文件 diff
+* text=auto eol=lf
+
+# 二进制：不做换行转换，也不做文本 diff
+*.pptx binary
+*.png  binary
+*.jpg  binary
+*.jks  binary
+*.exe  binary
+*.dll  binary
+*.pyz  binary

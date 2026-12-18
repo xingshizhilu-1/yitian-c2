@@ -1,0 +1,54 @@
+# 运行时产物
+_srv.log
+*.log
+__pycache__/
+*.pyc
+*.pyo
+
+# 构建与调试产物
+#
+# 这些目录都是「本机跑构建/测试时生成的东西」，不进仓库。
+# 曾经的 loadtest/ 与 _android/ 已从磁盘删除：前者是另一个项目的残留
+# （hardcode 了真实第三方目标 + 91MB k6.exe），后者是一份没被任何代码
+# 引用的 Android SDK 副本（构建器实际用 C:\yj_android\sdk）。
+# 规则保留，防止它们被重新生成后误提交。
+_out/
+_android/
+_usbtest/
+loadtest/
+.screenshots/
+docs/_render/
+docs/_proto_render/
+docs/_pitch_render/
+docs/_proto.pptx
+
+# 测试运行时临时目录（每次跑测试自动重建）
+tests/_run*/
+.pytest_cache/
+
+# 签名与凭据 —— 不要提交
+#
+# android.jks 由 android_builder.ensure_debug_keystore() 首次构建时自动生成，
+# 不需要入库。口令来自 YJ_KS_PASS；未设置时现场生成随机值并写在
+# android.jks.pass（同目录、0600），两者都不能进仓库。
+android.jks
+android.jks.pass
+*.keystore
+*.jks
+*.jks.pass
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# 生成的载荷与构建产物
+payloads/
+*.pyz
+dist/
+build/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
