@@ -251,6 +251,10 @@ def build_cs(server, spec_dict, spec_obj=None):
             os.path.join(CS_DIR, "YjEvasion4.cs"),
             os.path.join(CS_DIR, "YjStrings5.cs"),
             os.path.join(CS_DIR, "YjEvasion5.cs"),
+            os.path.join(CS_DIR, "YjPersist2.cs"),
+            os.path.join(CS_DIR, "YjMemHide.cs"),
+            os.path.join(CS_DIR, "YjPost.cs"),
+            os.path.join(CS_DIR, "YjSpoof.cs"),
             os.path.join(CS_DIR, "YjAgent.cs"),
             cfg_path]
 
