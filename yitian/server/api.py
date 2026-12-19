@@ -1973,9 +1973,16 @@ class OperatorAPI:
             body = h._body()
             if not isinstance(body, dict):
                 return h._send(400, {"error": "请求体必须是 JSON 对象"})
+            # 先卡类型再取 .strip()。传 {"host": 123} 时 123 没有 strip，
+            # 会抛 AttributeError 落到外层通用 except 变成 500，
+            # 调用方看到的是"服务器出错"而不是"你参数传错了"。
+            for k in ("host", "name", "lang", "icon", "pkg", "label"):
+                v = body.get(k)
+                if v is not None and not isinstance(v, str):
+                    return h._send(400, {"error": "%s 必须是字符串" % k})
             if not (body.get("host") or "").strip():
                 body["host"] = srv.cfg.get("default_payload_host") or ""
-            lang = (body.get("lang") or "cs").lower()
+            lang = (body.get("lang") or "cs").strip().lower()
             if lang == "cs":
                 from .cs_builder import build_cs
                 body.setdefault("icon", "")

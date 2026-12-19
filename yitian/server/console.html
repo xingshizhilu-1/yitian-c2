@@ -372,14 +372,20 @@ select option{background:var(--raise);color:var(--ink)}
     linear-gradient(45deg,transparent 50%,var(--acc) 50%),
     linear-gradient(135deg,var(--acc) 50%,transparent 50%);
 }
-/* 面板：底色/边框/圆角对齐 select option，字号对齐 hint */
+/* 面板：底色/边框/圆角对齐 select option，字号对齐 hint。
+   挂到 body 上用 fixed 定位，不再塞在 .cbox 里——回连地址那两块
+   在 .side > .sbody 内部，而 .sbody 是 overflow-y:auto、
+   .side 是 overflow:hidden，面板往下 196px 会被容器底边直接切掉，
+   输入框靠下时必须先滚动才能看全候选。 */
 .cbox-pop{
-  position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;
+  position:fixed;z-index:200;
   background:var(--raise);border:1px solid var(--hair3);border-radius:var(--r);
   box-shadow:0 8px 24px rgba(0,0,0,.55);
   padding:3px;max-height:196px;overflow-y:auto;
 }
 .cbox-pop[hidden]{display:none}
+/* 向上弹时把阴影翻过来，免得盖住上方输入框 */
+.cbox-pop.up{box-shadow:0 -8px 24px rgba(0,0,0,.55)}
 .cbox-opt{
   display:flex;align-items:baseline;gap:6px;
   padding:5px 8px;border-radius:3px;cursor:pointer;
@@ -1425,8 +1431,9 @@ details.adv:not([open]) .advbody{display:none}
               <input id="b-host" value="payload.x5m.pro" autocomplete="off"
                      spellcheck="false"
                      placeholder="域名或 IP，例如 payload.x5m.pro">
-              <button type="button" class="cbox-btn" tabindex="-1"
-                      aria-label="选择回连地址"></button>
+              <button type="button" class="cbox-btn"
+                      aria-label="选择回连地址" aria-haspopup="listbox"
+                      aria-expanded="false"></button>
             </div>
             <div class="hint" id="host-hint">填域名或 IP 都行。域名要能解析到服务端，走 CDN/反代时用域名比用 IP 稳。</div>
           </div>
@@ -1580,8 +1587,9 @@ details.adv:not([open]) .advbody{display:none}
                 <div class="cbox" id="dv-host-box">
                   <input id="dv-host" value="payload.x5m.pro" autocomplete="off"
                          spellcheck="false" placeholder="域名或 IP">
-                  <button type="button" class="cbox-btn" tabindex="-1"
-                          aria-label="选择回连地址"></button>
+                  <button type="button" class="cbox-btn"
+                          aria-label="选择回连地址" aria-haspopup="listbox"
+                          aria-expanded="false"></button>
                 </div></div>
               <div style="max-width:78px"><label>端口</label><input id="dv-port" value="18443"></div>
             </div>
@@ -3748,17 +3756,70 @@ function hostOptions() {
 }
 
 /* 自绘下拉。input 里照样随便打字，点右侧箭头才开面板。
- * 面板位置、配色、行高都跟 select 一套，不再弹系统白底列表。 */
+ * 面板位置、配色、行高都跟 select 一套，不再弹系统白底列表。
+ *
+ * 面板挂在 document.body 上，用 getBoundingClientRect() 算 fixed 坐标。
+ * 塞在 .cbox 里面会被 .sbody 的 overflow-y:auto 裁掉——回连地址就在
+ * 那个容器里，输入框靠下时候选列表直接被底边切一半。
+ *
+ * 全局监听器只装一次：所有组合框共用一个 active，谁开谁登记，
+ * 关闭时清空。这样重复调用 bindCombo 也不会堆监听器。
+ */
+let _comboActive = null;
+
+document.addEventListener("mousedown", ev => {
+  const a = _comboActive;
+  if (!a) return;
+  // 点面板内部（选项自己处理）、点输入框、点箭头按钮，都不算"点外面"。
+  // 点输入框也要收起——以前点它不关，面板一直挡着下面的内容。
+  if (a.pop.contains(ev.target)) return;
+  if (a.box.contains(ev.target)) { a.close(); return; }
+  a.close();
+}, true);
+
+// 窗口尺寸变了或页面滚了，fixed 坐标就失效了，直接收起，别让面板飘在错位处
+window.addEventListener("resize", () => { if (_comboActive) _comboActive.close(); });
+window.addEventListener("scroll", () => { if (_comboActive) _comboActive.close(); }, true);
+
 function bindCombo(boxId, inputId) {
   const box = $(boxId);
   const inp = $(inputId);
   if (!box || !inp) return;
   const btn = box.querySelector(".cbox-btn");
+  if (!btn) return;
+  // 已经绑过就别再绑一遍，否则 btn.onclick 被覆盖、input 监听器叠加
+  if (box.dataset.comboBound) return;
+  box.dataset.comboBound = "1";
 
   const close = () => {
-    const pop = box.querySelector(".cbox-pop");
-    if (pop) pop.remove();
+    if (box._pop) {
+      box._pop.remove();
+      box._pop = null;
+    }
     box.classList.remove("on");
+    btn.setAttribute("aria-expanded", "false");
+    if (_comboActive && _comboActive.box === box) _comboActive = null;
+  };
+
+  /* 面板定位：默认向下弹；下方空间不够就向上弹。
+     宽度跟着输入框，左右夹在视口内，避免靠右的投递面板溢出。 */
+  const place = (pop) => {
+    const r = inp.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const w = r.width;
+    let left = r.left;
+    if (left + w > vw - 8) left = Math.max(8, vw - 8 - w);
+    pop.style.width = w + "px";
+    pop.style.left = left + "px";
+
+    // 先贴到下方量高度，再决定要不要翻上去
+    pop.style.top = (r.bottom + 4) + "px";
+    pop.classList.remove("up");
+    const ph = pop.offsetHeight;
+    if (r.bottom + 4 + ph > vh - 8 && r.top - 4 - ph >= 8) {
+      pop.style.top = (r.top - 4 - ph) + "px";
+      pop.classList.add("up");
+    }
   };
 
   const open = () => {
@@ -3777,8 +3838,12 @@ function bindCombo(boxId, inputId) {
         (o.note ? "<span>" + esc(o.note) + "</span>" : "") + "</div>"
       ).join("");
     }
-    box.appendChild(pop);
+    document.body.appendChild(pop);
+    box._pop = pop;
     box.classList.add("on");
+    btn.setAttribute("aria-expanded", "true");
+    place(pop);
+    _comboActive = { box: box, pop: pop, close: close };
 
     pop.querySelectorAll(".cbox-opt[data-v]").forEach(el => {
       el.onmousedown = ev => {
@@ -3795,17 +3860,18 @@ function bindCombo(boxId, inputId) {
 
   btn.onclick = ev => {
     ev.stopPropagation();
-    if (box.querySelector(".cbox-pop")) close(); else open();
+    if (box._pop) close(); else open();
   };
 
-  // 面板开着时点外面就收起。用 mousedown 而不是 click，
-  // 这样点到别的输入框能立刻聚焦，不用点两下。
-  document.addEventListener("mousedown", ev => {
-    if (!box.contains(ev.target)) close();
-  });
-
   inp.addEventListener("keydown", ev => {
-    if (ev.key === "Escape") close();
+    if (ev.key === "Escape") { close(); return; }
+    // 下箭头开面板，键盘也能用；已开时交给面板内的方向键
+    if (ev.key === "ArrowDown" && !box._pop) {
+      ev.preventDefault();
+      open();
+      const first = box._pop && box._pop.querySelector(".cbox-opt[data-v]");
+      if (first) first.classList.add("hl");
+    }
   });
   // 输入框内容变了就收起面板，避免候选和实际值对不上
   inp.addEventListener("input", () => close());
