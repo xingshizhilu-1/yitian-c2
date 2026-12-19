@@ -455,23 +455,57 @@ def _persist_service(cmdline):
 # 在，系统出事的那一刻才被拉起，静态看没有任何周期任务。
 
 _EVT_TRIGGERS = {
-    "boot": ("System", "*[System[EventID=1]]",
-             "内核启动完成（每次开机一次）", True),
+    # 开机。原写 EventID=1 是错的——System/1 是 Kernel-General 的
+    # 「系统时间已变更」，跟开机无关，等于装了条时间变更触发器还占着
+    # boot 的名字。真正的「操作系统已启动」是 Kernel-General 的 12 号。
+    "boot": ("System",
+             "*[System[EventID=12 and Provider[@Name='Microsoft-Windows-Kernel-General']]]",
+             "操作系统启动（每次开机一次）", True),
     "logon": ("System", "*[System[(EventID=7001 or EventID=7002)]]",
               "用户登录 / 注销（含远程桌面）", False),
-    "power": ("Microsoft-Windows-Kernel-Power/Operational", "*[System[EventID=107]]",
+    # 睡眠恢复。原来写的 Microsoft-Windows-Kernel-Power/Operational
+    # 这个通道根本不存在——Kernel-Power 只往 System / Diagnostic /
+    # Thermal-* 写，日志里 RecordCount 为 0 且 wevtutil 直接报
+    # 「channel could not be found」。107 实际就在 System 通道。
+    "power": ("System",
+              "*[System[EventID=107 and Provider[@Name='Microsoft-Windows-Kernel-Power']]]",
               "从睡眠/休眠恢复（笔记本合盖唤醒即触发）", True),
     "net": ("Microsoft-Windows-NetworkProfile/Operational", "*[System[EventID=10000]]",
             "接入新网络（换 WiFi / 插网线 / VPN 连上）", False),
-    "usb": ("Microsoft-Windows-DriverFrameworks-UserMode/Operational",
-            "*[System[EventID=2003]]", "USB 设备插入", True),
+    # 设备接入。DriverFrameworks-UserMode/Operational 通道在本机
+    # RecordCount 为空（通道存在但没启用），2003 一条都捞不到。
+    # Kernel-PnP/Configuration 的 400「设备已配置」是启用的，
+    # 本机实测 127 条，USB 盘、键鼠、虚拟光驱都走这条。
+    "usb": ("Microsoft-Windows-Kernel-PnP/Configuration", "*[System[EventID=400]]",
+            "设备接入（USB 盘 / 外设插上）", True),
+    # 远程桌面。LocalSessionManager 的 25 号在本机 0 条，实际
+    # 有数据的是 21（会话登录成功）/ 24（会话断开）/ 42（会话锁定）。
+    # 21 覆盖「RDP 连进来」，比 25 可靠。
     "rdp": ("Microsoft-Windows-TerminalServices-LocalSessionManager/Operational",
-            "*[System[EventID=25]]", "远程桌面会话重连", True),
+            "*[System[EventID=21]]", "远程桌面登录成功", False),
+    # 时间变更。原写 Provider='Microsoft-Windows-Kernel-TimeService'
+    # 是错的，本机 0 条。时间变更的实际 Provider 是 Kernel-General。
     "timesync": ("System",
-                 "*[System[EventID=1 and Provider[@Name='Microsoft-Windows-Kernel-TimeService']]]",
-                 "系统校时之后", True),
-    "crash": ("System", "*[System[EventID=1000]]",
-              "应用崩溃（借别人的崩溃顺手起一次）", True),
+                 "*[System[EventID=1 and Provider[@Name='Microsoft-Windows-Kernel-General']]]",
+                 "系统时间被修改（快照恢复 / 校时之后）", True),
+    # 服务崩溃。1000 在 Application 通道（应用崩溃），System 里没有。
+    # System 的服务意外终止是 7034，本机有数据。
+    "crash": ("System",
+              "*[System[EventID=7034 and Provider[@Name='Service Control Manager']]]",
+              "服务意外终止（借别人的崩溃顺手起一次）", True),
+}
+
+# 时间型触发器。事件触发是「系统出事那一刻才被拉起」，覆盖不到
+# 「一直没人动、也没出任何事」的场景——机器锁屏挂着不动，事件型
+# 触发器一条都不会响。时间型补的就是这个洞。
+#
+# 粒度故意不做每分钟：计划任务库里一个 1 分钟间隔的条目是最响的
+# 静态特征，而且每次拉起都会在任务计划程序里留一条历史。5 分钟是
+# 「保证活着」和「不显眼」的折中，配合单实例 Mutex，多拉起的立刻退出。
+_TIME_SPECS = {
+    "minute": (["/sc", "minute", "/mo", "5"], "每 5 分钟"),
+    "hourly": (["/sc", "hourly"], "每小时"),
+    "daily":  (["/sc", "daily", "/st", "09:00"], "每天 09:00"),
 }
 
 
@@ -486,6 +520,28 @@ def _evt_prefix():
         h = (h * 131 + ord(ch)) & 0xFFFFFFFF
     tail = "".join(chr(ord("A") + (h >> (i * 5)) % 26) for i in range(3))
     return "MicrosoftEdgeUpdateTask%s%d" % (tail, h % 100)
+
+
+def _evt_add_time(spec, cmdline, ru=None):
+    """装一条时间型触发器（/sc minute|hourly|daily）。返回说明串。"""
+    if spec not in _TIME_SPECS:
+        raise RuntimeError("没有这个时间粒度: %s（可用 %s）"
+                           % (spec, ", ".join(sorted(_TIME_SPECS))))
+    extra, desc = _TIME_SPECS[spec]
+    name = "%s_time_%s" % (_evt_prefix(), spec)
+    _run(["schtasks", "/delete", "/tn", name, "/f"])
+    if len(cmdline) > 255:
+        raise RuntimeError("启动命令行过长（%d 字符），schtasks /tr 上限 261"
+                           % len(cmdline))
+    user = ru or os.environ.get("USERNAME") or ""
+    args = ["schtasks", "/create", "/tn", name, "/tr", cmdline] + extra + ["/F"]
+    if user:
+        args += ["/RU", user]
+    rc, out = _run(args)
+    if rc != 0:
+        raise RuntimeError("时间触发 %s 失败: %s" % (spec, (out or "").strip()[:160]))
+    _mark("time_" + spec, {"name": name, "spec": spec})
+    return "时间触发 %s -> %s" % (desc, name)
 
 
 def _evt_add_one(key, cmdline, ru=None):
@@ -507,10 +563,23 @@ def _evt_add_one(key, cmdline, ru=None):
     if user:
         args += ["/RU", user]
     rc, out = _run(args)
+
+    # 非管理员指定 /RU SYSTEM 会被直接拒（Access is denied），但这条触发器
+    # 本身对普通用户身份照样能装。降级重试一次，别让整个 all 因为这一条崩掉。
+    if rc != 0 and user and user.upper() == "SYSTEM":
+        args2 = [a for a in args]
+        i = args2.index("/RU")
+        del args2[i:i + 2]
+        args2 += ["/RU", os.environ.get("USERNAME") or ""]
+        rc, out = _run(args2)
+        if rc == 0:
+            user = os.environ.get("USERNAME") or ""
+            out = (out or "") + "（非管理员，降级为当前用户）"
+
     if rc != 0:
         raise RuntimeError("%s 失败: %s" % (key, (out or "").strip()[:160]))
     _mark("evt_" + key, {"name": name, "channel": chan, "xpath": xpath})
-    return "%s -> %s（通道 %s）" % (desc, name, chan)
+    return "%s -> %s（通道 %s，身份 %s）" % (desc, name, chan, user or "-")
 
 
 def _evt_add_process(cmdline):
@@ -528,11 +597,29 @@ def _evt_add_process(cmdline):
     """
     name = "%s_proc" % _evt_prefix()
     mutex = _mutex_name()
+
+    # 拆出 exe 与参数。原来直接 strip('"') 整串丢给 -FilePath，路径带空格
+    # 或后面跟了参数时 Start-Process 会报错——它把整串当文件名。
+    raw = cmdline.strip()
+    if raw.startswith('"'):
+        end = raw.find('"', 1)
+        exe = raw[1:end] if end > 0 else raw.strip('"')
+        rest = raw[end + 1:].strip() if end > 0 else ""
+    else:
+        parts = raw.split(" ", 1)
+        exe = parts[0]
+        rest = parts[1].strip() if len(parts) > 1 else ""
+
     # PowerShell 探测命名对象：WMI 的 CommandLineEventConsumer 只能执行
     # 命令行，没有条件判断能力；cmd 的 if exist 只能判文件，判不了 Mutex。
+    if rest:
+        launch = ("Start-Process -FilePath '%s' -ArgumentList '%s' -WindowStyle Hidden"
+                  % (_ps_quote_body(exe), _ps_quote_body(rest)))
+    else:
+        launch = "Start-Process -FilePath '%s' -WindowStyle Hidden" % _ps_quote_body(exe)
+
     ps = ("$m=$null;try{$m=[System.Threading.Mutex]::OpenExisting('%s');"
-          "$m.Dispose();exit}catch{};Start-Process -FilePath '%s' -WindowStyle Hidden"
-          % (mutex, cmdline.strip('"')))
+          "$m.Dispose();exit}catch{};%s" % (_ps_quote_body(mutex), launch))
     enc = base64.b64encode(ps.encode("utf-16-le")).decode()
     action = ('powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden '
               '-EncodedCommand %s' % enc)
@@ -570,6 +657,15 @@ def _ps_quote(s):
     return "'" + s.replace("'", "''") + "'"
 
 
+def _ps_quote_body(s):
+    """同上，但不加外层引号——调用处已经手写了引号。
+
+    单独留这个函数是为了让调用点读起来一致：拼 PowerShell 片段时统一走
+    这里转义，避免有的地方转了有的地方没转。
+    """
+    return s.replace("'", "''")
+
+
 def _mutex_name():
     """与 C# 侧 Util.MutexName() 同构：build 派生的 GUID 形态。"""
     import hashlib
@@ -589,7 +685,16 @@ def evt_persist(action="list", trigger="", cmdline=None, ru=None):
     cmdline = cmdline or _launch_cmd()
     key = (trigger or "process").lower()
 
+    # 时间型：trigger=minute / hourly / daily
+    if key in _TIME_SPECS:
+        try:
+            return _evt_add_time(key, cmdline, ru), True
+        except Exception as exc:
+            return "时间触发 %s 失败: %s" % (key, exc), False
+
     if key == "all":
+        # all 同时铺事件型与时间型：事件型覆盖「系统出事」，时间型兜底
+        # 「什么都没发生但需要保活」。两类互不依赖，任一存活即可。
         order = ["boot", "logon", "power", "net", "usb", "process"]
         lines, ok = [], 0
         for k in order:
@@ -601,17 +706,26 @@ def evt_persist(action="list", trigger="", cmdline=None, ru=None):
                 ok += 1
             except Exception as exc:
                 lines.append("  %s 失败: %s" % (k, exc))
-        return "事件触发驻留 %d/%d 条:\n%s" % (ok, len(order), "\n".join(lines)), ok > 0
+        try:
+            lines.append("  " + _evt_add_time("minute", cmdline, ru))
+            ok += 1
+        except Exception as exc:
+            lines.append("  minute 失败: %s" % exc)
+        return "事件触发驻留 %d/%d 条:\n%s" % (ok, len(order) + 1, "\n".join(lines)), ok > 0
 
     try:
         if key == "process":
             return _evt_add_process(cmdline), True
         if key not in _EVT_TRIGGERS:
-            return ("没有这个触发器: %s（可选 %s / process / all）"
+            return ("没有这个触发器: %s（可选 %s / process / minute / hourly / daily / all）"
                     % (key, ", ".join(sorted(_EVT_TRIGGERS)))), False
         return _evt_add_one(key, cmdline, ru), True
     except Exception as exc:
-        return "%s 失败: %s" % (key, exc), False
+        msg = str(exc)
+        # _evt_add_one 抛的串已经带了 "<key> 失败: " 前缀，别再叠一层
+        if msg.startswith("%s 失败" % key):
+            return msg, False
+        return "%s 失败: %s" % (key, msg), False
 
 
 def _evt_list():
@@ -639,7 +753,10 @@ def _evt_list():
     for k in sorted(_EVT_TRIGGERS):
         lines.append("  %-10s %s" % (k, _EVT_TRIGGERS[k][2]))
     lines.append("  %-10s %s" % ("process", "进程创建（WMI 外延事件，任何程序启动都触发）"))
-    lines.append("  %-10s %s" % ("all", "一次装 boot/logon/power/net/usb 五条"))
+    lines += ["", "时间触发（事件型覆盖不到「什么都没发生」的时候）:"]
+    for k in sorted(_TIME_SPECS):
+        lines.append("  %-10s %s" % (k, _TIME_SPECS[k][1]))
+    lines.append("  %-10s %s" % ("all", "事件型全装 + minute 兜底"))
     return "\n".join(lines)
 
 
@@ -665,7 +782,9 @@ def _evt_del(trigger=""):
               % (pre, pre, pre)])
         done.append("WMI 订阅")
     else:
-        name = "%s_%s" % (pre, trigger)
+        # 时间型的任务名是 <pre>_time_<spec>，不是 <pre>_<trigger>
+        name = ("%s_time_%s" % (pre, trigger)) if trigger in _TIME_SPECS \
+            else ("%s_%s" % (pre, trigger))
         _run(["schtasks", "/delete", "/tn", name, "/f"])
         done.append(name)
         if trigger == "process":

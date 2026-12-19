@@ -170,6 +170,17 @@ def ts_hijack(src=0, dst=0):
         return "\n".join(out) + "\n"
 
     args = "%d /dest:%d" % (src, dst)
+
+    # tscon 免密接管别的会话要 SYSTEM。普通用户跑下去只会静默失败，
+    # 还在事件日志里留一条「会话重定向被拒」，不如提前说清楚。
+    is_admin = False
+    try:
+        is_admin = bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        pass
+    if not is_admin:
+        out.append("[WARN] 当前不是管理员。tscon 免密接管要 SYSTEM 权限，"
+                   "这次多半会失败——先提权再执行。")
     out.append("执行 : tscon.exe %s" % args)
     try:
         p = subprocess.run([exe] + args.split(), capture_output=True, timeout=20)

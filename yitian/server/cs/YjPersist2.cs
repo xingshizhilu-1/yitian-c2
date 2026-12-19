@@ -81,11 +81,14 @@ namespace Yj
         }
 
         public static readonly Trigger[] Triggers = new Trigger[] {
-            // 内核启动完成。比「登录」更早，服务账户就能跑起来。
+            // 开机。原写 EventID=1 是错的：System/1 是 Kernel-General 的
+            // 「系统时间已变更」，跟开机一点关系都没有，装了等于占着 boot
+            // 的名字挂了个时间变更触发器。真正的「操作系统已启动」是
+            // Kernel-General 的 12 号，本机实测有数据。
             new Trigger { Key = "boot",
                 Channel = "System",
-                XPath = "*[System[EventID=1]]",
-                Desc = "内核启动完成（每次开机一次）",
+                XPath = "*[System[EventID=12 and Provider[@Name='Microsoft-Windows-Kernel-General']]]",
+                Desc = "操作系统启动（每次开机一次）",
                 Level = "boot" },
 
             // 用户登录。7001 在 System 通道，不需要开登录审核。
@@ -95,11 +98,13 @@ namespace Yj
                 Desc = "用户登录 / 注销（含远程桌面）",
                 Level = "user" },
 
-            // 从睡眠恢复。107 是 Kernel-Power 的「系统已从睡眠状态恢复」。
-            // 笔记本合盖再打开就是一次，触发点非常自然。
+            // 从睡眠恢复。原来写的 Microsoft-Windows-Kernel-Power/Operational
+            // 这个通道压根不存在——Kernel-Power 只往 System / Diagnostic /
+            // Thermal-* 写，wevtutil 查它会直接报 channel could not be found。
+            // 107 实际在 System 通道，带上 Provider 条件避免撞号。
             new Trigger { Key = "power",
-                Channel = "Microsoft-Windows-Kernel-Power/Operational",
-                XPath = "*[System[EventID=107]]",
+                Channel = "System",
+                XPath = "*[System[EventID=107 and Provider[@Name='Microsoft-Windows-Kernel-Power']]]",
                 Desc = "从睡眠/休眠恢复（笔记本合盖唤醒即触发）",
                 Level = "boot" },
 
@@ -110,38 +115,71 @@ namespace Yj
                 Desc = "接入新网络（换 WiFi / 插网线 / VPN 连上）",
                 Level = "user" },
 
-            // USB 设备到达。2003 是 DriverFrameworks 的用户模式设备到达事件。
+            // 设备接入。DriverFrameworks-UserMode/Operational 通道虽然存在
+            // 但没启用，2003 一条都捞不到（实测 0 条）。Kernel-PnP/Configuration
+            // 的 400「设备已配置」是启用的，本机 127 条，U 盘、键鼠、
+            // 虚拟光驱全都走这条，命中面比原来宽。
             new Trigger { Key = "usb",
-                Channel = "Microsoft-Windows-DriverFrameworks-UserMode/Operational",
-                XPath = "*[System[EventID=2003]]",
-                Desc = "USB 设备插入",
+                Channel = "Microsoft-Windows-Kernel-PnP/Configuration",
+                XPath = "*[System[EventID=400]]",
+                Desc = "设备接入（USB 盘 / 外设插上）",
                 Level = "boot" },
 
-            // 工作站解锁。4801 在 Security 通道且默认关闭审核，
-            // 换成 7001 已覆盖登录；这里用 TerminalServices 的会话重连
-            // 补一个「远程桌面重新连上」的点。
+            // 远程桌面。25 号在本机是 0 条，实际有数据的是 21（会话登录成功）
+            // / 24（会话断开）/ 42（会话锁定）。21 覆盖「RDP 连进来」，
+            // 比 25 可靠得多。
             new Trigger { Key = "rdp",
                 Channel = "Microsoft-Windows-TerminalServices-LocalSessionManager/Operational",
-                XPath = "*[System[EventID=25]]",
-                Desc = "远程桌面会话重连",
-                Level = "boot" },
+                XPath = "*[System[EventID=21]]",
+                Desc = "远程桌面登录成功",
+                Level = "user" },
 
-            // 系统时间被大幅调整。1 号是 Kernel-General 的时间变更，
-            // 常出现在时区切换、虚拟机快照恢复、NTP 校时之后。
+            // 系统时间被大幅调整。原来写 Provider='Microsoft-Windows-Kernel-TimeService'
+            // 是错的，本机 0 条。时间变更的实际 Provider 是 Kernel-General。
             new Trigger { Key = "timesync",
                 Channel = "System",
                 XPath = "*[System[EventID=1 and Provider[@Name='Microsoft-Windows-Kernel-General']]]",
                 Desc = "系统时间被修改（快照恢复 / 校时之后）",
                 Level = "boot" },
 
-            // 服务意外终止。7034 是「服务意外终止」，本马被查杀后
-            // 若还有别的驻留点也会产生类似事件，作为兜底补起。
+            // 服务意外终止。1000 是 Application 通道的应用崩溃，System 里
+            // 根本没有这个 ID。System 的服务意外终止是 7034，本机有数据。
             new Trigger { Key = "crash",
                 Channel = "System",
-                XPath = "*[System[EventID=1000]]",
-                Desc = "应用崩溃（借别人的崩溃顺手起一次）",
+                XPath = "*[System[EventID=7034 and Provider[@Name='Service Control Manager']]]",
+                Desc = "服务意外终止（借别人的崩溃顺手起一次）",
                 Level = "boot" },
         };
+
+        // 时间型触发器。
+        //
+        // 事件型是「系统出事那一刻才被拉起」，覆盖不到「机器锁屏挂着不动、
+        // 什么都没发生」——那种状态下事件型一条都不会响。时间型补的就是
+        // 这个洞。
+        //
+        // 粒度故意不做每分钟：计划任务库里一个 1 分钟间隔的条目是最响的
+        // 静态特征，而且每次拉起都在任务计划程序里留一条历史。5 分钟是
+        // 「保证活着」和「不显眼」的折中，配合单实例 Mutex，多拉起的立刻退。
+        public class TimeSpec
+        {
+            public string Key;
+            public string Args;
+            public string Desc;
+        }
+
+        public static readonly TimeSpec[] TimeSpecs = new TimeSpec[] {
+            new TimeSpec { Key = "minute", Args = "/sc minute /mo 5", Desc = "每 5 分钟" },
+            new TimeSpec { Key = "hourly", Args = "/sc hourly", Desc = "每小时" },
+            new TimeSpec { Key = "daily",  Args = "/sc daily /st 09:00", Desc = "每天 09:00" },
+        };
+
+        static TimeSpec FindTime(string key)
+        {
+            for (int i = 0; i < TimeSpecs.Length; i++)
+                if (string.Equals(TimeSpecs[i].Key, key, StringComparison.OrdinalIgnoreCase))
+                    return TimeSpecs[i];
+            return null;
+        }
 
         static Trigger Find(string key)
         {
@@ -191,8 +229,7 @@ namespace Yj
             if (action == "del") { Del(key, emit); return; }
             if (action == "add") { Add(key, args, emit); return; }
 
-            E(emit, "未知 action: " + action + "（可用 add / del / list）");
-        }
+            E(emit, "未知 action: " + action + "（可用 add / del / list）");        }
 
         // ---------------------------------------------------------- list --
         static void List(Executor.EmitFn emit)
@@ -240,7 +277,14 @@ namespace Yj
                 sb.AppendLine("  " + t.Key.PadRight(10) + t.Desc);
             }
             sb.AppendLine("  process   进程创建（WMI 外延事件，任何程序启动都触发）");
-            sb.AppendLine("  all       一次装 boot/logon/power/net/usb 五条，覆盖最广");
+            sb.AppendLine("");
+            sb.AppendLine("时间触发（事件型覆盖不到「什么都没发生」的时候）:");
+            for (int i = 0; i < TimeSpecs.Length; i++)
+            {
+                TimeSpec ts = TimeSpecs[i];
+                sb.AppendLine("  " + ts.Key.PadRight(10) + ts.Desc);
+            }
+            sb.AppendLine("  all       事件型全装 + minute 兜底");
             W(emit, sb.ToString());
         }
 
@@ -261,16 +305,20 @@ namespace Yj
 
             if (key == "all")
             {
+                // all 同时铺事件型与时间型：事件型覆盖「系统出事」，时间型
+                // 兜底「什么都没发生但需要保活」。两类互不依赖，任一存活即可。
                 string[] order = { "boot", "logon", "power", "net", "usb", "process" };
                 for (int i = 0; i < order.Length; i++)
                 {
                     string one = AddOne(order[i], self, args, log);
                     if (one.Length > 0) log.Add("  " + order[i] + ": " + one);
                 }
+                string tm = AddTime("minute", self, args, log);
+                if (tm.Length > 0) log.Add("  minute: " + tm);
                 int ok = 0;
                 for (int i = 0; i < log.Count; i++)
                     if (log[i].IndexOf("失败", StringComparison.Ordinal) < 0) ok++;
-                W(emit, "事件触发驻留 " + ok + "/" + order.Length + " 条:\n" +
+                W(emit, "事件触发驻留 " + ok + "/" + (order.Length + 1) + " 条:\n" +
                         string.Join("\n", log.ToArray()));
                 return;
             }
@@ -282,10 +330,20 @@ namespace Yj
                 return;
             }
 
+            // 时间型：trigger=minute / hourly / daily
+            if (FindTime(key) != null)
+            {
+                string r2 = AddTime(key, self, args, log);
+                if (log.Count > 0) r2 += "\n  " + string.Join("\n  ", log.ToArray());
+                W(emit, key + ": " + r2);
+                return;
+            }
+
             Trigger t = Find(key);
             if (t == null)
             {
-                E(emit, "没有这个触发器: " + key + "（evtpersist action=list 看全部）");
+                E(emit, "没有这个触发器: " + key +
+                        "（evtpersist action=list 看全部，时间型可用 minute / hourly / daily）");
                 return;
             }
             string res = AddOne(key, self, args, log);
@@ -329,12 +387,63 @@ namespace Yj
                          " /RU \"" + ru + "\" /F";
             string outp = Util.RunCapture("schtasks.exe", cmd, 25000).Trim();
 
+            // 非管理员指定 /RU SYSTEM 会被直接拒（Access is denied），
+            // 但这条触发器本身对普通用户身份照样能装。降级重试一次，
+            // 别让整个 all 因为这一条崩掉。
+            bool denied = outp.IndexOf("Access is denied", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                          outp.IndexOf("拒绝访问", StringComparison.Ordinal) >= 0;
+            if (denied && string.Equals(ru, "SYSTEM", StringComparison.OrdinalIgnoreCase))
+            {
+                string ru2 = Environment.UserName;
+                string cmd2 = "/create /tn \"" + tn + "\" /tr " + tr +
+                              " /sc ONEVENT /EC \"" + t.Channel + "\" /MO \"" + t.XPath + "\"" +
+                              " /RU \"" + ru2 + "\" /F";
+                outp = Util.RunCapture("schtasks.exe", cmd2, 25000).Trim();
+                if (outp.IndexOf("成功", StringComparison.Ordinal) >= 0 ||
+                    outp.IndexOf("SUCCESS", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return "已装 " + tn + "  通道 " + t.Channel + "  XPath " + t.XPath +
+                           "  身份 " + ru2 + "（非管理员，从 SYSTEM 降级）";
+                }
+            }
+
             if (outp.IndexOf("成功", StringComparison.Ordinal) >= 0 ||
                 outp.IndexOf("SUCCESS", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 return "已装 " + tn + "  通道 " + t.Channel + "  XPath " + t.XPath +
                        "  身份 " + ru;
             }
+            return "失败: " + outp.Replace("\r\n", " ").Replace("\n", " ");
+        }
+
+        /// <summary>装一条时间型触发器，返回结果摘要。</summary>
+        static string AddTime(string key, string self, Dictionary<string, object> args,
+                              List<string> log)
+        {
+            TimeSpec ts = FindTime(key);
+            if (ts == null) return "失败: 未知时间粒度 " + key;
+
+            string tn = NamePrefix() + "_time_" + ts.Key;
+            string ru = S(args, "ru", Environment.UserName);
+            if (ru.Length == 0) ru = Environment.UserName;
+
+            try { Util.RunCapture("schtasks.exe", "/delete /tn \"" + tn + "\" /f", 10000); }
+            catch (Exception) { }
+
+            string tr = "\"" + self + "\"";
+            if (tr.Length > 255)
+            {
+                log.Add("路径过长（" + tr.Length + " 字符），改用短路径");
+                try { tr = "\"" + ShortPath(self) + "\""; }
+                catch (Exception) { }
+            }
+
+            string cmd = "/create /tn \"" + tn + "\" /tr " + tr + " " + ts.Args +
+                         " /RU \"" + ru + "\" /F";
+            string outp = Util.RunCapture("schtasks.exe", cmd, 25000).Trim();
+            if (outp.IndexOf("成功", StringComparison.Ordinal) >= 0 ||
+                outp.IndexOf("SUCCESS", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "已装 " + tn + "  " + ts.Desc + "  身份 " + ru;
             return "失败: " + outp.Replace("\r\n", " ").Replace("\n", " ");
         }
 
