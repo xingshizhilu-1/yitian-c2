@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
 """用修正后的 XPath 实测命中情况（从源码里读，不手抄）。"""
 import io
+import os
 import re
 import subprocess
 import sys
 
-ROOT = r"h:\Allen\倚天剑"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def load_ops():
-    src = io.open(ROOT + r"\yitian\implant\ops.py", encoding="utf-8").read()
+    src = io.open(os.path.join(ROOT, "yitian", "implant", "ops.py"),
+                  encoding="utf-8").read()
     blk = src.split("_EVT_TRIGGERS = {", 1)[1].split("\n}", 1)[0]
     out = []
     # 形如  "key": ("Channel",\n "*[XPath]",\n "desc", True),
