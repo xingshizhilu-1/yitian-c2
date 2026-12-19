@@ -636,6 +636,7 @@ namespace Yj
                     case "memhide": MemHide.Cmd(args, emit); return;
                     case "loot": Post.Cmd(args, emit); return;
                     case "syscall": Spoof.Cmd(args, emit); return;
+                    case "kernel": Kernel.Cmd(args, emit); return;
                     case "lsassdump": CmdLsassDump(args, emit); return;
                     case "samdump": CmdSamDump(args, emit); return;
                     case "wdigest": CmdWdigest(args, emit); return;
