@@ -207,8 +207,18 @@ def main():
 
 
 def _git(args, timeout=120):
-    p = subprocess.run(["git"] + args, cwd=ROOT, capture_output=True, text=True,
-                       errors="surrogateescape", timeout=timeout)
+    """跑一条 git 命令。超时和缺 git 都吞掉，返回非 0。
+
+    同步失败不该让整个推送流程崩掉——内容已经在 GitHub 上了，
+    本地指针只是个记账问题，事后手动补一条命令就行。
+    """
+    try:
+        p = subprocess.run(["git"] + args, cwd=ROOT, capture_output=True,
+                           text=True, errors="surrogateescape", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 1, "git %s 超时 %ds" % (" ".join(args), timeout)
+    except Exception as exc:
+        return 1, "git %s 出错: %s" % (" ".join(args), exc)
     return p.returncode, ((p.stdout or "") + (p.stderr or "")).strip()
 
 
@@ -219,23 +229,25 @@ def sync_local(sha):
     本地再造一个 sha 必然不同，两边立刻分叉，下次核对全是假差异。
 
     正确做法是把远端的对象拉进本地对象库，然后直接把分支指针指过去。
-    fetch 走 HTTPS，本机 schannel 握手被中间设备打断过，所以显式带上
-    系统代理；代理不通再退回直连试一次。
+    fetch 走 HTTPS，本机 schannel 握手被中间设备打断过，直连会超时
+    120 秒然后卡死整个脚本，所以先试代理，代理不行再直连。
     """
     print("")
     print("--- 本地指针同步 ---")
 
     proxy = _proxy_url()
-    ok, out = _git(["fetch", "origin", BRANCH])
-    if ok != 0 and proxy:
-        print("  直连 fetch 失败，改走代理 %s" % proxy)
-        env_ok, env_out = _git_with_proxy(proxy, ["fetch", "origin", BRANCH])
-        ok, out = env_ok, env_out
+    ok, out = 1, ""
+    if proxy:
+        ok, out = _git_with_proxy(proxy, ["fetch", "origin", BRANCH])
+    if ok != 0:
+        if proxy:
+            print("  代理 %s 不通，退回直连" % proxy)
+        ok, out = _git(["fetch", "origin", BRANCH], timeout=45)
     if ok != 0:
         print("  [WARN] fetch 失败，本地指针没动。远端是对的，只是本地 git log 看不到。")
         if out:
             print("         %s" % out.splitlines()[0][:150])
-        print("         手动补：git fetch origin %s && git merge --ff-only FETCH_HEAD" % BRANCH)
+        print("         手动补：git fetch origin %s && git reset --mixed FETCH_HEAD" % BRANCH)
         return False
 
     head_rc, head = _git(["rev-parse", "HEAD"])
@@ -296,13 +308,19 @@ def _proxy_url():
     return "http://" + server
 
 
-def _git_with_proxy(proxy, args, timeout=180):
+def _git_with_proxy(proxy, args, timeout=60):
     env = dict(os.environ)
     env["HTTPS_PROXY"] = proxy
     env["HTTP_PROXY"] = proxy
     env["ALL_PROXY"] = proxy
-    p = subprocess.run(["git"] + args, cwd=ROOT, capture_output=True, text=True,
-                       errors="surrogateescape", timeout=timeout, env=env)
+    try:
+        p = subprocess.run(["git"] + args, cwd=ROOT, capture_output=True,
+                           text=True, errors="surrogateescape", timeout=timeout,
+                           env=env)
+    except subprocess.TimeoutExpired:
+        return 1, "git %s 超时 %ds" % (" ".join(args), timeout)
+    except Exception as exc:
+        return 1, "git %s 出错: %s" % (" ".join(args), exc)
     return p.returncode, ((p.stdout or "") + (p.stderr or "")).strip()
 
 
