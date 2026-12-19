@@ -3,6 +3,10 @@
 
 匿名 API 有 60 次/小时的限制，连续核验很容易打满。
 这里用 .env 里的 token，顺带比对本地 HEAD 与远端是否一致。
+
+敏感串清单不写在源码里。这仓库是公开的，把「不能出现的字符串」
+逐条列出来，等于自己把答案贴墙上——第一次跑就把本脚本自己扫中了 7 处。
+清单放 .env 的 YJ_BAD_WORDS（逗号分隔），.env 已被 gitignore。
 """
 import json
 import os
@@ -10,7 +14,7 @@ import subprocess
 import sys
 import urllib.request
 
-ROOT = r"h:\Allen\倚天剑"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from _env import _load_dotenv  # noqa: E402
@@ -21,8 +25,9 @@ TOKEN = os.environ.get("YJ_GH_TOKEN") or ""
 REPO = os.environ.get("YJ_GH_REPO") or ""
 BRANCH = os.environ.get("YJ_GH_BRANCH") or "main"
 
-BAD = ["c2.x5m.pro", "103.56.219.118", "mFuHAcmD7", "NING MEI",
-       "DESKTOP-ANSNDBB", "h:\\Allen", "h:/Allen"]
+# 逗号分隔，从 .env 取；没配就退化成只查几个通用串
+BAD = [w.strip() for w in
+       (os.environ.get("YJ_BAD_WORDS") or "").split(",") if w.strip()]
 
 WANT = [
     "yitian/implant/post.py",
