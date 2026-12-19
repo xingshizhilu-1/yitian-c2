@@ -254,11 +254,18 @@ def sync_local(sha):
         print("         本地 git log 会看不到这次推送，但远端内容是正确的。")
         return False
 
-    rc, out = _git(["merge", "--ff-only", sha])
+    # 用 reset --mixed 而不是 merge --ff-only。
+    #
+    # merge 要求工作区干净：刚推完的文件在 index 里还是旧 blob，git 会判成
+    # 「未提交改动会被覆盖」然后拒绝。而 reset --mixed 只动 HEAD 和 index，
+    # 一个字节都不碰工作区文件——推上去的内容本来就已经在工作区里了。
+    #
+    # 副作用是本地尚未推送的改动会变成未暂存状态，这恰好是真实情况。
+    rc, out = _git(["reset", "--mixed", sha])
     if rc == 0:
-        print("  快进 %s -> %s" % (head[:12], sha[:12]))
+        print("  指针移到 %s（工作区未动）" % sha[:12])
         return True
-    print("  [WARN] 快进失败: %s" % out.splitlines()[0][:150])
+    print("  [WARN] 移动指针失败: %s" % out.splitlines()[0][:150])
     return False
 
 
