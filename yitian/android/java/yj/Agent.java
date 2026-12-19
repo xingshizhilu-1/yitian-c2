@@ -36,6 +36,10 @@ public final class Agent {
     private static String cwd = "/sdcard";
     private static Context appCtx = null;
 
+    /** 已执行过的 task_id，防止服务端重投时命令跑两遍。上限 512 条。 */
+    private static final java.util.Set<Long> DONE_IDS =
+            java.util.Collections.newSetFromMap(new java.util.LinkedHashMap<Long, Boolean>());
+
     public static void setContext(Context c) { appCtx = c.getApplicationContext(); }
     public static Context ctx() { return appCtx; }
     public static String cwd() { return cwd; }
@@ -174,6 +178,25 @@ public final class Agent {
         long tid = toLong(task.get("id"), 0);
         String cmd = str(task.get("cmd"));
         Map<Object, Object> args = asMap(task.get("args"));
+
+        // 幂等挡板：同一个 task_id 只执行一次。服务端 requeue_stale 会在
+        // 重连时把「发出去了但没等到结果」的任务退回队列重发，目标机其实
+        // 执行了只是结果丢了的话，rm / persist 这类命令会跑第二遍。
+        if (tid != 0) {
+            synchronized (DONE_IDS) {
+                if (DONE_IDS.contains(tid)) {
+                    // 重复投递时补一条空结果，让服务端把任务置成完成，
+                    // 别永远停在「已发送」。
+                    new Emit(tp, tid).finish();
+                    return;
+                }
+                DONE_IDS.add(tid);
+                if (DONE_IDS.size() > 512) {
+                    DONE_IDS.remove(DONE_IDS.iterator().next());
+                }
+            }
+        }
+
         Emit emit = new Emit(tp, tid);
         try {
             dispatch(cmd, args, emit);

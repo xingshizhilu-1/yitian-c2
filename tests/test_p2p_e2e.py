@@ -54,8 +54,11 @@ print("[*] parent payload: %s" % parent_res["path"])
 def wait_parent(timeout=15):
     end = time.time() + timeout
     while time.time() < end:
+        # 必须筛 alive：服务端启动会把 DB 里上次运行留下的会话装回
+        # registry，它们 hostname 和 transport 都和新载荷一样，只是
+        # alive=False。不筛就会命中历史记录，任务发给死会话。
         for s in srv.registry.all():
-            if s.hostname and s.transport == "tcp":
+            if s.hostname and s.transport == "tcp" and s.alive:
                 return s
         time.sleep(0.2)
     return None
@@ -80,7 +83,7 @@ def wait_child(timeout=25):
     end = time.time() + timeout
     while time.time() < end:
         for s in srv.registry.all():
-            if s.transport == "relay" and s.hostname:
+            if s.transport == "relay" and s.hostname and s.alive:
                 return s
         time.sleep(0.3)
     return None

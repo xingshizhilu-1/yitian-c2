@@ -1139,11 +1139,25 @@ class Agent:
         self.kill_date = cfg.get("kill_date", "")
         # 常驻看护只允许起一条，避免重连时叠加出多条看护线程
         self._guard_started = False
+        # 已执行过的 task_id。服务端 requeue_stale 会在重连时把
+        # 「发出去了但没等到结果」的任务退回队列重发——如果目标机其实
+        # 执行了、只是结果丢了（断线、半开连接），命令会跑第二遍。
+        # 用集合挡一道：见过就只补发结果、不重复执行。
+        # 上限 512 条，FIFO 淘汰，长跑进程不会无限吃内存。
+        self._done_ids = set()
+        self._done_order = []
 
     # ----------------------------------------------------------- 传输选择 --
     def _make_transport(self):
         t = self.cfg.get("transport", "tcp")
-        if t in ("tcp", "https"):
+        # https 必须落到 HttpTransport。原来这里写的是
+        #   if t in ("tcp", "https"): return TcpTransport(...)
+        # 分支在前，https 永远进不到下面那行，实际跑的是「TLS 包裹裸协议」。
+        # 而 C# 侧 MakeTransport 里 https 走的是 HttpTransport，
+        # 同一个 --transport https 在两种语言下行为完全不同。
+        # 服务端 https_port 默认 0、tls_cert 默认空，Python 轨选 https
+        # 会静默连不上，且报错只说「连接失败」，看不出是语义分叉。
+        if t == "tcp":
             return TcpTransport(self.cfg, self.psk)
         if t in ("http", "https"):
             return HttpTransport(self.cfg, self.psk)
@@ -1457,6 +1471,33 @@ class Agent:
         tid = task.get("id")
         cmd = task.get("cmd")
         args = task.get("args") or {}
+
+        # 幂等：同一个 task_id 只执行一次。
+        #
+        # 服务端那层锁（core._take_tasks 里的 with sess.lock）只能保证
+        # 「同一批不会被两个并发 poll 各取一次」，管不了这种情况：
+        # 任务已经写进连接、目标机也执行了，但结果帧在回来的路上丢了
+        # （断线 / 半开连接 / 主循环卡住）。服务端 requeue_stale 会把它
+        # 退回队列重发，目标机收到同一个 id 再跑一遍。
+        # 对 rm、format、persist 这类命令，跑两遍不是「重复」而是事故。
+        #
+        # 重复投递时回一条 status=0 的空结果，让服务端把任务置成完成，
+        # 不至于永远停在「已发送」。
+        if tid is not None:
+            if tid in self._done_ids:
+                try:
+                    if isinstance(self.transport, TcpTransport):
+                        self.transport.send_frame(envelope(MSG_RESULT, {
+                            "task_id": tid, "data": b"", "eof": True,
+                            "status": 0}))
+                except Exception:
+                    pass
+                return
+            self._done_ids.add(tid)
+            self._done_order.append(tid)
+            if len(self._done_order) > 512:
+                old = self._done_order.pop(0)
+                self._done_ids.discard(old)
 
         def emit(data, eof=False, status=0):
             payload = {"task_id": tid, "data": data, "eof": eof, "status": status}

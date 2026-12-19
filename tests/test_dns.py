@@ -60,7 +60,12 @@ proc = subprocess.Popen([sys.executable, res["path"]],
 def wait_session(timeout=20):
     end = time.time() + timeout
     while time.time() < end:
-        ss = [s for s in srv.registry.all() if s.transport == "dns"]
+        # 必须筛 alive。服务端启动时会把 DB 里上次运行留下的会话装回
+        # registry（_restore_sessions），它们 hostname 一样、transport 一样，
+        # 只是 alive=False。不筛的话第一次轮询就命中历史记录，任务发给
+        # 死会话，两次 wait_task 各超时 25 秒，测试报 2 FAILURES。
+        ss = [s for s in srv.registry.all()
+              if s.transport == "dns" and s.alive]
         if ss and ss[0].hostname:
             return ss[0]
         time.sleep(0.3)

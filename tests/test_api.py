@@ -117,8 +117,12 @@ end = time.time() + 20
 while time.time() < end:
     st, raw, _ = req("/api/sessions")
     ss = json.loads(raw).get("sessions", [])
-    if ss and ss[0].get("hostname"):
-        sess = ss[0]
+    # 必须筛 alive。服务端启动时会把 DB 里上次运行留下的会话装回 registry，
+    # 它们有 hostname 但 alive=False。原来只判 hostname，第一次轮询就 break，
+    # 任务发给死会话，等 25 秒拿不到输出。
+    live = [s for s in ss if s.get("alive") and s.get("hostname")]
+    if live:
+        sess = live[0]
         break
     time.sleep(0.3)
 print("[5] 会话列表 -> %s" % (sess and sess.get("hostname")))

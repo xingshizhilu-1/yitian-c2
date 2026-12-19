@@ -164,8 +164,20 @@ class Registry:
         return s
 
     def all(self):
+        """全部会话，在线的排前面，同状态内按最后活跃时间倒序。
+
+        不能直接返回 dict.values()。加了会话恢复之后，DB 里上次运行的
+        记录会在启动时装进内存，插入顺序比新上线的载荷更早——直接按
+        插入顺序返回的话，控制台顶部是一堆离线的历史会话，真正在线的
+        那台要往下翻才看得见。API 的 sessions[0] 也会取到死会话。
+
+        排序规则：alive 优先，其次 last_seen 新的在前。控制台和 API
+        都按这个顺序渲染，操作员打开就能看到当前活着的机器。
+        """
         with self._lock:
-            return list(self._sessions.values())
+            items = list(self._sessions.values())
+        items.sort(key=lambda s: (not s.alive, -(s.last_seen or 0)))
+        return items
 
     def children_of(self, sid):
         return [s for s in self.all() if s.parent_id == sid]

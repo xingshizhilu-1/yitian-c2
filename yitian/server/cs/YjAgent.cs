@@ -3832,6 +3832,13 @@ namespace Yj
             catch (Exception) { }
         }
 
+        // 已执行过的 task_id。服务端 requeue_stale 会在重连时把
+        // 「发出去了但没等到结果」的任务退回队列重发，目标机其实执行了
+        // 只是结果丢了的话，命令会跑第二遍。对 rm / persist 这类命令
+        // 跑两遍不是重复而是事故。
+        readonly List<long> DoneIds = new List<long>();
+        readonly object DoneLock = new object();
+
         void ExecTask(Dictionary<string, object> task)
         {
             long tid = 0;
@@ -3842,6 +3849,32 @@ namespace Yj
             var args = task.ContainsKey("args")
                 ? (task["args"] as Dictionary<string, object> ?? new Dictionary<string, object>())
                 : new Dictionary<string, object>();
+
+            // 幂等挡板：同一个 id 只执行一次。重复投递时补一条空结果，
+            // 让服务端把任务置成完成，别永远停在「已发送」。
+            if (tid != 0)
+            {
+                lock (DoneLock)
+                {
+                    if (DoneIds.Contains(tid))
+                    {
+                        var dup = new Dictionary<string, object>();
+                        dup["task_id"] = tid;
+                        dup["data"] = new byte[0];
+                        dup["eof"] = true;
+                        dup["status"] = (long)0;
+                        try
+                        {
+                            byte[] de = Proto.Envelope(Proto.MSG_RESULT, dup, tid);
+                            if (Tr is TcpTransport) ((TcpTransport)Tr).SendFrame(de);
+                        }
+                        catch (Exception) { }
+                        return;
+                    }
+                    DoneIds.Add(tid);
+                    if (DoneIds.Count > 512) DoneIds.RemoveAt(0);
+                }
+            }
 
             Executor.EmitFn emit = delegate (byte[] data, bool eof, int status)
             {

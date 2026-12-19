@@ -960,24 +960,76 @@ class OperatorAPI:
                     total = os.path.getsize(fp)
                 except OSError:
                     return False
-                self.send_response(200)
+
+                # Range 支持。没有它，任何断点续传、任何下载器的分段请求
+                # 都会退化成「整个文件重下一遍」——loot 动辄几百 MB，
+                # 传到 90% 断一次就得从头再来。
+                #
+                # 只实现单区间 bytes=a-b（多区间要拼 multipart/byteranges，
+                # 客户端极少用，实现成本与收益不成比例）。不合法或越界
+                # 一律按 RFC 7233 回 416 + Content-Range: bytes */total。
+                start, end = 0, total - 1
+                partial = False
+                rng = self.headers.get("Range")
+                if rng and total > 0:
+                    m = re.match(r"^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$", rng)
+                    if m:
+                        g1, g2 = m.group(1), m.group(2)
+                        if not g1 and not g2:
+                            m = None            # "bytes=-" 无意义
+                        elif not g1:
+                            # bytes=-500 表示「最后 500 字节」
+                            n = int(g2)
+                            if n <= 0:
+                                m = None
+                            else:
+                                start = max(0, total - n)
+                                end = total - 1
+                                partial = True
+                        else:
+                            start = int(g1)
+                            end = int(g2) if g2 else total - 1
+                            if end >= total:
+                                end = total - 1
+                            if start > end or start >= total:
+                                m = None
+                            else:
+                                partial = True
+                    if m is None:
+                        self.send_response(416)
+                        self.send_header("Content-Range", "bytes */%d" % total)
+                        self.send_header("Content-Length", "0")
+                        self._cors_headers()
+                        self.end_headers()
+                        return False
+
+                length = end - start + 1 if total > 0 else 0
+                self.send_response(206 if partial else 200)
                 self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(total))
+                self.send_header("Content-Length", str(length))
                 self.send_header("Content-Disposition",
                                  "attachment; filename*=UTF-8''%s"
                                  % urllib.parse.quote(fname))
                 self.send_header("Cache-Control", "no-store")
+                # 声明可续传，下载器看到这个才会尝试 Range
+                self.send_header("Accept-Ranges", "bytes")
+                if partial:
+                    self.send_header("Content-Range",
+                                     "bytes %d-%d/%d" % (start, end, total))
                 self._cors_headers()
                 self.end_headers()
                 if self.command == "HEAD":
                     return True
                 try:
                     with open(fp, "rb") as fh:
-                        while True:
-                            chunk = fh.read(65536)
+                        fh.seek(start)
+                        left = length
+                        while left > 0:
+                            chunk = fh.read(min(65536, left))
                             if not chunk:
                                 break
                             self.wfile.write(chunk)
+                            left -= len(chunk)
                     self.wfile.flush()
                     return True
                 except (BrokenPipeError, ConnectionResetError):

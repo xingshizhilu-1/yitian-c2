@@ -14,7 +14,7 @@ from ..common.protocol import (MSG_CONTROL, MSG_ERROR, MSG_PING, MSG_POLL,
                                Handshake, ProtocolError,
                                derive_psk, envelope, now_ms, parse_envelope)
 from ..common.purecrypto import x25519_keypair
-from .registry import Registry, Session
+from .registry import KEEP_DEAD, Registry, Session
 from .store import Store
 
 
@@ -45,6 +45,7 @@ class TeamServer:
         self.server_priv, self.server_pub = self._load_or_create_keypair()
         self._builds = {}          # build_id(hex) -> psk bytes
         self._reload_builds()
+        self._restore_sessions()
         os.makedirs(self.cfg.loot_dir, exist_ok=True)
 
     # ------------------------------------------------------------- 密钥管理 --
@@ -85,6 +86,60 @@ class TeamServer:
                     self._builds[b["id"]] = derive_psk(self.server_pub, token)
             except Exception:
                 continue
+
+    def _restore_sessions(self):
+        """把 DB 里上次运行留下的会话记录装回内存 registry。
+
+        不这么做的话，服务重启（改配置、升级、崩溃拉起）之后控制台是一张
+        空表，要等每台目标机下次重连才逐台冒出来。C2 的会话是按 build_id
+        复用 id 的（见 listeners 的复用逻辑），记录本来就还在 DB 里，
+        只是没人把它读回来。
+
+        注意与 reset_alive 的分工：那边把 alive 抹成 0，是「不知道还在不在」
+        而不是「已经死了」。这里装回来时同样置 alive=False —— 进程刚起，
+        没有任何一条连接，声称在线就是撒谎。区别在于**记录还在**：
+        操作员能看到这台机器上次什么时候联系的、跑过什么命令、build 是哪个，
+        而不是对着空表干等。
+
+        真正在线与否，等载荷重连时 touch_session / _on_register 写回。
+        静默超 KEEP_DEAD 的才由 sweep 摘掉。
+        """
+        try:
+            rows = self.store.list_sessions()
+        except Exception:
+            return
+        now = now_ms()
+        for r in rows:
+            sid = r.get("id")
+            if not sid:
+                continue
+            # 太久没消息的直接跳过，避免把半年前的记录全装进内存。
+            last = r.get("last_seen") or 0
+            if last and (now - last) > KEEP_DEAD * 1000 * 2:
+                continue
+            s = Session(sid)
+            s.build_id = r.get("build_id") or ""
+            s.hostname = r.get("hostname") or ""
+            s.username = r.get("username") or ""
+            s.os = r.get("os") or ""
+            s.arch = r.get("arch") or ""
+            s.pid = r.get("pid") or 0
+            s.ip = r.get("ip") or ""
+            s.transport = r.get("transport") or "tcp"
+            s.parent_id = r.get("parent_id") or ""
+            s.first_seen = r.get("first_seen") or now
+            s.last_seen = last or now
+            s.sleep = r.get("sleep") or 5
+            s.jitter = r.get("jitter") or 20
+            # 进程刚起，一条连接都没有。标成离线是诚实，
+            # 载荷重连时会被 touch_session 拉回 True。
+            s.alive = False
+            try:
+                import json
+                s.meta = json.loads(r.get("meta") or "{}")
+            except Exception:
+                s.meta = {}
+            self.registry.add(s)
 
     def register_build(self, build_id: bytes, token: bytes, meta: dict):
         bid = build_id.hex()
