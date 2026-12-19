@@ -17,8 +17,10 @@
 ### 植入
 
 - Windows C# 轨：94 条内置命令，无需下发能力包
-- Windows/Linux Python 轨：单文件 .py，48 条命令，不依赖第三方库
+- Linux Python 轨：单文件 .py，不依赖第三方库
 - Android Java 轨：反射调用系统 API，无需 NDK
+- Windows 侧只保留 C# 轨。Python 在 Windows 上要带解释器、落地体积大、
+  还容易被 EDR 按脚本宿主拦，收益不抵成本，已下线
 
 ### 会话与任务
 
@@ -39,6 +41,8 @@
 - evtpersist：WMI 事件订阅，重启后由系统自己拉起
 - unpersist：清理全部落地痕迹
 - 持久化闭环已实测：植入 → 装启动项 → 杀掉主进程 → 副本自动上线 → 命令可执行
+- 启动目录副本去重：装启动项前先扫掉本族旧副本。此前每执行一次 persist
+  就多复制一份，跑一晚能堆到 30 个同名 exe 躺在启动目录里，既扎眼又占空间
 
 ### 控制台
 
@@ -57,3 +61,5 @@
 - HTTP 通道请求体 1 MiB
 - Android 轨需要 SDK 放在纯 ASCII 路径下（aapt2 不支持非 ASCII）
 - C# 轨编译需要 .NET Framework 4.0 编译器与 nuget 引用程序集
+- C# 源码按 C# 5 写：编译机上的 csc 只到 4.0.30319 这一代，
+  没有 async/await，也不用字符串插值和 nameof
