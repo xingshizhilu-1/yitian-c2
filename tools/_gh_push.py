@@ -201,7 +201,102 @@ def main():
             {"ref": "refs/heads/%s" % BRANCH, "sha": new["sha"]})
     print("已推送 commit %s" % new["sha"])
     print("https://github.com/%s/commit/%s" % (REPO, new["sha"]))
+
+    sync_local(new["sha"])
     return 0
+
+
+def _git(args, timeout=120):
+    p = subprocess.run(["git"] + args, cwd=ROOT, capture_output=True, text=True,
+                       errors="surrogateescape", timeout=timeout)
+    return p.returncode, ((p.stdout or "") + (p.stderr or "")).strip()
+
+
+def sync_local(sha):
+    """把本地 git 指针挪到刚推上去的那个 commit。
+
+    不能在这里另做一次 commit：Git Data API 建的 commit 有确定的 sha，
+    本地再造一个 sha 必然不同，两边立刻分叉，下次核对全是假差异。
+
+    正确做法是把远端的对象拉进本地对象库，然后直接把分支指针指过去。
+    fetch 走 HTTPS，本机 schannel 握手被中间设备打断过，所以显式带上
+    系统代理；代理不通再退回直连试一次。
+    """
+    print("")
+    print("--- 本地指针同步 ---")
+
+    proxy = _proxy_url()
+    ok, out = _git(["fetch", "origin", BRANCH])
+    if ok != 0 and proxy:
+        print("  直连 fetch 失败，改走代理 %s" % proxy)
+        env_ok, env_out = _git_with_proxy(proxy, ["fetch", "origin", BRANCH])
+        ok, out = env_ok, env_out
+    if ok != 0:
+        print("  [WARN] fetch 失败，本地指针没动。远端是对的，只是本地 git log 看不到。")
+        if out:
+            print("         %s" % out.splitlines()[0][:150])
+        print("         手动补：git fetch origin %s && git merge --ff-only FETCH_HEAD" % BRANCH)
+        return False
+
+    head_rc, head = _git(["rev-parse", "HEAD"])
+    if head_rc != 0:
+        print("  [WARN] 读不到 HEAD，跳过")
+        return False
+    if head == sha:
+        print("  已对齐 %s" % sha[:12])
+        return True
+
+    # 只在能快进时移动，避免覆盖本地真实改动
+    anc, _ = _git(["merge-base", "--is-ancestor", "HEAD", sha])
+    if anc != 0:
+        print("  [WARN] 本地 HEAD %s 不是 %s 的祖先，存在分叉，不敢自动挪。" % (
+            head[:12], sha[:12]))
+        print("         本地 git log 会看不到这次推送，但远端内容是正确的。")
+        return False
+
+    rc, out = _git(["merge", "--ff-only", sha])
+    if rc == 0:
+        print("  快进 %s -> %s" % (head[:12], sha[:12]))
+        return True
+    print("  [WARN] 快进失败: %s" % out.splitlines()[0][:150])
+    return False
+
+
+def _proxy_url():
+    """从系统 IE 代理设置里取一个可用代理，取不到返回空。"""
+    try:
+        import winreg
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                           r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
+        try:
+            enable = winreg.QueryValueEx(k, "ProxyEnable")[0]
+            server = winreg.QueryValueEx(k, "ProxyServer")[0]
+        finally:
+            winreg.CloseKey(k)
+    except Exception:
+        return ""
+    if not enable or not server:
+        return ""
+    if "=" in server:
+        # 形如 http=127.0.0.1:7897;https=127.0.0.1:7897
+        for part in server.split(";"):
+            if part.lower().startswith("https="):
+                return "http://" + part.split("=", 1)[1]
+        for part in server.split(";"):
+            if part.lower().startswith("http="):
+                return "http://" + part.split("=", 1)[1]
+        return ""
+    return "http://" + server
+
+
+def _git_with_proxy(proxy, args, timeout=180):
+    env = dict(os.environ)
+    env["HTTPS_PROXY"] = proxy
+    env["HTTP_PROXY"] = proxy
+    env["ALL_PROXY"] = proxy
+    p = subprocess.run(["git"] + args, cwd=ROOT, capture_output=True, text=True,
+                       errors="surrogateescape", timeout=timeout, env=env)
+    return p.returncode, ((p.stdout or "") + (p.stderr or "")).strip()
 
 
 if __name__ == "__main__":
