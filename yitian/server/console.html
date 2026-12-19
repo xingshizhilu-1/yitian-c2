@@ -326,6 +326,73 @@ select:focus{
     linear-gradient(135deg,var(--acc) 50%,transparent 50%);
 }
 select option{background:var(--raise);color:var(--ink)}
+
+/* ---------------- 可输入下拉（回连地址） ----------------
+   input 配 datalist 能填任意域名，但原生下拉是浏览器自绘的：
+   箭头样式、弹层白底、行高、圆角全都跟旁边的 select 不是一套，
+   深色主题里弹出来一块亮白，很扎眼。所以自己拼一个：
+   外壳保持输入框长相，右侧画一条和 select 同款的分隔线加折线箭头，
+   点箭头弹一块跟 select option 同色的面板。输入框本身照旧随便打字。 */
+.cbox{position:relative;display:flex}
+.cbox input{
+  padding-right:30px;   /* 给箭头让位，避免长域名顶到箭头上 */
+  text-overflow:ellipsis;
+}
+/* 箭头按钮：整块盖住右侧 26px，点它开面板；点输入框本身不进面板，
+   否则想改一个字都得先关掉弹层 */
+.cbox-btn{
+  position:absolute;top:1px;right:1px;bottom:1px;width:26px;
+  padding:0;border:0;border-left:1px solid var(--hair2);
+  border-radius:0 var(--r) var(--r) 0;
+  background:transparent;cursor:pointer;
+}
+.cbox-btn:hover{background:var(--raise3);border-left-color:var(--hair3)}
+.cbox-btn:active{transform:none}
+/* 折线箭头。和 select 那套 background-image 同参，连垂直偏移也照着
+   calc(50% + 1px) 推出来的位置摆——差 1px 两排控件并排放着就能看出来。 */
+.cbox-btn:after{
+  content:"";position:absolute;left:50%;top:50%;
+  width:8px;height:4px;margin:-1px 0 0 -4px;
+  background-image:
+    linear-gradient(45deg,transparent 50%,var(--ink3) 50%),
+    linear-gradient(135deg,var(--ink3) 50%,transparent 50%);
+  background-position:0 0,4px 0;
+  background-size:4px 4px;
+  background-repeat:no-repeat;
+}
+.cbox-btn:hover:after{
+  background-image:
+    linear-gradient(45deg,transparent 50%,var(--ink2) 50%),
+    linear-gradient(135deg,var(--ink2) 50%,transparent 50%);
+}
+/* 聚焦或面板打开时箭头转绿，和 select:focus 同一套反馈 */
+.cbox:focus-within .cbox-btn:after,
+.cbox.on .cbox-btn:after{
+  background-image:
+    linear-gradient(45deg,transparent 50%,var(--acc) 50%),
+    linear-gradient(135deg,var(--acc) 50%,transparent 50%);
+}
+/* 面板：底色/边框/圆角对齐 select option，字号对齐 hint */
+.cbox-pop{
+  position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;
+  background:var(--raise);border:1px solid var(--hair3);border-radius:var(--r);
+  box-shadow:0 8px 24px rgba(0,0,0,.55);
+  padding:3px;max-height:196px;overflow-y:auto;
+}
+.cbox-pop[hidden]{display:none}
+.cbox-opt{
+  display:flex;align-items:baseline;gap:6px;
+  padding:5px 8px;border-radius:3px;cursor:pointer;
+  font-size:11.5px;color:var(--ink2);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
+}
+.cbox-opt:hover,.cbox-opt.hl{background:var(--raise3);color:var(--ink)}
+.cbox-opt.on{color:var(--acc)}
+.cbox-opt b{font-weight:600;font-family:var(--font-mono);letter-spacing:.01em}
+.cbox-opt span{
+  margin-left:auto;color:var(--ink4);font-size:10px;flex:0 0 auto;
+}
+.cbox-opt.on span{color:var(--acc-dim)}
 button{
   background:var(--raise2);
   border:1px solid var(--hair2);border-radius:var(--r);
@@ -1354,9 +1421,13 @@ details.adv:not([open]) .advbody{display:none}
 
           <div class="pf">
             <label>回连地址</label>
-            <input id="b-host" list="host-list" value="payload.x5m.pro"
-                   placeholder="域名或 IP，例如 payload.x5m.pro">
-            <datalist id="host-list"></datalist>
+            <div class="cbox" id="b-host-box">
+              <input id="b-host" value="payload.x5m.pro" autocomplete="off"
+                     spellcheck="false"
+                     placeholder="域名或 IP，例如 payload.x5m.pro">
+              <button type="button" class="cbox-btn" tabindex="-1"
+                      aria-label="选择回连地址"></button>
+            </div>
             <div class="hint" id="host-hint">填域名或 IP 都行。域名要能解析到服务端，走 CDN/反代时用域名比用 IP 稳。</div>
           </div>
 
@@ -1506,8 +1577,12 @@ details.adv:not([open]) .advbody{display:none}
           <div id="dv-g-build" class="pf">
             <div class="frow">
               <div><label>回连地址</label>
-                <input id="dv-host" list="host-list" value="payload.x5m.pro"
-                       placeholder="域名或 IP"></div>
+                <div class="cbox" id="dv-host-box">
+                  <input id="dv-host" value="payload.x5m.pro" autocomplete="off"
+                         spellcheck="false" placeholder="域名或 IP">
+                  <button type="button" class="cbox-btn" tabindex="-1"
+                          aria-label="选择回连地址"></button>
+                </div></div>
               <div style="max-width:78px"><label>端口</label><input id="dv-port" value="18443"></div>
             </div>
             <div class="frow">
@@ -1612,6 +1687,9 @@ const S = {
   dvKind: "iso",
   // /api/env 返回的 {tcp, http, api} 实际监听端口。doBuild() 用它拦截端口错配。
   envPorts: null,
+  // /api/env 的完整响应。回连地址下拉的候选从这里取，避免每次开面板
+  // 都重新请求一次接口。
+  env: null,
   // ↑↓ 翻历史时的游标；等于历史长度表示「在最新一条之后」，即空白行
   hi: undefined,
 };
@@ -3647,31 +3725,98 @@ function renderSummary() {
   ).join("");
 }
 
-/* 回连地址候选：从 /api/env 拉本机所有 IPv4 填进 datalist，并同步服务端真实端口。
+/* 回连地址候选：从 /api/env 拉本机所有 IPv4，连同服务端默认域名一起
+ * 喂给自绘下拉，并同步服务端真实端口。
  *
- * 这里只填「候选」，绝不覆盖输入框里的值。上一版是无条件
+ * 这里只准备「候选」，绝不覆盖输入框里的值。上一版是无条件
  * sel.value = lan，把默认域名和操作员手填的内容全冲掉了——
  * 而且它是个 <select>，物理上就填不进域名。
  */
+function hostOptions() {
+  const j = S.env || {};
+  const out = [];
+  const seen = {};
+  const push = (v, note) => {
+    if (!v || seen[v]) return;
+    seen[v] = 1;
+    out.push({ v: v, note: note || "" });
+  };
+  if (j.default_host) push(j.default_host, "默认");
+  (j.ips || []).forEach(ip => push(
+    ip, ip.startsWith("127.") ? "本机测试" : "本机网卡"));
+  return out;
+}
+
+/* 自绘下拉。input 里照样随便打字，点右侧箭头才开面板。
+ * 面板位置、配色、行高都跟 select 一套，不再弹系统白底列表。 */
+function bindCombo(boxId, inputId) {
+  const box = $(boxId);
+  const inp = $(inputId);
+  if (!box || !inp) return;
+  const btn = box.querySelector(".cbox-btn");
+
+  const close = () => {
+    const pop = box.querySelector(".cbox-pop");
+    if (pop) pop.remove();
+    box.classList.remove("on");
+  };
+
+  const open = () => {
+    close();
+    const opts = hostOptions();
+    const pop = document.createElement("div");
+    pop.className = "cbox-pop";
+    const cur = inp.value.trim();
+    if (!opts.length) {
+      pop.innerHTML = '<div class="cbox-opt" style="cursor:default">' +
+        "没有候选，直接输入域名或 IP</div>";
+    } else {
+      pop.innerHTML = opts.map(o =>
+        '<div class="cbox-opt' + (o.v === cur ? " on" : "") + '" data-v="' +
+        esc(o.v) + '"><b>' + esc(o.v) + "</b>" +
+        (o.note ? "<span>" + esc(o.note) + "</span>" : "") + "</div>"
+      ).join("");
+    }
+    box.appendChild(pop);
+    box.classList.add("on");
+
+    pop.querySelectorAll(".cbox-opt[data-v]").forEach(el => {
+      el.onmousedown = ev => {
+        ev.preventDefault();          // 别让输入框先失焦
+        inp.value = el.dataset.v;
+        close();
+        // 走一遍 onchange/oninput，摘要才会跟着更新
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+        inp.focus();
+      };
+    });
+  };
+
+  btn.onclick = ev => {
+    ev.stopPropagation();
+    if (box.querySelector(".cbox-pop")) close(); else open();
+  };
+
+  // 面板开着时点外面就收起。用 mousedown 而不是 click，
+  // 这样点到别的输入框能立刻聚焦，不用点两下。
+  document.addEventListener("mousedown", ev => {
+    if (!box.contains(ev.target)) close();
+  });
+
+  inp.addEventListener("keydown", ev => {
+    if (ev.key === "Escape") close();
+  });
+  // 输入框内容变了就收起面板，避免候选和实际值对不上
+  inp.addEventListener("input", () => close());
+}
+
 async function loadHosts() {
   const inp = $("b-host");
   const inp2 = $("dv-host");
-  const dl = $("host-list");
   try {
     const j = await api("/api/env");
-    const ips = j.ips || [];
-
-    // 候选列表：本机所有 IPv4 + 服务端给的默认域名
-    const opts = [];
-    const seen = {};
-    const push = (v, label) => {
-      if (!v || seen[v]) return;
-      seen[v] = 1;
-      opts.push('<option value="' + esc(v) + '">' + esc(label || v) + "</option>");
-    };
-    if (j.default_host) push(j.default_host, j.default_host + "（默认）");
-    ips.forEach(ip => push(ip, ip.startsWith("127.") ? ip + "（本机测试）" : ip + "（本机网卡）"));
-    if (dl) dl.innerHTML = opts.join("");
+    S.env = j;                       // 候选从这里取，见 hostOptions()
 
     // 只在输入框为空时补默认值，已经有内容就不动
     if (inp && !inp.value.trim() && j.default_host) inp.value = j.default_host;
@@ -3695,9 +3840,7 @@ async function loadHosts() {
     // 回连地址与端口在这里才填进控件，摘要必须之后重算
     renderSummary();
   } catch (e) {
-    if (dl && !dl.innerHTML) {
-      dl.innerHTML = '<option value="127.0.0.1">127.0.0.1（本机测试）</option>';
-    }
+    S.env = null;
   }
 }
 
@@ -3970,6 +4113,11 @@ function boot() {
   connectWs();
   pollEvents();
   loadPayloads();
+  // 回连地址候选和真实端口都靠 /api/env 拿，而它需要 token。
+  // 页面加载时那次 loadHosts() 跑在登录之前，必然 401，
+  // 候选列表就是空的——以前得手动刷新一次页面才正常。
+  // 登录成功后 boot() 会再跑一遍，这里必须重新拉。
+  loadHosts();
   // 首屏渲染一次配置摘要，进控制台就能看到当前预设的实际参数
   try { renderSummary(); } catch (e) {}
 }
@@ -4261,7 +4409,10 @@ renderKinds();
 setDeliverKind("iso");
 syncDeliverFields();
 applyPreset("quick");
-loadHosts();
+bindCombo("b-host-box", "b-host");
+bindCombo("dv-host-box", "dv-host");
+// 这里不拉 /api/env：此刻还没登录，必然 401，候选一定是空的。
+// 真正的首次拉取在 boot() 里，登录成功后才会执行。
 loadPayloads();
 renderChips();
 renderPalette("");

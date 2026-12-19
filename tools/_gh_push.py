@@ -28,8 +28,23 @@ REPO = os.environ.get("YJ_GH_REPO") or "xingshizhilu-1/yitian-c2"
 BRANCH = os.environ.get("YJ_GH_BRANCH") or "main"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# 本机设了 HTTP_PROXY，直连 api.github.com 必须绕开
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+# 本机在墙内，直连 api.github.com 会被掐：TLS 握手刚完对面就断，
+# 报 RemoteDisconnected，看起来像 token 失效，其实根本没到认证那步。
+# 所以 HTTP 请求也得跟 git 一样走代理。没有代理时才退回直连。
+_OPENER_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_OPENER_PROXY = None
+
+
+def _opener():
+    """优先用系统代理；没有代理配置就直连。"""
+    global _OPENER_PROXY
+    p = _proxy_url()
+    if not p:
+        return _OPENER_DIRECT
+    if _OPENER_PROXY is None:
+        _OPENER_PROXY = urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": p, "https": p}))
+    return _OPENER_PROXY
 
 
 def api(method, path, payload=None):
@@ -43,8 +58,20 @@ def api(method, path, payload=None):
     req.add_header("User-Agent", "yitian-push")
     if data:
         req.add_header("Content-Type", "application/json")
-    with _OPENER.open(req, timeout=60) as r:
-        body = r.read()
+    # 先走代理，失败再直连试一次。两条都挂才把原始异常抛出去，
+    # 免得只看到直连那条 RemoteDisconnected 而误判成 token 问题。
+    op = _opener()
+    try:
+        with op.open(req, timeout=90) as r:
+            body = r.read()
+    except Exception as first:
+        if op is _OPENER_DIRECT:
+            raise
+        try:
+            with _OPENER_DIRECT.open(req, timeout=90) as r:
+                body = r.read()
+        except Exception:
+            raise first
     return json.loads(body.decode("utf-8")) if body else {}
 
 
