@@ -30,6 +30,8 @@ import secrets
 import subprocess
 import tempfile
 
+from .. import __version__
+
 CSC_CANDIDATES = [
     r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
     r"C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe",
@@ -69,7 +71,7 @@ namespace Yj
         // 操作员不需要下发任何命令。
         public const bool AutoOps = %(auto_ops)s;
         public const string AutoOpsLevel = %(auto_ops_level)s;
-        public const string Ver = "2.1.0-cs";
+        public const string Ver = %(ver)s;
     }
 }
 '''
@@ -231,6 +233,7 @@ def build_cs(server, spec_dict, spec_obj=None):
         "evasion_strict": "true" if spec.evasion_strict else "false",
         "auto_ops": "true" if spec.auto_ops else "false",
         "auto_ops_level": _q(spec.auto_ops_level),
+        "ver": _q("%s-cs" % __version__),
     }
 
     tmp = tempfile.mkdtemp(prefix="yjcs_")

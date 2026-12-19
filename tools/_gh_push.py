@@ -141,6 +141,39 @@ def blob_of(path):
     return raw.replace(b"\r\n", b"\n")
 
 
+def build_message(files, dels):
+    """生成 commit message。
+
+    原来这里取 `git log -1`，想复用本地最近一条提交说明。那是错的：
+    --full 推完之后会 reset --mixed 到远端新 commit，下一次再取 `git log -1`
+    拿到的就是「上一次自己推的那条」，于是每次推送都复读同一条 message，
+    仓库历史变成十几行一样的话，完全没法看。
+
+    现在改成：GH_MSG 环境变量优先（想手写说明时用），否则按实际改动
+    的文件清单生成一句能看懂的摘要。
+    """
+    env = os.environ.get("GH_MSG")
+    if env:
+        return env.strip()
+
+    parts = []
+    if files:
+        parts.append("更新 %d 个文件" % len(files))
+    if dels:
+        parts.append("删除 %d 个" % len(dels))
+    head = "、".join(parts) or "同步"
+
+    # 附上改动的顶层目录，一眼能看出动的是哪一块
+    tops = {}
+    for p in files:
+        top = p.split("/")[0] if "/" in p else p
+        tops[top] = tops.get(top, 0) + 1
+    detail = sorted(tops.items(), key=lambda kv: -kv[1])[:6]
+    if detail:
+        head += "\n\n" + "\n".join("  %-24s %d" % (k, v) for k, v in detail)
+    return head
+
+
 def main():
     full = "--full" in sys.argv
     if full:
@@ -213,9 +246,7 @@ def main():
     if base_tree:
         tree_body["base_tree"] = base_tree
     tree = api("POST", "/repos/%s/git/trees" % REPO, tree_body)
-    msg = os.environ.get("GH_MSG") or subprocess.check_output(
-        ["git", "log", "-1", "--pretty=%B"], cwd=ROOT
-    ).decode("utf-8", "replace").strip()
+    msg = build_message(files, dels)
     commit_body = {"message": msg, "tree": tree["sha"]}
     if base_commit:
         commit_body["parents"] = [base_commit]

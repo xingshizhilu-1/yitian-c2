@@ -1,8 +1,12 @@
 # 倚天剑 · Yitian
 
+**版本 1.0.0** · 变更记录见 [CHANGELOG.md](CHANGELOG.md) · 许可证 [MIT](LICENSE)
+
 自研 C2（Command & Control）框架。一套 team server + 多传输植入体 + Web 控制台，
 服务端纯标准库（不装任何第三方包也能跑），植入体可编成 C# 原生 exe（约 45~80 KB）、
 Linux 单文件 .py 或 Android APK（约 37 KB）。
+
+对接自研图形化分控的 REST 接口见 **[docs/api-v2.md](docs/api-v2.md)**。
 
 ---
 
@@ -483,6 +487,44 @@ python -m yitian.server.cli extend <会话ID> net -w
 ```
 
 ## 3.3 生成载荷（命令行方式）
+
+### 先确认构建环境
+
+三条轨道的依赖完全不同，缺了会编译失败。服务端本身不需要这些，
+只有真的要生成对应载荷时才需要。
+
+**C# 轨（`--lang cs`）**
+
+| 需要 | 说明 |
+|---|---|
+| .NET Framework 4.0 编译器 | `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，Win10/11 自带 |
+| nuget 引用程序集 | 跑 `python tools\install_refs.py` 下载一次，放在 `refs\` 下 |
+
+> csc 只到 C# 5，没有 async/await、字符串插值、`nameof`。改 `yitian\server\cs\*.cs`
+> 时注意语法，不然报一堆 CS 错误。
+
+**Linux 轨（`--lang linux`）**
+
+不需要任何构建工具，产出就是一个单文件 `.py`。目标机有 `python3` 就能跑。
+
+**Android 轨（`--lang apk`）**
+
+| 需要 | 说明 |
+|---|---|
+| Android SDK | 设 `ANDROID_HOME`，或放 `C:\yj_android\sdk`。**路径必须是纯 ASCII**——aapt2 不支持中文路径，`H:\工具\sdk` 这种会直接失败 |
+| JDK 11+ | `javac` 要在 `PATH` 里 |
+| 签名 keystore | 首次用 `keytool` 生成 `android.jks` 和 `android.jks.pass`（后者只存密码）。两个文件都不入库，各自准备 |
+
+生成签名用的 keystore：
+
+```powershell
+keytool -genkeypair -v -keystore android.jks -alias yj -keyalg RSA `
+        -keysize 2048 -validity 10000 -storepass 你的密码 -keypass 你的密码 `
+        -dname "CN=System, OU=Update, O=Microsoft, L=Redmond, S=WA, C=US"
+"你的密码" | Out-File -Encoding ascii android.jks.pass
+```
+
+### 生成
 
 ```powershell
 # 最简：C# 原生 exe，默认全对抗
