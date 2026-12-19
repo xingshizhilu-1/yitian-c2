@@ -33,6 +33,8 @@ import shutil
 import subprocess
 import tempfile
 
+from .. import __version__
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 本文件在 yitian/server/，Java 源在 yitian/android/java/yj/
 JAVA_DIR = os.path.join(os.path.dirname(HERE), "android", "java", "yj")
@@ -158,7 +160,7 @@ public final class Cfg {
 
     public static final String URI_POLL = %(uri_poll)s;
     public static final String USER_AGENT = %(user_agent)s;
-    public static final String VER = "1.0.0-java";
+    public static final String VER = %(ver)s;
 }
 '''
 
@@ -443,6 +445,7 @@ def build_apk(server, spec_dict, spec_obj=None):
             "build_token": _q(spec.build_token.hex()),
             "uri_poll": _q(spec.uri_poll),
             "user_agent": _q(spec.user_agent),
+            "ver": _q("%s-java" % __version__),
         }
         src_dir = os.path.join(tmp, "src", "yj")
         os.makedirs(src_dir, exist_ok=True)
