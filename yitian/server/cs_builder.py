@@ -374,6 +374,18 @@ def build_cs(server, spec_dict, spec_obj=None):
     with open(out_path, "rb") as fh:
         raw = fh.read()
 
+    # 把这次的真实体积记下来，控制台上的「约 156 KB」就是从这儿来的。
+    # 加壳和裸编译分开记：壳的压缩率会随源码增长而变，两个数字得各走各的。
+    try:
+        from ..common import sizes
+        sizes.record(server.cfg, "cs" if pack_info else "cs_raw", len(raw))
+        # 壳里还留着裸编译的体积，一起记：说明书上要写「压到多少」，
+        # 这个数只能从壳的 pack_info 里拿，事后没法再算。
+        if pack_info and pack_info.get("plain_size"):
+            sizes.record(server.cfg, "cs_raw", pack_info["plain_size"])
+    except Exception:
+        pass
+
     # 登记 build 记录，但只在「公钥就是本机服务端」时才写本地库。
     #
     # 跨机构建（指定了远端公钥）时不能写本地库：本地库的 PSK 用本地

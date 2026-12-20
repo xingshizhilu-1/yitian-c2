@@ -1916,6 +1916,11 @@ class OperatorAPI:
                 "ports": {"tcp": srv.cfg.tcp_port,
                           "http": srv.cfg.http_port,
                           "api": srv.cfg.api_port},
+                # 各形态载荷的真实体积（字节）。构建成功时由 common.sizes
+                # 写盘，这里原样给出去，前端自己换算成 KB/MB。
+                # 以前这些数字是手写死在页面上的，载荷一变大就变成假话，
+                # 而且改的人永远记不住。现在构建过什么就显示什么。
+                "sizes": _payload_sizes(srv),
             })
 
         # ---------------------------------------------------- v2 图形界面 --
@@ -2575,6 +2580,22 @@ def _local_ips():
     lan = [i for i in ips if not i.startswith("127.")]
     lo = [i for i in ips if i.startswith("127.")] or ["127.0.0.1"]
     return lan + lo
+
+
+def _payload_sizes(srv):
+    """各形态载荷的真实体积，给控制台和外部 GUI 显示用。
+
+    数据来自 common.sizes 记录的 sizes.json，是「上一次真正构建成功」
+    的产物体积。没构建过的形态不出现在返回里——前端拿到空值就显示
+    「未构建」，比编一个数字诚实。
+    """
+    try:
+        from ..common import sizes
+        raw = sizes.load(srv.cfg)
+        return {k: {"bytes": v, "text": sizes.human(v)}
+                for k, v in raw.items() if isinstance(v, int) and v > 0}
+    except Exception:
+        return {}
 
 
 def _int(v, default, lo=None, hi=None):

@@ -447,6 +447,12 @@ def build_linux(server, spec_dict):
     })
 
     data = body.encode("utf-8")
+    # 记下真实体积，控制台与说明书上的数字读这里，不再手写
+    try:
+        from ..common import sizes
+        sizes.record(server.cfg, "linux", len(data))
+    except Exception:
+        pass
     return {
         "name": spec.name,
         "path": out_path,

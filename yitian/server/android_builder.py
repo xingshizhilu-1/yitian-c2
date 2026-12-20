@@ -525,6 +525,13 @@ def build_apk(server, spec_dict, spec_obj=None):
         "build_token": spec.build_token.hex(), "lang": "java", "platform": "android",
     })
 
+    # 记下真实体积，控制台与说明书上的数字读这里，不再手写
+    try:
+        from ..common import sizes
+        sizes.record(server.cfg, "apk", len(raw))
+    except Exception:
+        pass
+
     return {
         "name": spec.name,
         "path": out_apk,
