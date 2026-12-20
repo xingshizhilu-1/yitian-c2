@@ -1518,6 +1518,18 @@ namespace Yj
                 Directory.CreateDirectory(dir);
                 try { File.SetAttributes(dir, FileAttributes.Hidden); } catch (Exception) { }
 
+                // 落副本之前先把本族的旧副本扫掉。
+                //
+                // 不扫的后果实测过：这台机器上连跑几轮 persist，同一个
+                // Templates\Live 目录里堆了 9 个 156KB 的 exe，名字各不相同
+                // （RecentHost229989 / ThumbCache_748366 / RecentHost680972…），
+                // 一个普通用户翻到那个目录一眼就知道有问题，加起来还占 1.4MB。
+                //
+                // 之前的清理只写在启动目录那一条链路上，迁移到隐藏目录这条
+                // 完全没管，等于漏了最主要的一条 —— 自动隐藏模式下副本全落在
+                // 这里，启动目录那份反而是少数。
+                PruneAllResideDirs(self);
+
                 // 目标名不能等于自身路径，否则「迁移」变成原地覆盖。
                 // 自动模式下新副本会在同一位置反复重启，形成死循环。
                 string dst = "";
@@ -1639,6 +1651,32 @@ namespace Yj
                     }
                     catch (Exception) { }
                 }
+            }
+            catch (Exception) { }
+        }
+
+        // 扫掉所有驻留目录里的本族旧副本，只留 self 这一份。
+        //
+        // HideSelf 每次从 9 个候选目录里随机挑一个，同一台机器反复迁移会
+        // 把副本散在多个目录里，每个目录各留一份。只清当前目标目录的话，
+        // 上一代那份还躺在别的目录里，等于没清。
+        static void PruneAllResideDirs(string self)
+        {
+            string root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            for (int i = 0; i < ResideDirs.Length; i++)
+            {
+                try
+                {
+                    string d = Path.Combine(root, ResideDirs[i]);
+                    if (Directory.Exists(d)) PruneStartupCopies(d, self);
+                }
+                catch (Exception) { }
+            }
+            // 启动目录也一起扫，两条链路共用同一套命名规则
+            try
+            {
+                string sd = Path.Combine(root, @"Microsoft\Windows\Start Menu\Programs\Startup");
+                if (Directory.Exists(sd)) PruneStartupCopies(sd, self);
             }
             catch (Exception) { }
         }
