@@ -101,10 +101,12 @@ def _readme_declared():
     return int(m.group(1)), int(m.group(2))
 
 
-# 实测：在服务器上跑过三次构建，加壳稳定 159744 字节、裸 373760 字节。
-# 这里不再重新编译（编译要 10 秒且依赖 csc），改为读 sizes.json 的
-# 历史记录；没有记录时用这组已知值。
-KNOWN = {"cs": 159744, "cs_raw": 373760, "linux": 75431, "apk": 37259}
+# 实测：1.0.1 构建，加壳 157184 字节、裸 360448 字节。
+# 这组值来自 tests/test_cs_build.py 的真实 csc 编译产物
+# （_run_csbuild/payloads/cschk_pack.exe 与 cschk_plain.exe）。
+# 改了 YjAgent.cs 之类的载荷源码，这里要跟着重量一次，
+# 否则测试会拿旧体积去比新文档，两边一起错还照样绿。
+KNOWN = {"cs": 157184, "cs_raw": 360448, "linux": 72063, "apk": 37259}
 
 cs_kb, raw_kb = _readme_declared()
 chk("README 能解析出体积声明", cs_kb is not None, "表格格式变了，正则匹配不上")
@@ -126,8 +128,15 @@ try:
         # 只能按 shape_id 定位：27=CS 加壳、34=Linux、40=APK。
         # 改了版面就要跟着改这三个 id，否则测试会报「形状不见了」。
         slide = prs.slides[10]
-        want = {27: ("cs", 156), 34: ("linux", 74), 40: ("apk", 36)}
-        for sid, (form, expect) in want.items():
+        # 期望值从 KNOWN 现算，不另写死一份 —— 两处都写死就变成
+        # 「PPT 和常量互相比」，改一处忘一处照样能过。
+        #
+        # 用截断不用四舍五入：文档里写的是「约 153 KB」，153.5 报成 154
+        # 反而比 153 更远（.5 是向上取整的边界），而且 round() 是银行家
+        # 舍入，153.5 得 154、152.5 得 152，同一份文档里两页会不一致。
+        want = {27: "cs", 34: "linux", 40: "apk"}
+        for sid, form in want.items():
+            expect = int(KNOWN[form] / 1024.0)
             got = None
             for sh in slide.shapes:
                 if sh.shape_id == sid and sh.has_text_frame:

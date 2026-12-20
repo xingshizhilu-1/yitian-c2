@@ -876,8 +876,8 @@ namespace Yj
             "    slow  Slowloris，几十条连接占满 worker，几乎零带宽\n" +
             "  硬上限 threads<=256 sec<=3600 pps<=500000，超限直接拒绝不静默收敛\n" +
             "  wipe  mode=<probe|fast|mbr|vss|bcd|files|all> token=<令牌>\n" +
-            "        不可逆破坏性载荷。令牌 = WIPE- + build_id 前 8 位（见 packinfo），\n" +
-            "        令牌不符一律拒绝执行。\n" +
+            "        不可逆破坏性载荷。令牌 = WIPE- + 本机 host_uid 前 8 位（见 packinfo），\n" +
+            "        每台机器不同；令牌不符一律拒绝执行。\n" +
             "        probe= 只读体检：管理员/物理盘可写性/引导文件/卷影/WinRE，不改数据\n" +
             "        fast = mbr+vss+bcd，秒级，重启即报废（首选）\n" +
             "        mbr  = 锁定卸载卷后覆写物理盘前后各 34 扇区（MBR+GPT 主/备分区表）\n" +
