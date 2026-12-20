@@ -36,6 +36,13 @@ class Session:
         self.ip = ""
         self.transport = "tcp"
         self.parent_id = ""
+        # 植入体自报的会话名。
+        #
+        # HTTP / DNS 的会话 id 是 session_id_for(build_id) 确定性派生的，
+        # 植入体在请求头 / 查询名里带的就是它。同一份 payload 投到两台机器时
+        # 两台算出的名字一模一样，光靠 id 无法区分，必须再拌上来源 IP
+        # （见 Registry.by_alias）。TCP 用不上这个字段，留空。
+        self.alias = ""
         self.first_seen = now_ms()
         self.last_seen = now_ms()
         self.sleep = 5
@@ -84,7 +91,8 @@ class Session:
             "id": self.id, "build_id": self.build_id, "hostname": self.hostname,
             "username": self.username, "os": self.os, "arch": self.arch,
             "pid": self.pid, "ip": self.ip, "transport": self.transport,
-            "parent_id": self.parent_id, "first_seen": self.first_seen,
+            "parent_id": self.parent_id, "alias": self.alias,
+ "first_seen": self.first_seen,
             "last_seen": self.last_seen, "sleep": self.sleep, "jitter": self.jitter,
             "alive": self.alive, "meta": self.meta,
         }
@@ -137,23 +145,103 @@ class Registry:
         with self._lock:
             return self._sessions.get(sid)
 
-    def by_build(self, build_id):
-        """按 build_id 找会话，同 build 有多条时取 last_seen 最新的那条。
+    def by_build(self, build_id, ip=None):
+        """按 build_id 找会话，同 build 有多条时优先同 IP，其次取最新的。
 
         为什么不能返回第一条，同一个 payload 反复重连（网络抖动、目标机
         休眠唤醒）时，早期版本会为每次重连新建 Session，旧的就变成僵尸。
         一旦存在多条同 build_id 的记录，返回「第一条」等于永远复用最老的
         那个死会话，新连接被判定为「已有会话」后僵尸永远清不掉，控制台里
         同一台机器越堆越多。
+
+        为什么还要看 IP：同一份 payload 投到两台机器之后，表里会有两条
+        build_id 完全相同的记录。只按 last_seen 取最新的话，先上线那台
+        重连时会命中另一台的会话，随后的 REGISTER 身份比对判成「不同机器」，
+        又给它开第三条会话，控制台里同一台机器越堆越多。IP 是握手阶段唯一
+        能提前拿到的区分依据，先按它把最常见的重连场景锁回原会话。
         """
         with self._lock:
-            best = None
-            for s in self._sessions.values():
-                if s.build_id != build_id:
-                    continue
-                if best is None or s.last_seen > best.last_seen:
-                    best = s
-            return best
+            cands = [s for s in self._sessions.values() if s.build_id == build_id]
+        if not cands:
+            return None
+        if ip:
+            same = [s for s in cands if s.ip == ip]
+            if same:
+                cands = same
+        return max(cands, key=lambda s: s.last_seen or 0)
+
+    def by_alias(self, alias, ip):
+        """按「植入体自报的会话名 + 来源 IP」找会话，找不到返回 None。
+
+        HTTP / DNS 的会话名是 session_id_for(build_id)，两台跑同一份 payload
+        的机器算出来完全一样。只按名字找（等于早期的 registry.get(sid)），
+        后一台握手时会把前一台的 pending 通道和 ip 覆盖掉，前一台此后每次
+        轮询都解密失败，控制台里只剩后一台——正是「Win11 跑完看不到会话」
+        那类现象的另一种形态。
+
+        把来源 IP 拌进键里，两台机器各自落在自己的会话上。
+        已知局限：同一 NAT 出口后面的两台机器 IP 相同，仍会撞成一条。
+
+        alias 为空时退回用 id 当别名：服务重启后从 DB 装回来的记录没有
+        alias 字段，而 http/dns 会话当初就是用确定性 id 建的，id 本身
+        就是植入体认识的那个名字。
+
+        排序：活着的优先，其次 last_seen 新的。rekey 之后可能同时存在
+        「换过 id 的活会话（alias 记着老名字）」和「同名死会话」，
+        不能靠 dict 插入顺序随机挑一个。
+        """
+        with self._lock:
+            hits = [s for s in self._sessions.values()
+                    if s.ip == ip and (s.alias or s.id) == alias]
+        if not hits:
+            return None
+        hits.sort(key=lambda s: (not s.alive, -(s.last_seen or 0)))
+        return hits[0]
+
+    def rekey(self, sess, reason=""):
+        """给会话换一个新 id，旧 id 留在 DB 里当历史记录。
+
+        为什么需要这个：会话键是 build_id（TCP）或 build_id 派生的 sid
+        （HTTP/DNS），同一份载荷投到两台机器上时两边算出的键完全相同。
+        没有它，后上线那台会把先上线那台的身份字段覆盖掉，控制台里
+        只剩一台——这就是「Win11 上跑了两遍，回来一个会话都没有」的成因。
+
+        只改 id、不换对象：调用方（listeners 的连接循环）手里握的是同一个
+        Session 实例，换成新对象会让那条循环继续往旧对象上写帧。
+
+        旧 id 不留在内存里。DB 里那行本来就是这台机器上一次的身份记录，
+        mark_dead 之后它就是一条正常的历史会话；内存里留着只会让控制台
+        多一条和当前连接无关的死记录。重启后 _restore_sessions 会把它读回来。
+
+        http/dns 的新 id 用 session_id_for_ip 确定性派生而不是随机串：
+        植入体手里只有编译期算出的那个名字，重启后内存里的 alias 映射没了，
+        服务端必须能凭 build_id + IP 重新算出「第二台机器该叫什么」，
+        否则那台机器每次重连都会被当成新机器，控制台里越堆越多。
+        """
+        old = sess.id
+        new = ""
+        if sess.transport in ("http", "https", "dns") and sess.build_id and sess.ip:
+            from ..common.protocol import session_id_for_ip
+            try:
+                new = session_id_for_ip(bytes.fromhex(sess.build_id), sess.ip)
+            except ValueError:
+                new = ""
+            if new == old:
+                new = ""
+        with self._lock:
+            if not new or new in self._sessions:
+                new = uuid.uuid4().hex[:16]
+                while new in self._sessions:
+                    new = uuid.uuid4().hex[:16]
+            self._sessions.pop(old, None)
+            # 植入体仍按老名字投递（HTTP/DNS 的 sid 是编译期算好的），
+            # 记进 alias，后续 by_alias 才能把它认回来。
+            if sess.transport in ("http", "https", "dns") and not sess.alias:
+                sess.alias = old
+            sess.id = new
+            self._sessions[new] = sess
+        self.publish("session_update", sess.info())
+        return sess
 
     def remove(self, sid, reason="disconnect"):
         with self._lock:

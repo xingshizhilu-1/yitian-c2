@@ -155,6 +155,17 @@ class Store:
             # 1795384284 被前端按毫秒解析成 1970-01-21。
             now = int(time.time() * 1000)
             if cur:
+                # last_seen 必须跟着每次更新一起写。
+                #
+                # 早期 UPDATE 分支只写调用方显式传进来的 kw，而 _on_register
+                # 传的是 build_id / hostname / alive 这些身份字段，不含
+                # last_seen。结果 DB 里 first_seen == last_seen，永远停在
+                # 第一次上线那一刻。_restore_sessions 又按 last_seen 过滤
+                # 超过 KEEP_DEAD*2（1 小时）的记录，于是「跑了半天的主机」
+                # 在服务重启后直接从控制台消失——记录还在，只是被当成
+                # 半年前的垃圾跳过了。
+                kw = dict(kw)
+                kw["last_seen"] = now
                 sets = ", ".join("%s=?" % k for k in kw)
                 c.execute("UPDATE sessions SET %s WHERE id=?" % sets,
                           list(kw.values()) + [sid])

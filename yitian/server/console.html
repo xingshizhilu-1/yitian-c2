@@ -2443,9 +2443,20 @@ function selectSession(id) {
 }
 
 async function refresh() {
+  const prevCur = S.sessions.find(s => s.id === S.cur) || null;
   const j = await api("/api/sessions");
   S.sessions = j.sessions || [];
   renderSessions();
+  // 当前选中的会话被换过 id（同一 build 的另一台机器上线时服务端会
+  // rekey）之后，S.cur 指向一个已经不存在的 id：标题栏还挂着旧主机名，
+  // 每条命令都 404「会话不存在」。按 alias 或 hostname+username 认回
+  // 新 id，操作员不用自己发现并手动重选。
+  if (S.cur && !S.sessions.some(s => s.id === S.cur) && prevCur) {
+    const cand = S.sessions.find(s =>
+      (prevCur.alias && s.alias === prevCur.alias) ||
+      (s.hostname === prevCur.hostname && s.username === prevCur.username));
+    if (cand) selectSession(cand.id);
+  }
   try {
     const st = await api("/api/stats");
     const nt = $("n-task");
@@ -4251,6 +4262,20 @@ function pushEvent(k, d) {
   }
 }
 
+/* 事件游标推进 + 会话列表兜底刷新。
+ *
+ * 为什么不能只靠 WebSocket：会话列表原先只在 WS 的 session_new /
+ * session_lost / session_update 事件里刷新。WS 一旦断开（Cloudflare 空闲
+ * 超时、手机切网、休眠唤醒），这里只是把状态灯点亮成「WS 断开」，
+ * 而列表就冻在断开那一刻，新上线的机器看不到、掉线的机器还挂着绿灯。
+ * 操作员看到的现象是「载荷明明在跑，面板上什么都没有」。
+ *
+ * 所以这里顺带每 15 秒拉一次 /api/sessions。事件接口本身仍然是每 4 秒
+ * 打一次（它很轻，只推游标），会话接口按 15 秒节流，避免和 WS 正常时
+ * 重复刷屏。
+ */
+let lastSessPull = 0;
+
 async function pollEvents() {
   try {
     const j = await api("/api/events?since=" + S.since);
@@ -4258,6 +4283,11 @@ async function pollEvents() {
       if (e.id > S.since) S.since = e.id;
     });
   } catch (e) {}
+  const now = Date.now();
+  if (now - lastSessPull > 15000) {
+    lastSessPull = now;
+    refresh().catch(() => {});
+  }
   setTimeout(pollEvents, 4000);
 }
 

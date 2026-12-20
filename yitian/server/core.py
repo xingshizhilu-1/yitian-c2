@@ -131,6 +131,19 @@ class TeamServer:
             s.last_seen = last or now
             s.sleep = r.get("sleep") or 5
             s.jitter = r.get("jitter") or 20
+            # http/dns 的会话名由 build_id 派生，第二台机器跑同一份 payload
+            # 时会被 rekey 成 session_id_for_ip(build_id, ip)。植入体不认识
+            # 这个新名字，仍按老名字投递，靠 alias 对上。
+            # DB 里没有 alias 列，重启后必须反算回来，否则那台机器下次
+            # 重连时 by_alias 找不到自己，又新建一条，控制台里越堆越多。
+            if s.transport in ("http", "https", "dns") and s.build_id:
+                try:
+                    from ..common.protocol import session_id_for
+                    base = session_id_for(bytes.fromhex(s.build_id))
+                    if base != sid:
+                        s.alias = base
+                except ValueError:
+                    pass
             # 进程刚起，一条连接都没有。标成离线是诚实，
             # 载荷重连时会被 touch_session 拉回 True。
             s.alive = False
@@ -310,8 +323,52 @@ class TeamServer:
 
     # ------------------------------------------------------------- 各消息实现 --
     def _on_register(self, sess: Session, body: dict):
-        sess.hostname = str(body.get("hostname", ""))[:128]
-        sess.username = str(body.get("username", ""))[:128]
+        hostname = str(body.get("hostname", ""))[:128]
+        username = str(body.get("username", ""))[:128]
+        # 身份变了就换会话 id。
+        #
+        # 会话键是 build_id（TCP）或 build_id 派生的 sid（HTTP/DNS），
+        # 同一份载荷投到两台机器上时两边算出的键一模一样。早期实现在
+        # 这里直接覆写 sess.hostname/username，于是后上线那台把先上线
+        # 那台的身份抹掉，控制台里只剩一台——「Win11 上跑了两遍，回来
+        # 一个会话都没有」就是这个：先跑的是本机、后跑的是 Win11，两条
+        # 记录叠在同一个 id 上，最后看到的名字是 Win11，用户以为没连上。
+        #
+        # 判据用 hostname + username 而不是单看 hostname：同机不同用户
+        # （Administrator 提权后 vs 普通用户）也是两条独立会话，
+        # 合成一条会让后一条的历史任务串到前一条里。
+        #
+        # 只在「会话已经报过身份」时比对。空值说明这是刚建的会话或服务
+        # 刚重启从 DB 装回来的残缺记录，没有可比性，直接覆盖。
+        #
+        # 两侧都必须有值才算「变了」。早期写成 `hostname and hostname !=
+        # sess.hostname`，sess.hostname 是空串时任何非空 hostname 都算不同，
+        # 于是「先注册一次只有 hostname、再注册一次补上 username」会被
+        # 误判成另一台机器，白换一个 id，控制台里凭空多一条记录。
+        if sess.hostname or sess.username:
+            changed = (hostname and sess.hostname and hostname != sess.hostname) or \
+                      (username and sess.username and username != sess.username)
+            if changed:
+                old = sess.id
+                # 先把旧身份落盘成一条死记录，再换 id。
+                # 顺序不能反：rekey 之后 sess.id 已经是新的，
+                # 这时再用它写旧身份等于把新会话标死。
+                try:
+                    self.store.upsert_session(
+                        old, build_id=sess.build_id, hostname=sess.hostname,
+                        username=sess.username, os=sess.os, arch=sess.arch,
+                        pid=sess.pid, ip=sess.ip, transport=sess.transport,
+                        parent_id=sess.parent_id, sleep=sess.sleep,
+                        jitter=sess.jitter, alive=0, meta=str(sess.meta)[:2000])
+                    self.store.mark_dead(old)
+                except Exception:
+                    pass
+                self.registry.rekey(sess)
+                self.store.log("info", sess.id,
+                               "会话换 id %s -> %s（同一 build 的另一台机器）"
+                               % (old, sess.id))
+        sess.hostname = hostname
+        sess.username = username
         sess.os = str(body.get("os", ""))[:64]
         sess.arch = str(body.get("arch", ""))[:32]
         # pid / sleep / jitter 全部走 _clamp_int。裸 int() 在载荷把 sleep

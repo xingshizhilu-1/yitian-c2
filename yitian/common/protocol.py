@@ -326,6 +326,20 @@ def session_id_for(build_id: bytes) -> str:
     return sha256(b"yj-sid" + build_id).hex()[:16]
 
 
+def session_id_for_ip(build_id: bytes, ip: str) -> str:
+    """同一份 payload 在「另一台机器」上用的第二个会话 ID。
+
+    session_id_for 只吃 build_id，同一份载荷投到两台机器上算出的名字
+    一模一样，服务端只能靠来源 IP 区分。而服务端一重启，内存里的
+    「名字 -> 会话」映射就没了，只能靠这个函数把第二条会话重新算出来：
+    输入是 build_id + IP，与是否重启无关，重启前后指向同一条记录。
+
+    植入体不认识这个 ID（它永远只发 session_id_for 的结果），
+    服务端靠 Session.alias 把两者对上。
+    """
+    return sha256(b"yj-sid2" + build_id + ip.encode("utf-8", "replace")).hex()[:16]
+
+
 # --------------------------------------------------------------- 信封工具 ----
 def envelope(msg_type: int, body=None, task_id: int = 0) -> bytes:
     return codec.pack({"t": msg_type, "id": task_id, "b": body if body is not None else {}})
