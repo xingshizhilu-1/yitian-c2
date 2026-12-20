@@ -49,7 +49,7 @@ import time
 from ..common.protocol import (Handshake, MSG_ERROR, MSG_PING,
                                MSG_POLL, MSG_PONG, MSG_REGISTER, MSG_REGISTER_ACK,
                                MSG_RELAY, MSG_RESULT, MSG_STREAM, MSG_TASK, FrameReader,
-                               ProtocolError, derive_psk, envelope,
+                               ProtocolError, derive_host_uid, derive_psk, envelope,
                                parse_envelope, session_id_for)
 from ..common.purecrypto import AEADError
 from . import ops
@@ -291,11 +291,13 @@ class TcpTransport(Transport):
     def do_handshake(self):
         from ..common.purecrypto import x25519_base
         server_pub = base64.b64decode(self.cfg["server_pub"])
-        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(server_pub, self.build_id)
+        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(
+            server_pub, self.build_id, _host_uid())
         self.sock.sendall(hello)
         ack = self._recv_exact(Handshake.ACK_LEN)
         self.channel = Handshake.client_finish(
-            server_pub, c_priv, c_nonce, c_pub, ack, self.psk)
+            server_pub, c_priv, c_nonce, c_pub, ack, self.psk,
+            ver=Handshake.peek_version(hello))
         self.session_id = session_id_for(self.build_id)
 
     def _recv_exact(self, n):
@@ -406,12 +408,14 @@ class HttpTransport(Transport):
 
     def do_handshake(self):
         server_pub = base64.b64decode(self.cfg["server_pub"])
-        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(server_pub, self.build_id)
+        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(
+            server_pub, self.build_id, _host_uid())
         status, ack = self._request("/__yj_hs", hello)
         if status != 200:
             raise ConnectionError("握手 HTTP %d" % status)
         self.channel = Handshake.client_finish(
-            server_pub, c_priv, c_nonce, c_pub, ack, self.psk)
+            server_pub, c_priv, c_nonce, c_pub, ack, self.psk,
+            ver=Handshake.peek_version(hello))
         self.session_id = session_id_for(self.build_id)
 
     def roundtrip(self, payload: bytes) -> list:
@@ -546,14 +550,16 @@ class DnsTransport(Transport):
     # ------------------------------------------------------------ 公共接口 --
     def connect(self):
         server_pub = base64.b64decode(self.cfg["server_pub"])
-        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(server_pub, self.build_id)
+        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(
+            server_pub, self.build_id, _host_uid())
         self.session_id = self.sid
         recs = self._send_blob(hello)
         ack = self._fetch_pages(recs)
         if len(ack) != Handshake.ACK_LEN:
             raise ConnectionError("DNS 握手失败（ACK %d 字节）" % len(ack))
         self.channel = Handshake.client_finish(
-            server_pub, c_priv, c_nonce, c_pub, ack, self.psk)
+            server_pub, c_priv, c_nonce, c_pub, ack, self.psk,
+            ver=Handshake.peek_version(hello))
 
     def roundtrip(self, payload: bytes) -> list:
         with self._lock:
@@ -1206,6 +1212,11 @@ class Agent:
             # 内核层、注入、提权那一套，不分轨的话操作员会一直点到
             # 「未知命令」。
             "lang": "py",
+            # 和 C# 轨保持同一份语义：握手 HELLO 里已经带过一次，这里再报
+            # 一次是给「HTTP/DNS 握手与 REGISTER 之间服务端重启过」兜底。
+            # 那种情况下服务端内存里的会话是新建的、host_uid 为空，
+            # 只能靠注册包补齐，否则这条会话重启前后 id 派生规则不一致。
+            "host_uid": _host_uid().hex(),
         }
 
     # ------------------------------------------------------------- 运行 --
@@ -1641,6 +1652,66 @@ class Agent:
 
 
 # ============================================================ 辅助函数 ====
+_HOST_UID = [None]
+
+
+def _host_uid():
+    """这台机器的指纹，16 字节，进握手 HELLO 时用来和同 NAT 的另一台区分。
+
+    为什么要这东西：会话键是 build_id 派生的，同一份载荷投到两台机器上
+    算出来一模一样。两台机器如果在同一个 NAT 出口后面（同一个办公室、
+    同一个 4G 基站），连来源 IP 都一样，服务端只能把它们并成一条会话，
+    然后两台来回抢通道，控制台里永远只剩一台。
+
+    原料按平台挑，共同要求是「同机稳定、跨机不同、只读」：
+
+    - Linux：/etc/machine-id，systemd 装机时生成，容器里也基本都有。
+      退回 dbus 那份（老发行版路径不同）。
+    - Windows：注册表 MachineGuid，装机时生成。
+    - 兜底：uuid.getnode() 拿网卡 MAC。MAC 能被改、虚拟机能克隆，
+      但在前两条都拿不到时它比「没有」强——至少同一台机器重启后一致。
+
+    再拌上当前用户：同一台机器上 Administrator 提权跑的和普通用户跑的
+    是两个独立会话，不拌的话两者会撞成一条，命令结果串台。
+
+    结果缓存：注册和每次重连都要用，注册表读一次就够了，且这台机器
+    运行期间不会变。
+    """
+    if _HOST_UID[0] is not None:
+        return _HOST_UID[0]
+    raw = b""
+    try:
+        if os.name == "nt":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"SOFTWARE\Microsoft\Cryptography", 0,
+                                winreg.KEY_READ | getattr(winreg, "KEY_WOW64_64KEY", 0)) as k:
+                raw = str(winreg.QueryValueEx(k, "MachineGuid")[0]).encode("utf-8", "replace")
+        else:
+            for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+                try:
+                    with open(p, "rb") as f:
+                        raw = f.read(64).strip()
+                    if raw:
+                        break
+                except Exception:
+                    continue
+    except Exception:
+        raw = b""
+    if not raw:
+        try:
+            import uuid
+            raw = ("mac:%012x" % uuid.getnode()).encode("ascii")
+        except Exception:
+            raw = b""
+    try:
+        uid = derive_host_uid(raw, _username().encode("utf-8", "replace"))
+    except Exception:
+        uid = b""
+    _HOST_UID[0] = uid
+    return uid
+
+
 def _username():
     for k in ("USERNAME", "USER", "LOGNAME"):
         if os.environ.get(k):

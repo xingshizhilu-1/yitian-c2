@@ -127,6 +127,7 @@ class TeamServer:
             s.ip = r.get("ip") or ""
             s.transport = r.get("transport") or "tcp"
             s.parent_id = r.get("parent_id") or ""
+            s.host_uid = r.get("host_uid") or ""
             s.first_seen = r.get("first_seen") or now
             s.last_seen = last or now
             s.sleep = r.get("sleep") or 5
@@ -143,8 +144,7 @@ class TeamServer:
                     if base != sid:
                         s.alias = base
                 except ValueError:
-                    pass
-            # 进程刚起，一条连接都没有。标成离线是诚实，
+                    pass            # 进程刚起，一条连接都没有。标成离线是诚实，
             # 载荷重连时会被 touch_session 拉回 True。
             s.alive = False
             try:
@@ -190,10 +190,15 @@ class TeamServer:
 
     # -------------------------------------------------------------- 握手入口 --
     def accept_hello(self, hello: bytes, peer_ip: str, transport: str):
-        """处理 HELLO，返回 (ack, channel, build_id_hex) 或抛 ProtocolError。"""
-        ack, ch, build_id = Handshake.server_ack(
+        """处理 HELLO，返回 (ack, channel, build_id_hex, host_uid_hex)。
+
+        host_uid_hex 在 v2 载荷上是空串。调用方拿到它之后立刻能做「这是不是
+        另一台机器」的判断，不必等 REGISTER —— 同一个 NAT 出口后面两台机器
+        的 IP 完全一样，握手阶段只有这个字段能分开它们。
+        """
+        ack, ch, build_id, host_uid = Handshake.server_ack(
             hello, self.server_priv, self.server_pub, self.psk_of)
-        return ack, ch, build_id.hex()
+        return ack, ch, build_id.hex(), host_uid.hex()
 
     # -------------------------------------------------------- 信封分派主逻辑 --
     def handle(self, sess: Session, env: dict):
@@ -325,6 +330,13 @@ class TeamServer:
     def _on_register(self, sess: Session, body: dict):
         hostname = str(body.get("hostname", ""))[:128]
         username = str(body.get("username", ""))[:128]
+        # host_uid 正常路径已经在握手 HELLO 里拿到了（v3 协议），这里只是
+        # 兜底：HTTP/DNS 的握手与 REGISTER 是两个独立请求，中间服务端可能
+        # 重启过，内存里的会话是新装的、host_uid 为空。载荷在 REGISTER 里
+        # 再报一次，服务端就能把这条记录补齐，重启前后 id 派生规则一致。
+        host_uid = str(body.get("host_uid", "") or "").strip().lower()[:32]
+        if not host_uid:
+            host_uid = sess.host_uid
         # 身份变了就换会话 id。
         #
         # 会话键是 build_id（TCP）或 build_id 派生的 sid（HTTP/DNS），
@@ -338,6 +350,12 @@ class TeamServer:
         # （Administrator 提权后 vs 普通用户）也是两条独立会话，
         # 合成一条会让后一条的历史任务串到前一条里。
         #
+        # host_uid 是比 hostname 更硬的判据，而且更早可用。hostname 可以
+        # 被操作员随手改（改成一样的两台机器），host_uid 是 MachineGuid
+        # 派生，改不动。v3 载荷在握手阶段就把它带进来了，走到这里通常
+        # 两边已经相等；真正起作用的是「同一个 NAT 后面 IP 相同、握手时
+        # 又还没拿到 host_uid」的降级路径（v2 老载荷）。
+        #
         # 只在「会话已经报过身份」时比对。空值说明这是刚建的会话或服务
         # 刚重启从 DB 装回来的残缺记录，没有可比性，直接覆盖。
         #
@@ -345,28 +363,37 @@ class TeamServer:
         # sess.hostname`，sess.hostname 是空串时任何非空 hostname 都算不同，
         # 于是「先注册一次只有 hostname、再注册一次补上 username」会被
         # 误判成另一台机器，白换一个 id，控制台里凭空多一条记录。
-        if sess.hostname or sess.username:
+        changed = False
+        if sess.host_uid and host_uid and sess.host_uid != host_uid:
+            changed = True
+        elif sess.hostname or sess.username:
             changed = (hostname and sess.hostname and hostname != sess.hostname) or \
                       (username and sess.username and username != sess.username)
-            if changed:
-                old = sess.id
-                # 先把旧身份落盘成一条死记录，再换 id。
-                # 顺序不能反：rekey 之后 sess.id 已经是新的，
-                # 这时再用它写旧身份等于把新会话标死。
-                try:
-                    self.store.upsert_session(
-                        old, build_id=sess.build_id, hostname=sess.hostname,
-                        username=sess.username, os=sess.os, arch=sess.arch,
-                        pid=sess.pid, ip=sess.ip, transport=sess.transport,
-                        parent_id=sess.parent_id, sleep=sess.sleep,
-                        jitter=sess.jitter, alive=0, meta=str(sess.meta)[:2000])
-                    self.store.mark_dead(old)
-                except Exception:
-                    pass
-                self.registry.rekey(sess)
-                self.store.log("info", sess.id,
-                               "会话换 id %s -> %s（同一 build 的另一台机器）"
-                               % (old, sess.id))
+        if changed:
+            old = sess.id
+            # 先把旧身份落盘成一条死记录，再换 id。
+            # 顺序不能反：rekey 之后 sess.id 已经是新的，
+            # 这时再用它写旧身份等于把新会话标死。
+            try:
+                self.store.upsert_session(
+                    old, build_id=sess.build_id, hostname=sess.hostname,
+                    username=sess.username, os=sess.os, arch=sess.arch,
+                    pid=sess.pid, ip=sess.ip, transport=sess.transport,
+                    parent_id=sess.parent_id, sleep=sess.sleep,
+                    jitter=sess.jitter, alive=0, host_uid=sess.host_uid,
+                    meta=str(sess.meta)[:2000])
+                self.store.mark_dead(old)
+            except Exception:
+                pass
+            # rekey 前先把新 host_uid 写进会话：rekey 内部要拿它派生
+            # 新 id（http/dns 走 session_id_for_host），顺序反了会派生
+            # 出一个旧 host_uid 的 id，重启后再也算不回来。
+            sess.host_uid = host_uid
+            self.registry.rekey(sess)
+            self.store.log("info", sess.id,
+                           "会话换 id %s -> %s（同一 build 的另一台机器）"
+                           % (old, sess.id))
+        sess.host_uid = host_uid
         sess.hostname = hostname
         sess.username = username
         sess.os = str(body.get("os", ""))[:64]
@@ -381,14 +408,15 @@ class TeamServer:
         if body.get("parent"):
             sess.parent_id = str(body["parent"])
         sess.meta = {k: v for k, v in body.items()
-                     if k not in ("hostname", "username", "os", "arch", "pid")}
+                     if k not in ("hostname", "username", "os", "arch", "pid",
+                                  "host_uid")}
         sess.last_seen = now_ms()
         self.store.upsert_session(
             sess.id, build_id=sess.build_id, hostname=sess.hostname,
             username=sess.username, os=sess.os, arch=sess.arch, pid=sess.pid,
             ip=sess.ip, transport=sess.transport, parent_id=sess.parent_id,
             sleep=sess.sleep, jitter=sess.jitter, alive=1,
-            meta=str(sess.meta)[:2000])
+            host_uid=sess.host_uid, meta=str(sess.meta)[:2000])
         self.store.log("info", sess.id, "上线 %s@%s (%s/%s)" %
                        (sess.username, sess.hostname, sess.os, sess.arch))
         self.registry.publish("session_update", sess.info())

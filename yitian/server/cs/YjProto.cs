@@ -353,7 +353,18 @@ namespace Yj
     public static class Proto
     {
         public const int PROTO_VERSION = 2;
-        public const int HELLO_LEN = 67;
+        // v3 = v2 的 HELLO 尾部再接 16 字节 host_uid。
+        //
+        // 为什么单开版本号而不是把 v2 的 HELLO 加长：旧载荷已经在目标机上
+        // 跑着了，服务端按固定长度读，改长度会让它们整条连接错位。
+        // 版本号写在 HELLO 第 3 字节，服务端按长度分流，新旧两代可以同时在线。
+        //
+        // host_uid 必须进 HELLO 而不是留在 REGISTER 里：TCP 的会话复用
+        // 决策发生在握手之后、REGISTER 之前。同一个 NAT 后面的两台机器
+        // IP 完全相同，只靠 IP 分不开，第二条连接会把第一台的通道顶掉。
+        public const int PROTO_VERSION_HOST = 3;
+        public const int HELLO_LEN = 67;          // v2
+        public const int HELLO_LEN_V3 = 83;       // v3 = 67 + 16
         public const int ACK_LEN = 83;
         static readonly byte[] MAGIC = { (byte)'Y', (byte)'J' };
         static readonly byte[] INFO = Encoding.ASCII.GetBytes("yitian-v2-session");
@@ -400,15 +411,30 @@ namespace Yj
         /// <summary>客户端握手第一步。返回 (hello, cPriv, cNonce, cPub)。</summary>
         public static object[] ClientHello(byte[] serverPub, byte[] buildId)
         {
+            return ClientHello(serverPub, buildId, null);
+        }
+
+        /// <summary>
+        /// 客户端握手第一步，带主机指纹。返回 (hello, cPriv, cNonce, cPub)。
+        ///
+        /// hostUid 传 16 字节就走 v3 协议（HELLO 83 字节），传 null 就走
+        /// v2（67 字节）。两条分支都保留是给调试用的：服务端还没升级时
+        /// 可以强制走 v2 确认问题出在哪个环节。
+        /// </summary>
+        public static object[] ClientHello(byte[] serverPub, byte[] buildId, byte[] hostUid)
+        {
             byte[] cPriv = Crypt.Rand(32);
             byte[] cPub = Crypt.X25519Base(cPriv);
             byte[] cNonce = Crypt.Rand(16);
-            byte[] pkt = new byte[HELLO_LEN];
+            bool withHost = hostUid != null && hostUid.Length == 16;
+            int ver = withHost ? PROTO_VERSION_HOST : PROTO_VERSION;
+            byte[] pkt = new byte[withHost ? HELLO_LEN_V3 : HELLO_LEN];
             pkt[0] = MAGIC[0]; pkt[1] = MAGIC[1];
-            pkt[2] = (byte)PROTO_VERSION;
+            pkt[2] = (byte)ver;
             Buffer.BlockCopy(cPub, 0, pkt, 3, 32);
             Buffer.BlockCopy(cNonce, 0, pkt, 35, 16);
             Buffer.BlockCopy(buildId, 0, pkt, 51, 16);
+            if (withHost) Buffer.BlockCopy(hostUid, 0, pkt, 67, 16);
             return new object[] { pkt, cPriv, cNonce, cPub };
         }
 
@@ -416,16 +442,30 @@ namespace Yj
         public static SecureChannel ClientFinish(byte[] serverPub, byte[] cPriv, byte[] cNonce,
                                                  byte[] cPub, byte[] ack, byte[] psk)
         {
+            return ClientFinish(serverPub, cPriv, cNonce, cPub, ack, psk, PROTO_VERSION);
+        }
+
+        /// <summary>
+        /// 客户端握手第二步，显式指定协商到的版本。
+        ///
+        /// ver 必须是 HELLO 里发出去的那个值。ACK 的 ver 是回显，transcript
+        /// 里也带着它，两边不一致说明服务端按另一个版本解析了 HELLO —— 那
+        /// 时同一段字节在两边含义不同，继续算出来的密钥必然对不上，早失败
+        /// 早重连比带着错位状态跑下去好。
+        /// </summary>
+        public static SecureChannel ClientFinish(byte[] serverPub, byte[] cPriv, byte[] cNonce,
+                                                 byte[] cPub, byte[] ack, byte[] psk, int ver)
+        {
             if (ack == null || ack.Length != ACK_LEN || ack[0] != MAGIC[0] || ack[1] != MAGIC[1])
                 throw new ProtocolException("握手应答格式错误");
-            if (ack[2] != PROTO_VERSION)
-                throw new ProtocolException("协议版本不匹配: " + ack[2]);
+            if (ack[2] != ver)
+                throw new ProtocolException("协议版本不匹配: 发 " + ver + " 回 " + ack[2]);
 
             byte[] sPub = new byte[32]; Buffer.BlockCopy(ack, 3, sPub, 0, 32);
             byte[] sNonce = new byte[16]; Buffer.BlockCopy(ack, 35, sNonce, 0, 16);
             byte[] proof = new byte[32]; Buffer.BlockCopy(ack, 51, proof, 0, 32);
 
-            byte[] transcript = Crypt.Cat(MAGIC, new byte[] { (byte)PROTO_VERSION },
+            byte[] transcript = Crypt.Cat(MAGIC, new byte[] { (byte)ver },
                                           cPub, cNonce, sPub, sNonce);
             if (!Crypt.Eq(Crypt.HmacSha256(psk, transcript), proof))
                 throw new ProtocolException("服务端身份校验失败");

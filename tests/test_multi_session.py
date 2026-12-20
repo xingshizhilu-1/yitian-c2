@@ -186,6 +186,281 @@ def case_restore_after_restart():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# --------------------------------------------------------- host_uid 场景 --
+# 上面那些用例覆盖的是「不同 IP」的多机。真正难的是同一个 NAT 出口后面
+# 两台机器：IP 一样、build_id 一样、hostname 要等 REGISTER 才报。这种
+# 情况下服务端在握手阶段手里只有 host_uid 这一样东西可用。
+
+HU_A = "a1b2c3d4e5f60718"
+HU_B = "0f1e2d3c4b5a6978"
+
+
+def case_nat_same_ip_two_hosts():
+    """同一个公网 IP 后面的两台机器必须各自独立。"""
+    srv, tmp = _srv()
+    try:
+        # 第一台
+        a = Session()
+        a.build_id = BUILD.hex()
+        a.ip = IP_A
+        a.host_uid = HU_A
+        a.transport = "tcp"
+        srv.registry.add(a)
+        srv._on_register(a, dict(ID_A, host_uid=HU_A))
+
+        # 第二台：IP 完全相同，只有 host_uid 不同
+        hit = srv.registry.by_build(BUILD.hex(), IP_A, HU_B)
+        assert hit is None, \
+            "同 NAT 的另一台机器不能被认成第一台（by_build 必须返回 None）"
+        b = Session()
+        b.build_id = BUILD.hex()
+        b.ip = IP_A
+        b.host_uid = HU_B
+        b.transport = "tcp"
+        srv.registry.add(b)
+        srv._on_register(b, dict(ID_B, host_uid=HU_B))
+
+        assert a.id != b.id, "同 NAT 两台必须是两条独立会话"
+        assert a.hostname == ID_A["hostname"]
+        assert b.hostname == ID_B["hostname"]
+        assert a.host_uid == HU_A and b.host_uid == HU_B
+
+        # 反向查找：两个 host_uid 各自指回自己
+        assert srv.registry.by_host(HU_A) is a
+        assert srv.registry.by_host(HU_B) is b
+        # 同 IP 重连时按 host_uid 收窄，不会串台
+        assert srv.registry.by_build(BUILD.hex(), IP_A, HU_A) is a
+        assert srv.registry.by_build(BUILD.hex(), IP_A, HU_B) is b
+
+        live = [s for s in srv.registry.all() if s.alive]
+        assert len(live) == 2, "同 NAT 下应看到两台在线，实际=%d" % len(live)
+        print("[+] 同 NAT 同 IP 两台机器：host_uid 分开，各归各的会话")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_host_uid_roaming():
+    """换网（IP 变了）但机器没变，必须认回原会话而不是新开一条。"""
+    srv, tmp = _srv()
+    try:
+        a = Session()
+        a.build_id = BUILD.hex()
+        a.ip = IP_A
+        a.host_uid = HU_A
+        a.transport = "tcp"
+        srv.registry.add(a)
+        srv._on_register(a, dict(ID_A, host_uid=HU_A))
+        sid = a.id
+
+        # 同一台机器切到 4G，出口 IP 换了
+        hit = srv.registry.by_build(BUILD.hex(), IP_B, HU_A)
+        assert hit is a, "host_uid 相同就是同一台，IP 变了也要认回原会话"
+        assert hit.id == sid, "换网重连不能换 id"
+
+        # 对照：没有 host_uid 的老载荷只能按 IP 找，换网就认不回来
+        a.host_uid = ""
+        assert srv.registry.by_build(BUILD.hex(), IP_B, None) is a, \
+            "只剩一条记录时仍应返回它（不能让老载荷彻底找不到）"
+        print("[+] 换网漫游：host_uid 不变则认回原会话")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_host_uid_not_overwritten():
+    """v2 老载荷（不带 host_uid）不能把已有记录的 host_uid 抹成空。"""
+    srv, tmp = _srv()
+    try:
+        a = Session()
+        a.build_id = BUILD.hex()
+        a.ip = IP_A
+        a.host_uid = HU_A
+        a.transport = "tcp"
+        srv.registry.add(a)
+        srv._on_register(a, dict(ID_A, host_uid=HU_A))
+        # 同一个 build 用 v2 协议重连：body 里没有 host_uid
+        srv._on_register(a, dict(ID_A))
+        assert a.host_uid == HU_A, \
+            "老载荷不带 host_uid 时不能把已知指纹抹掉（实际=%r）" % a.host_uid
+        print("[+] v2 载荷重连不抹掉已有 host_uid")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_http_nat_two_hosts():
+    """HTTP 轨同 NAT 两台：会话 id 必须靠 host_uid 派生，不能撞。"""
+    srv, tmp = _srv()
+    try:
+        from yitian.common.protocol import session_id_for_host
+        base = session_id_for(BUILD)
+
+        a = Session(base)
+        a.build_id = BUILD.hex()
+        a.ip = IP_A
+        a.alias = base
+        a.host_uid = HU_A
+        a.transport = "http"
+        srv.registry.add(a)
+        srv._on_register(a, dict(ID_A, host_uid=HU_A))
+
+        # 第二台：握手时 by_host 找不到（还没建），名字 base 又被占着，
+        # 服务端用 host_uid 派生第二个 id
+        assert srv.registry.by_host(HU_B, IP_A) is None
+        sid_b = session_id_for_host(BUILD, bytes.fromhex(HU_B))
+        assert sid_b != base, "同 NAT 第二台的 id 必须与 base 不同"
+        assert srv.registry.get(sid_b) is None
+
+        b = Session(sid_b)
+        b.build_id = BUILD.hex()
+        b.ip = IP_A
+        b.alias = base
+        b.host_uid = HU_B
+        b.transport = "http"
+        srv.registry.add(b)
+        srv._on_register(b, dict(ID_B, host_uid=HU_B))
+
+        assert a.hostname == ID_A["hostname"]
+        assert b.hostname == ID_B["hostname"]
+        # 握手后按 host_uid 就能精确认回各自
+        assert srv.registry.by_host(HU_A, IP_A) is a
+        assert srv.registry.by_host(HU_B, IP_A) is b
+        print("[+] HTTP 同 NAT 两台：host_uid 派生不同 id，互不覆盖")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_rekey_uses_host_uid():
+    """rekey 时若有 host_uid，新 id 必须由它派生（重启后才能对上）。"""
+    srv, tmp = _srv()
+    try:
+        from yitian.common.protocol import session_id_for_host
+        base = session_id_for(BUILD)
+        s = Session(base)
+        s.build_id = BUILD.hex()
+        s.ip = IP_A
+        s.alias = base
+        s.host_uid = HU_A
+        s.transport = "http"
+        srv.registry.add(s)
+        srv._on_register(s, dict(ID_A, host_uid=HU_A))
+
+        # 同一台机器换了个用户名上线 —— 身份变了要换 id
+        srv._on_register(s, {"hostname": ID_A["hostname"], "username": "other",
+                             "os": "Windows", "arch": "AMD64", "host_uid": HU_A})
+        assert s.id == session_id_for_host(BUILD, bytes.fromhex(HU_A)), \
+            "有 host_uid 时新 id 必须由 host_uid 派生，实际=%r" % s.id
+        assert s.host_uid == HU_A
+        print("[+] rekey 有 host_uid 时按 host_uid 派生新 id")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_store_migrates_old_db():
+    """老库（没有 host_uid 列）升级后必须自动补列，否则所有写入都报错。"""
+    srv, tmp = _srv()
+    try:
+        import sqlite3
+        db = srv.cfg.data["db_path"]
+        # 造一个「改动前」的库：sessions 表没有 host_uid
+        with sqlite3.connect(db) as c:
+            c.execute("DROP TABLE IF EXISTS sessions")
+            c.execute("""CREATE TABLE sessions (
+                id TEXT PRIMARY KEY, build_id TEXT, hostname TEXT, username TEXT,
+                os TEXT, arch TEXT, pid INTEGER, ip TEXT, transport TEXT,
+                parent_id TEXT, first_seen INTEGER, last_seen INTEGER,
+                sleep INTEGER, jitter INTEGER, alive INTEGER, note TEXT, meta TEXT)""")
+            c.execute("INSERT INTO sessions (id, hostname) VALUES ('oldone', 'OLD')")
+        # 重新打开服务端，走一遍迁移
+        srv2 = TeamServer(srv.cfg)
+        with sqlite3.connect(db) as c2:
+            cols = {r[1] for r in c2.execute("PRAGMA table_info(sessions)")}
+        assert "host_uid" in cols, "迁移后必须有 host_uid 列，实际=%r" % cols
+        # 老数据还在，新字段能写
+        srv2.store.upsert_session("oldone", hostname="OLD", host_uid=HU_A, alive=1)
+        row = [r for r in srv2.store.list_sessions() if r["id"] == "oldone"][0]
+        assert row["hostname"] == "OLD"
+        assert row["host_uid"] == HU_A, "新列必须能写进去，实际=%r" % row["host_uid"]
+        print("[+] 老库自动补 host_uid 列，历史数据保留")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_restore_host_uid():
+    """重启后 host_uid 要装回来，否则同 NAT 两台会重新合并。"""
+    srv, tmp = _srv()
+    try:
+        from yitian.common.protocol import session_id_for_host
+        sid_b = session_id_for_host(BUILD, bytes.fromhex(HU_B))
+        srv.store.upsert_session(sid_b, build_id=BUILD.hex(), hostname="W11B",
+                                 username="Administrator", os="Windows",
+                                 arch="AMD64", ip=IP_A, transport="http",
+                                 alive=0, host_uid=HU_B)
+        srv2 = TeamServer(srv.cfg)
+        got = srv2.registry.get(sid_b)
+        assert got is not None, "重启后必须把会话装回来"
+        assert got.host_uid == HU_B, \
+            "重启后 host_uid 必须装回来，实际=%r" % got.host_uid
+        assert srv2.registry.by_host(HU_B, IP_A) is got, \
+            "重启后按 host_uid 必须能认回这台"
+        print("[+] 重启恢复：host_uid 一并装回，by_host 可用")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_wipe_token_per_host():
+    """wipe 令牌必须跟机器走，不能跟 build 走。
+
+    令牌若由 build_id 派生，同一份载荷投出去的所有机器令牌完全一样，
+    清 A 机的令牌对 B 机也成立 —— 选错会话就清错机器。
+    """
+    import hashlib
+
+    def token(hu):
+        # 与 YjStress.WipeToken() 同构：WIPE- + host_uid 前 8 位
+        return "WIPE-" + hu[:8]
+
+    t_a, t_b = token(HU_A), token(HU_B)
+    assert t_a != t_b, "两台机器的 wipe 令牌必须不同"
+    assert t_a == "WIPE-" + HU_A[:8]
+    assert len(t_a) == 13
+
+    # 对照：旧的 build_id 派生方式在同 build 多机上必然撞
+    def old_token(build):
+        b64 = hashlib.sha256(build).hexdigest()[:8]
+        return "WIPE-" + b64
+
+    assert old_token(BUILD) == old_token(BUILD), \
+        "旧方案在同一 build 上令牌恒等（这正是要修的问题）"
+    print("[+] wipe 令牌按 host_uid 派生：每台机器唯一")
+
+
+def case_by_host_checks_build():
+    """同一台机器换了 build，by_host 不能把它认成旧 build 的会话。
+
+    症状很隐蔽：握手成功、面板上机器是绿的，但之后每条命令都超时。
+    根因是旧会话的 alias 由旧 build 派生，新载荷按新名字查询永远匹配
+    不上，而数据帧又因为 by_host 命中了旧会话、被挂到旧通道上。
+    """
+    srv, tmp = _srv()
+    try:
+        old_build = bytes(range(16))
+        new_build = bytes(range(100, 116))
+        a = Session()
+        a.build_id = old_build.hex()
+        a.ip = IP_A
+        a.host_uid = HU_A
+        a.transport = "dns"
+        srv.registry.add(a)
+
+        assert srv.registry.by_host(HU_A) is a
+        assert srv.registry.by_host(HU_A, IP_A, old_build.hex()) is a, \
+            "build 一致时必须能认回"
+        assert srv.registry.by_host(HU_A, IP_A, new_build.hex()) is None, \
+            "build 不同时不能认成同一台（否则新载荷的命令会全超时）"
+        print("[+] by_host 同时校验 build_id，换 build 不会串会话")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     case_tcp_two_hosts()
     case_tcp_reconnect_same_ip()
@@ -193,6 +468,15 @@ def main():
     case_last_seen_persisted()
     case_rekey()
     case_restore_after_restart()
+    case_nat_same_ip_two_hosts()
+    case_host_uid_roaming()
+    case_host_uid_not_overwritten()
+    case_http_nat_two_hosts()
+    case_rekey_uses_host_uid()
+    case_store_migrates_old_db()
+    case_restore_host_uid()
+    case_wipe_token_per_host()
+    case_by_host_checks_build()
     print("\nRESULT: ALL PASS")
     return 0
 

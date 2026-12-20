@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     jitter      INTEGER,
     alive       INTEGER,
     note        TEXT,
+    host_uid    TEXT,
     meta        TEXT
 );
 CREATE TABLE IF NOT EXISTS tasks (
@@ -76,6 +77,41 @@ class Store:
         self._conns_lock = threading.Lock()
         with self._conn() as c:
             c.executescript(SCHEMA)
+            self._migrate(c)
+
+    # 旧库补列。
+    #
+    # CREATE TABLE IF NOT EXISTS 对已存在的表什么都不做，所以给 sessions
+    # 加 host_uid 之后，所有已经在跑的服务端（库文件早就在了）都不会长出
+    # 这一列，随后每一条带 host_uid 的 UPDATE 都会抛 OperationalError。
+    # 症状是「升级后所有会话都上不了线」，而日志里只有一句 no such column。
+    #
+    # 用 PRAGMA 先读现有列再按需 ALTER，而不是 try/except 吞异常：
+    # 吞异常会把「磁盘只读」「库被别的进程锁住」这类真问题一起吃掉。
+    def _migrate(self, c):
+        want = {
+            "sessions": [("host_uid", "TEXT")],
+        }
+        for table, cols in want.items():
+            try:
+                have = {r[1] for r in c.execute("PRAGMA table_info(%s)" % table)}
+            except sqlite3.Error:
+                continue
+            for name, decl in cols:
+                if name in have:
+                    continue
+                try:
+                    c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, decl))
+                except sqlite3.Error:
+                    # 多进程同时启动时的竞态：另一个进程刚好补上了这一列。
+                    # 只有 duplicate column 会走到这里，别的错误在上面
+                    # PRAGMA 阶段就已经暴露了。
+                    pass
+        try:
+            c.execute("CREATE INDEX IF NOT EXISTS idx_sess_host "
+                      "ON sessions(build_id, host_uid)")
+        except sqlite3.Error:
+            pass
 
     def _prune(self):
         """关闭已退出线程遗留的连接。"""

@@ -83,6 +83,19 @@ for label, spec in (
             else:
                 chk("%s 含 v2 会话标记" % label, visible,
                     "产物里找不到 UTF-16 形态的 yitian-v2-session")
+                # host_uid 相关代码必须真的编进去。这两处一旦被编译器
+                # 裁掉（比如 ClientHello 重载没接上），载荷会静默退回 v2
+                # 协议，同 NAT 多机又回到互相顶通道的老毛病上，
+                # 而编译阶段一切正常、运行阶段看不出异常。
+                chk("%s 含 MachineGuid 读取" % label,
+                    "SOFTWARE\\Microsoft\\Cryptography".encode("utf-16-le") in blob,
+                    "产物里找不到 MachineGuid 注册表路径")
+                chk("%s 含 host_uid 上报" % label,
+                    "host_uid".encode("utf-16-le") in blob,
+                    "产物里找不到 host_uid 字段名")
+                chk("%s 含 wipe 令牌前缀" % label,
+                    "WIPE-".encode("utf-16-le") in blob,
+                    "产物里找不到 WIPE- 令牌前缀")
     except Exception as exc:
         import traceback
         traceback.print_exc()

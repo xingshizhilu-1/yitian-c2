@@ -16,8 +16,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ..common.protocol import (FrameReader, Handshake, ProtocolError, envelope,
                                parse_envelope, session_id_for,
-                               MSG_POLL, MSG_REGISTER, MSG_RELAY)
+                               PROTO_VERSION, MSG_POLL, MSG_REGISTER, MSG_RELAY)
 from .registry import Session
+
+
+# ------------------------------------------------------------ 握手读取辅助 --
+async def read_hello(reader, magic_len=2):
+    """从流里读一个完整的 HELLO，长度按第 3 字节的版本号决定。
+
+    为什么要分两步读：HELLO 有两个合法长度（v2 67 字节、v3 83 字节），
+    版本号在第 3 个字节。一次 readexactly(83) 会让线上所有 v2 载荷卡住
+    等 16 个永远不会到的字节；一次 readexactly(67) 又会把 v3 载荷的
+    host_uid 留在缓冲区里，被当成下一帧的帧头，整条连接从此错位。
+
+    只先读 3 字节的代价是可以忽略的：TCP 上载荷本来就是一个 write 把
+    整个 HELLO 推出来，第二次 read 直接命中内核缓冲区。
+
+    未知版本立刻抛错而不是继续等，否则一个乱发的字节就能占住 fd 到超时。
+    """
+    head = await reader.readexactly(3)
+    if head[:magic_len] != b"YJ":
+        raise ProtocolError("握手 MAGIC 不匹配")
+    ver = head[2]
+    need = Handshake.hello_len_for(ver)
+    if need == 0:
+        raise ProtocolError("不支持的协议版本: %d" % ver)
+    rest = await reader.readexactly(need - 3)
+    return head + rest
 
 
 # ---------------------------------------------------------------- TCP 长连接 --
@@ -115,14 +140,18 @@ class TcpListener:
         my_conn = TcpConn(asyncio.get_running_loop(), writer)
         loop = asyncio.get_running_loop()
         try:
-            # 1) 握手：读固定长度 HELLO
+            # 1) 握手：读 HELLO
             #
             # 必须带超时。readexactly 在数据不足时会一直等，只要建连后发一个
             # 字节就能挂住一个连接，占一个 fd 加一个 task。公网端口上几百个
             # 慢速连接就能把监听器拖死。15 秒对真实载荷绰绰有余。
-            hello = await asyncio.wait_for(
-                reader.readexactly(Handshake.HELLO_LEN), timeout=15)
-            ack, ch, build_hex = self.server.accept_hello(hello, ip, "tcp")
+            #
+            # 长度不再固定：v2 载荷发 67 字节，v3 发 83 字节，先读 3 字节
+            # 拿版本号再补读剩余部分。按固定 83 字节读会让线上所有 v2 载荷
+            # 卡在 readexactly 上等那 16 个永远不会来的字节，15 秒后超时断连
+            # —— 表现就是「升级服务端之后老载荷全部掉线」。
+            hello = await asyncio.wait_for(read_hello(reader), timeout=15)
+            ack, ch, build_hex, host_hex = self.server.accept_hello(hello, ip, "tcp")
             writer.write(ack)
             await writer.drain()
 
@@ -139,7 +168,7 @@ class TcpListener:
             # 拿到 build_id 的人反复重连就能把在线会话的通道顶掉，真载荷
             # 下一帧解密失败被丢弃，表现为「在线但命令全超时」的 DoS。
             # 真正的通道升级在主循环里：用 pending 成功解开一帧才认。
-            existing = self.server.registry.by_build(build_hex, ip)
+            existing = self.server.registry.by_build(build_hex, ip, host_hex or None)
             reuse = existing is not None and existing.transport == "tcp"
             if reuse and existing.alive and existing.conn is not None \
                     and existing.ip and existing.ip != ip:
@@ -152,9 +181,21 @@ class TcpListener:
                 # 永远只剩一台，另一边所有命令超时。
                 # 连接还在、IP 又不是同一个，说明这是另一台机器，另开一条。
                 reuse = False
+            if reuse and host_hex and existing.host_uid \
+                    and existing.host_uid != host_hex:
+                # 同一个 NAT 出口后面的两台机器。
+                #
+                # 上面那条 IP 判断在这里完全失效：两台机器看到的外网 IP
+                # 一模一样，于是第二条连接被当成「第一台重连」去复用它的
+                # 会话，把第一台的通道顶掉，然后第一台重连又顶回来。
+                # host_uid 是 MachineGuid 派生，跨机器必然不同，这是握手
+                # 阶段唯一能分开两者的东西。
+                reuse = False
             if reuse:
                 sess = existing
                 sess.ip = ip
+                if host_hex:
+                    sess.host_uid = host_hex
                 sess.pending_channel = ch
                 sess.pending_conn = my_conn
                 sess.alive = True
@@ -170,6 +211,7 @@ class TcpListener:
                 sess = Session()
                 sess.build_id = build_hex
                 sess.ip = ip
+                sess.host_uid = host_hex
                 sess.transport = "tcp"
                 sess.channel = ch
                 sess.conn = my_conn
@@ -386,10 +428,16 @@ class HttpListener:
 
         # 1) 握手
         if path.rstrip("/") in ("/__yj_hs", "/__yj/handshake"):
-            if len(body) != Handshake.HELLO_LEN:
+            # 长度按版本判定，不能写死 Handshake.HELLO_LEN。
+            # HTTP 这边载荷是把整个 HELLO 塞在 body 里一次发完的，所以
+            # 收到多少字节就是多少，直接按版本校验即可；写死 83 会让
+            # 线上所有 v2 载荷的握手全部 400，等于升级服务端之后
+            # 老载荷集体失联。
+            ver = Handshake.peek_version(body)
+            if len(body) != Handshake.hello_len_for(ver):
                 return 400, b""
             try:
-                ack, ch, build_hex = srv.accept_hello(body, ip, "http")
+                ack, ch, build_hex, host_hex = srv.accept_hello(body, ip, "http")
             except ProtocolError:
                 return 403, b""
             sid = session_id_for(bytes.fromhex(build_hex))
@@ -399,7 +447,15 @@ class HttpListener:
             # 名字完全一样。只 get(sid) 的话第二台会拿到第一台的会话对象，
             # 把它的 pending 通道和 ip 覆盖掉，第一台此后每次轮询都解密
             # 失败、被静默丢弃——控制台里只剩最后上线的那一台。
-            sess = srv.registry.by_alias(sid, ip)
+            #
+            # 同一个 NAT 出口后面的两台机器连 IP 都一样，by_alias 也分不开，
+            # 这时要靠 host_uid：v3 载荷在握手 body 里就带上了，比 REGISTER
+            # 早一个请求，正好赶上建会话这个时点。
+            sess = srv.registry.by_host(host_hex, ip, build_hex) if host_hex else None
+            if sess is not None and sess.transport not in ("http", "https"):
+                sess = None
+            if sess is None:
+                sess = srv.registry.by_alias(sid, ip)
             if sess is not None and sess.transport not in ("http", "https"):
                 # 同一 build 却在别的传输上跑（先投了 TCP 样本又投 HTTP
                 # 样本）。不能复用：换掉 channel 会让 TCP 那条长连接的
@@ -411,18 +467,24 @@ class HttpListener:
                         and cand.ip == ip:
                     sess = cand
             if sess is None:
-                # 名字被另一台占着（同 build 不同 IP）就派生第二个名字。
-                # 不能用同一个 sid 建新会话：registry.add 是往 dict 里塞，
-                # 同键会把那台真在跑的会话整个顶掉。
+                # 名字被另一台占着（同 build 不同 IP / 同 NAT 不同机器）
+                # 就派生第二个名字。不能用同一个 sid 建新会话：
+                # registry.add 是往 dict 里塞，同键会把那台真在跑的会话
+                # 整个顶掉。
                 new_sid = sid
                 if srv.registry.get(new_sid) is not None:
-                    from ..common.protocol import session_id_for_ip
-                    new_sid = session_id_for_ip(bytes.fromhex(build_hex), ip)
+                    from ..common.protocol import session_id_for_host, session_id_for_ip
+                    if host_hex:
+                        new_sid = session_id_for_host(bytes.fromhex(build_hex),
+                                                      bytes.fromhex(host_hex))
+                    else:
+                        new_sid = session_id_for_ip(bytes.fromhex(build_hex), ip)
                 sess = Session(new_sid)
                 sess.build_id = build_hex
                 sess.transport = "http"
                 sess.ip = ip
                 sess.alias = sid
+                sess.host_uid = host_hex
                 # 注册失败（容量满）必须显式回绝。
                 #
                 # 不能忽略返回值：会话没进注册表却照样返回 200 + ack，
@@ -438,6 +500,8 @@ class HttpListener:
             sess.pending_channel = ch
             sess.transport = "http"
             sess.ip = ip
+            if host_hex:
+                sess.host_uid = host_hex
             sess.alive = True
             sess.last_seen = time.time() * 1000
             srv.store.log("info", sess.id, "HTTP 握手 %s" % ip)
@@ -676,16 +740,28 @@ class DnsListener:
             return self._empty_reply(tid, question)
 
         # ---- 握手 ----
-        if len(payload) == Handshake.HELLO_LEN and payload[:2] == b"YJ":
+        # 长度按版本判：v2 载荷 67 字节、v3 载荷 83 字节。写死
+        # Handshake.HELLO_LEN 会让线上所有 v2 载荷的握手包被当成数据帧，
+        # 走下面的 FrameReader 分支解出一堆垃圾，整条 DNS 通道失联。
+        if payload[:2] == b"YJ" \
+                and len(payload) == Handshake.hello_len_for(Handshake.peek_version(payload)):
             try:
-                ack, ch, build_hex = self.server.accept_hello(payload, addr[0], "dns")
+                ack, ch, build_hex, host_hex = self.server.accept_hello(payload, addr[0], "dns")
             except ProtocolError:
                 return self._nxdomain(tid, data)
-            sess = self.server.registry.get(sid)
-            if sess is not None and sess.ip and sess.ip != addr[0]:
-                # 同 HTTP：sid 由 build_id 派生，两台同 build 的机器名字相同。
-                # 名字撞上但来源不同，说明是另一台，别顶掉它的通道。
+            # 先按 host_uid 找：同 NAT 出口后面两台机器 sid 和 IP 都撞，
+            # 只有握手包里这 16 字节能分开它们。build_id 必须一起传：
+            # 同一台机器换过载荷时 host_uid 相同而 build_id 不同，只按
+            # host_uid 会挂到旧 build 的会话上，之后每条命令都超时。
+            sess = self.server.registry.by_host(host_hex, addr[0], build_hex) if host_hex else None
+            if sess is not None and sess.transport != "dns":
                 sess = None
+            if sess is None:
+                sess = self.server.registry.get(sid)
+                if sess is not None and sess.ip and sess.ip != addr[0]:
+                    # 同 HTTP：sid 由 build_id 派生，两台同 build 的机器名字相同。
+                    # 名字撞上但来源不同，说明是另一台，别顶掉它的通道。
+                    sess = None
             if sess is None:
                 sess = self.server.registry.by_alias(sid, addr[0])
             if sess is None:
@@ -693,13 +769,18 @@ class DnsListener:
                 # 真在跑的会话整个顶掉（dict 同键覆盖）。
                 new_sid = sid
                 if self.server.registry.get(new_sid) is not None:
-                    from ..common.protocol import session_id_for_ip
-                    new_sid = session_id_for_ip(bytes.fromhex(build_hex), addr[0])
+                    from ..common.protocol import session_id_for_host, session_id_for_ip
+                    if host_hex:
+                        new_sid = session_id_for_host(bytes.fromhex(build_hex),
+                                                      bytes.fromhex(host_hex))
+                    else:
+                        new_sid = session_id_for_ip(bytes.fromhex(build_hex), addr[0])
                 sess = Session(new_sid)
                 sess.build_id = build_hex
                 sess.transport = "dns"
                 sess.ip = addr[0]
                 sess.alias = sid
+                sess.host_uid = host_hex
                 # 同 HTTP：注册失败要回 NXDOMAIN 而不是假装握手成功。
                 # DNS 没有状态码可用，NXDOMAIN 会让植入体按「解析失败」
                 # 走重试路径，比给它一个 ack 然后永远拿不到响应好。
@@ -709,9 +790,11 @@ class DnsListener:
             sess.pending_channel = ch
             sess.transport = "dns"
             sess.ip = addr[0]
+            if host_hex:
+                sess.host_uid = host_hex
             sess.alive = True
             sess.last_seen = time.time() * 1000
-            self.server.store.log("info", sid, "DNS 握手 %s" % addr[0])
+            self.server.store.log("info", sess.id, "DNS 握手 %s" % addr[0])
             return self._reply_pages(tid, question, key, ack)
 
         # ---- 数据帧 ----
@@ -870,12 +953,18 @@ class RelayPipe:
             return
         self.buf.extend(blob)
         if not self.ready:
-            if len(self.buf) < Handshake.HELLO_LEN:
+            # 中继是流式的，HELLO 可能分几片到达，所以要按版本算出该等多少
+            # 字节而不是写死长度。写死 83 会让 v2 载荷永远凑不满、卡在
+            # 「握手未完成」；写死 67 会把 v3 的 host_uid 当成第一帧的帧头。
+            if len(self.buf) < 3:
                 return
-            hello = bytes(self.buf[:Handshake.HELLO_LEN])
-            del self.buf[:Handshake.HELLO_LEN]
+            need = Handshake.hello_len_for(Handshake.peek_version(self.buf))
+            if need == 0 or len(self.buf) < need:
+                return
+            hello = bytes(self.buf[:need])
+            del self.buf[:need]
             try:
-                ack, ch, build_hex = self.server.accept_hello(hello, "p2p", "relay")
+                ack, ch, build_hex, host_hex = self.server.accept_hello(hello, "p2p", "relay")
             except ProtocolError:
                 self.done.set()
                 return
@@ -883,6 +972,7 @@ class RelayPipe:
             sess = Session()
             sess.build_id = build_hex
             sess.ip = self.parent.ip
+            sess.host_uid = host_hex
             sess.transport = "relay"
             sess.channel = ch
             sess.conn = conn

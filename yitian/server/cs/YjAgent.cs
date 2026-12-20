@@ -51,12 +51,15 @@ namespace Yj
 
         protected SecureChannel DoHandshakeClient(byte[] serverPub, Func<byte[], byte[]> exchange)
         {
-            object[] hs = Proto.ClientHello(serverPub, BuildId);
+            // 带上主机指纹走 v3。服务端拿它区分同一个 NAT 后面的两台机器——
+            // 握手阶段还没有任何别的信息可用（IP 撞、build_id 共用、
+            // hostname 要等 REGISTER 才报）。
+            object[] hs = Proto.ClientHello(serverPub, BuildId, Util.HostUid());
             byte[] hello = (byte[])hs[0];
             byte[] ack = exchange(hello);
             if (ack == null) throw new ProtocolException("握手无应答");
             return Proto.ClientFinish(serverPub, (byte[])hs[1], (byte[])hs[2],
-                                      (byte[])hs[3], ack, Psk);
+                                      (byte[])hs[3], ack, Psk, hello[2]);
         }
 
         protected static List<Dictionary<string, object>> DecodeFrames(byte[] blob, SecureChannel ch)
@@ -354,6 +357,92 @@ namespace Yj
         {
             try { return Environment.UserDomainName + "\\" + Environment.UserName; }
             catch (Exception) { return Environment.UserName; }
+        }
+
+        static byte[] _hostUid;
+
+        /// <summary>
+        /// 这台机器的指纹，16 字节，握手 HELLO 里带上，用来和同一个 NAT
+        /// 后面的另一台机器区分开。
+        ///
+        /// 为什么需要：会话键是 build_id 派生的，同一份载荷投到两台机器上
+        /// 算出来一模一样。两台机器若在同一个 NAT 出口后面（同一个办公室、
+        /// 同一个 4G 基站），连来源 IP 都一样，服务端只能把它们并成一条
+        /// 会话，然后两台来回抢通道，面板上永远只剩一台。
+        ///
+        /// 原料选 MachineGuid：装机时由内核生成、只读、每台机器唯一，
+        /// 读它不落盘不留痕（HKLM 下早就有的键，不是我们新建的）。
+        /// 拌上当前用户 SID：同一台机器上管理员跑的和普通用户跑的是两个
+        /// 独立会话，不拌的话两者撞成一条，命令结果串台。
+        ///
+        /// 结果缓存：每次重连都要算，注册表读一次就够，运行期不会变。
+        /// </summary>
+        public static byte[] HostUid()
+        {
+            if (_hostUid != null) return _hostUid;
+            byte[] raw = null;
+            try
+            {
+                using (var k = Microsoft.Win32.RegistryKey.OpenBaseKey(
+                           Microsoft.Win32.RegistryHive.LocalMachine,
+                           Microsoft.Win32.RegistryView.Registry64)
+                       .OpenSubKey(@"SOFTWARE\Microsoft\Cryptography", false))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue("MachineGuid");
+                        if (v != null) raw = Encoding.UTF8.GetBytes(v.ToString());
+                    }
+                }
+            }
+            catch (Exception) { }
+            if (raw == null || raw.Length == 0)
+            {
+                // 注册表被裁过（某些精简版镜像）就退到网卡 MAC。
+                // MAC 能被改、虚拟机能克隆，但比「没有」强：至少同机重启一致。
+                try
+                {
+                    foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                    {
+                        var mac = ni.GetPhysicalAddress();
+                        if (mac != null && mac.GetAddressBytes().Length == 6)
+                        {
+                            raw = Encoding.UTF8.GetBytes("mac:" + mac.ToString());
+                            break;
+                        }
+                    }
+                }
+                catch (Exception) { }
+            }
+            byte[] sid = Encoding.UTF8.GetBytes(UserSid());
+            if (raw == null) raw = new byte[0];
+            byte[] h = Crypt.Sha256(Crypt.Cat(Encoding.UTF8.GetBytes("yj-huid|"),
+                                              raw, Encoding.UTF8.GetBytes("|"), sid));
+            var uid = new byte[16];
+            Array.Copy(h, uid, 16);
+            _hostUid = uid;
+            return uid;
+        }
+
+        /// <summary>当前进程用户的 SID 字符串，拿不到就返回用户名。</summary>
+        public static string UserSid()
+        {
+            try
+            {
+                var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+                if (id != null && id.User != null) return id.User.Value;
+            }
+            catch (Exception) { }
+            return UserName();
+        }
+
+        /// <summary>HostUid 的 hex 形式，进 REGISTER 包用。</summary>
+        public static string HostUidHex()
+        {
+            byte[] u = HostUid();
+            var sb = new StringBuilder(32);
+            for (int i = 0; i < u.Length; i++) sb.Append(u[i].ToString("x2"));
+            return sb.ToString();
         }
 
         public static string PrimaryIp()
@@ -3372,6 +3461,11 @@ namespace Yj
             d["ver"] = Cfg.Ver;
             d["runtime"] = ".NET " + Environment.Version;
             d["lang"] = "cs";
+            // 握手 HELLO 里已经带过一次，这里再报一次是兜底：
+            // HTTP/DNS 的握手与 REGISTER 是两个独立请求，中间服务端可能
+            // 重启过，内存里的会话是新建的、host_uid 为空。载荷在注册包里
+            // 再报一次，服务端就能补齐，重启前后会话 id 派生规则才一致。
+            d["host_uid"] = Util.HostUidHex();
             return d;
         }
 

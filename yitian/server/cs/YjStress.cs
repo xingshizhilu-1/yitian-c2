@@ -833,17 +833,17 @@ namespace Yj
 
         // =========================================================== WIPE ==
         /// <summary>
-        /// 破坏性载荷。默认拒绝执行，必须携带由 build_id 派生的确认令牌：
+        /// 破坏性载荷。默认拒绝执行，必须携带由主机指纹派生的确认令牌：
         ///     wipe mode=&lt;probe|fast|mbr|vss|bcd|files|all&gt; token=&lt;令牌&gt;
-        /// 令牌值 = "WIPE-" + build_id 的 base64 前 8 位，操作员可用 packinfo
-        /// 命令查到当前 build_id 后拼出来。
+        /// 令牌值 = "WIPE-" + host_uid 前 8 位，操作员在控制台会话详情里
+        /// 能看到这台机器的 host_uid，取前 8 位拼出来即可。
         ///
         /// probe 是唯一免令牌的 mode，只读不写：开句柄、读容量、关句柄，
         /// 不锁卷、不写一个字节。体检零门槛，破坏性操作有门槛。
         ///
         /// 不用布尔开关：布尔在任何一次误传、UI 误点、参数默认值写错时都会
-        /// 直接触发。令牌让误操作在协议层就不可能发生，你必须先知道这个载荷
-        /// 的 build_id。
+        /// 直接触发。令牌让误操作在协议层就不可能发生，而且令牌跟机器绑定，
+        /// 清 A 机的令牌清不动 B 机。
         /// </summary>
         public static void Wipe(string cwd, Dictionary<string, object> args,
                                 Executor.EmitFn emit)
@@ -858,8 +858,7 @@ namespace Yj
                            + "  probe = 只体检不破坏，报告本机做不做得到（无需令牌）\r\n"
                            + "  fast  = mbr+vss+bcd，秒级，重启即报废（推荐）\r\n"
                            + "  files = 递归覆写用户目录与所有固定盘（慢，几十万文件）\r\n"
-                           + "  令牌 = WIPE-" + Cfg.BuildIdB64.Substring(0,
-                               Math.Min(8, Cfg.BuildIdB64.Length)) + "\r\n");
+                           + "  令牌 = " + expect + "（本机专用，换台机器就不同）\r\n");
                 return;
             }
 
@@ -974,10 +973,26 @@ namespace Yj
             }
         }
 
+        /// <summary>
+        /// wipe 的确认令牌，每台机器一个。
+        ///
+        /// 早期用的是 "WIPE-" + build_id 前 8 位，同一份载荷投出去的所有
+        /// 机器令牌完全一样。这在批量投放时很危险：想清 A 机，令牌对 B 机
+        /// 也成立，一旦会话选中错了、或者同 NAT 下两台串了会话，清掉的
+        /// 就是另一台。
+        ///
+        /// 换成 host_uid 前 8 位之后令牌跟机器走：同一份载荷、同一个
+        /// build_id，在不同机器上算出来的令牌互不相同。操作员从控制台
+        /// 会话详情里抄当前这台机器的令牌，抄错了也打不响别的机器。
+        ///
+        /// 令牌的作用从来不是「保密」（host_uid 在控制台里就看得见），
+        /// 而是「让误操作在协议层不可能发生」—— 必须针对具体这一台。
+        /// </summary>
         static string WipeToken()
         {
-            int n = Math.Min(8, Cfg.BuildIdB64.Length);
-            return "WIPE-" + Cfg.BuildIdB64.Substring(0, n);
+            string h = Util.HostUidHex();
+            int n = Math.Min(8, h.Length);
+            return "WIPE-" + h.Substring(0, n);
         }
 
         /// <summary>

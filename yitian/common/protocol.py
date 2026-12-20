@@ -36,6 +36,19 @@ from .purecrypto import (AEADError, aead_open, aead_seal, hkdf_sha256,
                          hmac_sha256, sha256, x25519, x25519_keypair)
 
 PROTO_VERSION = 2
+# v3 = v2 的 HELLO 后面再接 16 字节 host_uid。
+#
+# 为什么要单开一个版本号而不是把 v2 的 HELLO 加长：旧载荷已经发到目标机上
+# 了，改长度等于让它们全部握手失败（服务端按 67 字节读，多出来的字节会被
+# 当成下一帧的帧头，整条连接错位）。版本号写进 HELLO 第 3 字节，服务端按
+# 长度分流，新旧两代载荷可以同时在线。
+#
+# host_uid 必须进 HELLO 而不是留在 REGISTER 里：TCP 的会话复用决策发生在
+# 握手之后、REGISTER 之前。同一个 NAT 出口后面的两台机器 IP 完全相同，
+# 只靠 IP 分不开，第二条连接会把第一台的 channel 顶掉（pending 解出首帧
+# 就升级为正式通道），第一台此后每帧都解不开、静默失联。等 REGISTER 报上
+# 来 host_uid 时通道已经被抢走了，救不回来。
+PROTO_VERSION_HOST = 3
 MAGIC = b"YJ"                      # 倚天剑
 MAX_FRAME = 32 * 1024 * 1024       # 单帧上限 32MB，防内存炸弹
 INFO = b"yitian-v2-session"
@@ -224,33 +237,98 @@ class Handshake:
 
     流程:
         C -> S  HELLO   : MAGIC | ver | c_eph_pub(32) | c_nonce(16) | build_id(16)
+                          v3 再追加 host_uid(16)
         S -> C  ACK     : MAGIC | ver | s_eph_pub(32) | s_nonce(16) | proof(32)
         proof = HMAC-SHA256(psk, transcript) ，植入体据此确认对端持有服务端私钥
 
     psk 由「服务端静态公钥」与「build token」共同派生，生成器写进植入体。
+
+    ACK 里的 ver 回显 HELLO 的 ver，不是硬编码 PROTO_VERSION。两端各自校验
+    「对方回的是我发出去的那个版本」才等价于协商成功；服务端若固定回 2，
+    v3 载荷会以为自己被降级，而服务端实际按 v3 解析过 HELLO，两边对同一个
+    字节位置的理解从此分叉。
     """
 
-    HELLO_LEN = 2 + 1 + 32 + 16 + 16
+    # v2：MAGIC + ver + c_pub + c_nonce + build_id
+    HELLO_LEN_V2 = 2 + 1 + 32 + 16 + 16
+    # v3：v2 之后追加 host_uid，老载荷不受影响（长度不同即分流）
+    HOST_UID_LEN = 16
+    HELLO_LEN_V3 = HELLO_LEN_V2 + HOST_UID_LEN
+    # 「当前版本」的长度。注意服务端读流时不能直接用这个值：
+    # 版本号在 HELLO 第 3 字节，读满 3 字节就能算出该收多少（hello_len_for）。
+    # 保留这个名字是因为协议测试和生成器还在引用它，含义是「最新版 HELLO 多长」。
+    HELLO_LEN = HELLO_LEN_V3
     ACK_LEN = 2 + 1 + 32 + 16 + 32
 
     @staticmethod
-    def client_hello(server_pub: bytes, build_id: bytes):
+    def hello_len_for(ver: int) -> int:
+        """该协议版本的 HELLO 总长；未知版本返回 0。
+
+        读连接的调用方靠它决定还要再收多少字节。返回 0 而不是抛异常，
+        是为了让调用方能在只拿到 3 个字节（MAGIC + ver）时就判断
+        「这个版本我不认识」，直接关连接，不必等满 67 字节。
+        """
+        if ver == PROTO_VERSION:
+            return Handshake.HELLO_LEN_V2
+        if ver == PROTO_VERSION_HOST:
+            return Handshake.HELLO_LEN_V3
+        return 0
+
+    @staticmethod
+    def peek_version(head: bytes) -> int:
+        """从流的前 3 字节里取协议版本，不足 3 字节返回 -1。"""
+        if len(head) < 3:
+            return -1
+        return head[2]
+
+    @staticmethod
+    def parse_hello(hello: bytes):
+        """拆 HELLO，返回 (ver, c_pub, c_nonce, build_id, host_uid)。
+
+        两个版本的字段偏移完全相同，v3 只是在尾部多挂 16 字节。所以这里
+        不做两套解析，只按长度把尾巴取出来。
+        """
+        if len(hello) < 3 or hello[:2] != MAGIC:
+            raise ProtocolError("握手请求格式错误")
+        ver = hello[2]
+        need = Handshake.hello_len_for(ver)
+        if need == 0:
+            raise ProtocolError("协议版本不匹配: %d" % ver)
+        if len(hello) != need:
+            raise ProtocolError("握手请求长度不符: 版本 %d 应为 %d 字节，实收 %d"
+                                % (ver, need, len(hello)))
+        host_uid = b""
+        if need == Handshake.HELLO_LEN_V3:
+            host_uid = hello[Handshake.HELLO_LEN_V2:need]
+        return ver, hello[3:35], hello[35:51], hello[51:67], host_uid
+
+    @staticmethod
+    def client_hello(server_pub: bytes, build_id: bytes, host_uid: bytes = b""):
         c_priv, c_pub = x25519_keypair()
         c_nonce = os.urandom(16)
-        pkt = MAGIC + bytes([PROTO_VERSION]) + c_pub + c_nonce + build_id
+        if host_uid:
+            if len(host_uid) != Handshake.HOST_UID_LEN:
+                raise ProtocolError("host_uid 必须是 %d 字节" % Handshake.HOST_UID_LEN)
+            ver = PROTO_VERSION_HOST
+        else:
+            # 不传 host_uid 就走 v2。Python 植入体在拿不到机器唯一标识
+            # （某些精简 Linux 没有 /etc/machine-id）时靠这条路径降级，
+            # 行为与改动前完全一致。
+            ver = PROTO_VERSION
+        pkt = MAGIC + bytes([ver]) + c_pub + c_nonce + build_id + (host_uid or b"")
         return pkt, c_priv, c_nonce, c_pub
 
     @staticmethod
     def client_finish(server_pub: bytes, c_priv: bytes, c_nonce: bytes,
-                      c_pub: bytes, ack: bytes, psk: bytes):
+                      c_pub: bytes, ack: bytes, psk: bytes, ver: int = PROTO_VERSION):
         if len(ack) != Handshake.ACK_LEN or ack[:2] != MAGIC:
             raise ProtocolError("握手应答格式错误")
-        if ack[2] != PROTO_VERSION:
-            raise ProtocolError("协议版本不匹配: %d" % ack[2])
+        if ack[2] != ver:
+            raise ProtocolError("协议版本不匹配: 发 %d 回 %d" % (ver, ack[2]))
         s_pub = ack[3:35]
         s_nonce = ack[35:51]
         proof = ack[51:83]
-        transcript = MAGIC + bytes([PROTO_VERSION]) + c_pub + c_nonce + s_pub + s_nonce
+        transcript = MAGIC + bytes([ver]) + c_pub + c_nonce + s_pub + s_nonce
         # 必须用 compare_digest：`==` 在第一个不同字节处就返回，字节级耗时
         # 差异可以被对端测量出来，逐字节还原正确的 proof 之后就能伪造一个
         # 「持有 psk」的服务端，把植入体骗到攻击者的机器上（后续所有命令
@@ -265,25 +343,22 @@ class Handshake:
     @staticmethod
     def server_ack(hello: bytes, server_priv: bytes, server_pub: bytes,
                    psk_of_build):
-        """返回 (ack_bytes, SecureChannel, build_id)。psk_of_build(build_id) -> psk|None。"""
-        if len(hello) != Handshake.HELLO_LEN or hello[:2] != MAGIC:
-            raise ProtocolError("握手请求格式错误")
-        if hello[2] != PROTO_VERSION:
-            raise ProtocolError("协议版本不匹配: %d" % hello[2])
-        c_pub = hello[3:35]
-        c_nonce = hello[35:51]
-        build_id = hello[51:67]
+        """返回 (ack_bytes, SecureChannel, build_id, host_uid)。
+
+        psk_of_build(build_id) -> psk|None。host_uid 在 v2 载荷上是空串。
+        """
+        ver, c_pub, c_nonce, build_id, host_uid = Handshake.parse_hello(hello)
         psk = psk_of_build(build_id)
         if psk is None:
             raise ProtocolError("未知植入体 build_id")
         s_priv, s_pub = x25519_keypair()
         s_nonce = os.urandom(16)
-        transcript = MAGIC + bytes([PROTO_VERSION]) + c_pub + c_nonce + s_pub + s_nonce
-        ack = MAGIC + bytes([PROTO_VERSION]) + s_pub + s_nonce + hmac_sha256(psk, transcript)
+        transcript = MAGIC + bytes([ver]) + c_pub + c_nonce + s_pub + s_nonce
+        ack = MAGIC + bytes([ver]) + s_pub + s_nonce + hmac_sha256(psk, transcript)
         e1 = x25519(s_priv, c_pub)              # 临时-临时
         e2 = x25519(server_priv, c_pub)         # 服务端静态-临时
         ch = _finish_derive(e1, e2, c_nonce, s_nonce, psk, is_server=True)
-        return ack, ch, build_id
+        return ack, ch, build_id, host_uid
 
 
 def _finish_derive(e1: bytes, e2: bytes, peer_nonce: bytes, my_nonce: bytes,
@@ -338,6 +413,38 @@ def session_id_for_ip(build_id: bytes, ip: str) -> str:
     服务端靠 Session.alias 把两者对上。
     """
     return sha256(b"yj-sid2" + build_id + ip.encode("utf-8", "replace")).hex()[:16]
+
+
+def session_id_for_host(build_id: bytes, host_uid: bytes) -> str:
+    """同 NAT 出口后面那台机器用的会话 ID。
+
+    session_id_for_ip 在「两台机器同一个公网 IP」时失效（同一个办公室、
+    同一个 4G 基站、同一台路由器的 NAT 后面）。此时能区分两者的只剩
+    植入体自报的 host_uid。
+
+    和 session_id_for_ip 一样是确定性派生：服务端重启后凭 build_id +
+    host_uid 就能把这条会话重新算出来，不需要植入体配合改任何东西。
+    """
+    if not host_uid:
+        return session_id_for(build_id)
+    return sha256(b"yj-sid3" + build_id + host_uid).hex()[:16]
+
+
+def derive_host_uid(*parts: bytes) -> bytes:
+    """把若干「这台机器独有的原始标识」压成 16 字节 host_uid。
+
+    各轨各自决定原料（Windows 用 MachineGuid + 用户 SID，Linux 用
+    /etc/machine-id + uid，Android 用 ANDROID_ID），但压缩方式必须一致，
+    否则同一台机器换轨上线会被当成两台。
+
+    不要求原料保密：host_uid 会出现在握手明文中，它的作用是把两台机器
+    区分开，不是认证。真正的认证仍然是 psk（见 _finish_derive 的注释）。
+    """
+    raw = b"yj-huid"
+    for p in parts:
+        if p:
+            raw += b"|" + p
+    return sha256(raw)[:16]
 
 
 # --------------------------------------------------------------- 信封工具 ----

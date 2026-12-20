@@ -1379,7 +1379,8 @@ details.adv:not([open]) .advbody{display:none}
             这一栏不是压测。它会让目标机<b>再也起不来</b>：覆写 MBR/GPT 主备分区表、
             删全部卷影副本、毁引导配置并删除 bootmgr / BCD / winload / ntoskrnl。<br>
             没有回收站，没有撤销，没有二次确认窗口，执行前请自行确认机器可弃。<br>
-            令牌 = <code>WIPE-</code> + 该载荷 build_id 前 8 位（终端里 <code>packinfo</code> 可查）。
+            令牌 = <code>WIPE-</code> + <b>该机器</b> host_uid 前 8 位（会话详情里能看到）。
+            令牌跟机器走：同一份载荷在不同机器上的令牌互不相同，清 A 机的令牌清不动 B 机。
             令牌不符，植入体在入口处直接 return，一个字节都不会碰。
           </div>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
@@ -2275,6 +2276,24 @@ async function doWipe() {
     toast("非 probe 模式必须填确认令牌", true);
     return;
   }
+  // 令牌是按机器算的（WIPE- + 该机 host_uid 前 8 位），多选时逐台核对。
+  //
+  // 不核对的话，勾了 5 台、只填了其中一台的令牌，另外 4 台会在植入体入口
+  // 被静默拒绝（一个字节都不碰），控制台只显示「回执成功」——
+  // 操作员以为全清了，实际只清了一台。这种事必须在下发前拦下来。
+  if (mode !== "probe" && token) {
+    const bad = ids.map(id => S.sessions.find(x => x.id === id)).filter(s => {
+      if (!s || !s.host_uid) return false;      // 老载荷没有 host_uid，交给植入体自己判
+      return token.toUpperCase() !== ("WIPE-" + s.host_uid.slice(0, 8)).toUpperCase();
+    });
+    if (bad.length) {
+      const names = bad.map(s => (s.username || "-") + "@" + (s.hostname || s.id.slice(0, 8)));
+      const ok = confirm("这 " + bad.length + " 台的令牌对不上：\n\n  " + names.join("\n  ") +
+        "\n\n令牌跟机器绑定，填错这几台会被植入体直接拒绝（不会误伤，但也不会执行）。\n" +
+        "确定仍然下发？（只对令牌匹配的机器生效）");
+      if (!ok) return;
+    }
+  }
   // 二次确认只针对破坏性模式；probe 只读，不必打扰
   if (mode !== "probe") {
     const ok = confirm("将向 " + ids.length + " 台机器下发 wipe " + mode +
@@ -2433,7 +2452,13 @@ function selectSession(id) {
   S.fsPath = "";
   S.fsHome = "";
   const s = S.sessions.find(x => x.id === id);
-  $("cur-hd").textContent = s ? (s.username + "@" + s.hostname + "  [" + id + "]") : id;
+  // host_uid 挂在标题栏尾部。它是 wipe 令牌的来源（WIPE- + 前 8 位），
+  // 也是同一份载荷投多台机器时唯一能把两台分开的标识，放在最显眼的地方
+  // 免得每次都要翻详情。
+  $("cur-hd").textContent = s
+    ? (s.username + "@" + s.hostname + "  [" + id + "]"
+       + (s.host_uid ? "  hu:" + s.host_uid.slice(0, 8) : ""))
+    : id;
   // 只有真正切换主机才清空终端，避免上一台输出混进来（hostname 相同时尤其误导）
   if (changed) termEmpty();
   renderSessions();
