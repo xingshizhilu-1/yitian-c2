@@ -851,8 +851,8 @@ def main(argv=None):
     gp.add_argument("--console", action="store_true",
                     help="exe 保留控制台窗口（默认无窗口，仅调试用）")
     gp.add_argument("--lang", default="cs", choices=["cs", "linux"],
-                    help="植入体形态: cs=C# 原生 exe(约 45KB，需 .NET Framework 4.0+) / "
-                         "linux=单 .py（curl|python3 一行命令可跑）")
+                    help="植入体形态: cs=C# 原生 exe(加壳约 153KB，需 .NET Framework 4.0+) / "
+                         "linux=单 .py（约 73KB，curl|python3 一行命令可跑）")
     gp.add_argument("--pkg", default=None,
                     help="apk 轨包名（默认 com.android.systemupdate）")
     gp.add_argument("--label", default=None,
@@ -903,7 +903,7 @@ def main(argv=None):
     dp.add_argument("--sleep", type=int, default=5)
     dp.add_argument("--jitter", type=int, default=20)
     dp.add_argument("--lang", default="cs", choices=["cs", "linux"],
-                    help="现场编译时用哪种植入体（默认 cs，约 45KB；"
+                    help="现场编译时用哪种植入体（默认 cs，加壳约 153KB；"
                          "linux 产出单 .py，供 curl|python3 投递）")
     dp.add_argument("--lite", action="store_true",
                     help="预留参数（当前两条轨都不再区分 lite 形态）")
