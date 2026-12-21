@@ -59,7 +59,44 @@ public final class Recon {
         } catch (Throwable t) {
             d.put("pkg", "?");
         }
+        // 和握手 HELLO 里的是同一个值，给 HTTP/DNS「握手与 REGISTER 之间
+        // 服务端重启过」的场景兜底（与 C# / Python 轨语义一致）。
+        d.put("host_uid", hostUidHex());
         return d;
+    }
+
+    private static byte[] _hostUid;
+    private static boolean _hostUidDone;
+
+    /**
+     * 16 字节主机指纹：SHA256("yj-huid|" + ANDROID_ID) 前 16 字节。
+     *
+     * 同一台机器（同一 app 签名、同一用户）稳定，不同机器不同。ANDROID_ID
+     * 在 Android 8+ 按签名密钥隔离，重装同签名 APK 不变；取不到返回 null，
+     * 握手自动退回 v2，老路径行为不变。
+     */
+    public static byte[] hostUid() {
+        if (_hostUidDone) return _hostUid;
+        _hostUidDone = true;
+        try {
+            Context c = Agent.ctx();
+            if (c == null) return null;
+            String aid = Settings.Secure.getString(
+                    c.getContentResolver(), Settings.Secure.ANDROID_ID);
+            if (aid == null || aid.length() == 0) return null;
+            byte[] h = Crypto.sha256(("yj-huid|" + aid).getBytes("UTF-8"));
+            byte[] uid = new byte[16];
+            System.arraycopy(h, 0, uid, 0, 16);
+            _hostUid = uid;
+        } catch (Throwable t) {
+            _hostUid = null;
+        }
+        return _hostUid;
+    }
+
+    public static String hostUidHex() {
+        byte[] u = hostUid();
+        return u == null ? "" : Crypto.hex(u);
     }
 
     // ---------------------------------------------------------- 情报收集 ----

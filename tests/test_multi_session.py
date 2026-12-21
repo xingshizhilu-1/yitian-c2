@@ -461,6 +461,155 @@ def case_by_host_checks_build():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def case_http_real_handshake_nat():
+    """HTTP 同 NAT 两台：走真实监听器握手与轮询，不能共用一条会话。
+
+    只手工构造 Session 的用例测不到监听器的 by_alias 回退：第二台握手时
+    IP、build_id 与第一台完全相同，旧实现会按 alias 认回第一台，把它的
+    pending_channel 顶掉，第一台下一次轮询就解不开。
+    """
+    srv, tmp = _srv()
+    try:
+        from yitian.common.protocol import (Handshake, derive_psk, envelope,
+                                            FrameReader, parse_envelope,
+                                            session_id_for_host)
+        from yitian.server.listeners import HttpListener
+        build = bytes(range(16))
+        token = bytes((i * 7 + 3) & 0xFF for i in range(32))
+        srv.register_build(build, token, {"name": "t", "transport": "http", "mode": "beacon"})
+        spub = srv.server_pub
+        psk = derive_psk(spub, token)
+        lis = HttpListener(srv, "127.0.0.1", 0)
+        conns = {}
+        hu_a32, hu_b32 = HU_A * 2, HU_B * 2
+        for name, hu in (("A", hu_a32), ("B", hu_b32)):
+            hello, cpriv, cn, cpub = Handshake.client_hello(spub, build, bytes.fromhex(hu))
+            st, ack = lis.handle_request("/__yj_hs", {}, hello, IP_A)
+            assert st == 200, "HTTP 握手失败: %r" % st
+            ch = Handshake.client_finish(spub, cpriv, cn, cpub, ack, psk, ver=3)
+            conns[name] = (ch, session_id_for_host(build, bytes.fromhex(hu)))
+        assert len(srv.registry.all()) == 2, "同 NAT 两台 HTTP 必须是两条会话"
+        for name, hu in (("A", hu_a32), ("B", hu_b32)):
+            ch, sid = conns[name]
+            reg = envelope(1, {"hostname": "HOST-" + name, "username": "u",
+                               "os": "Windows", "arch": "AMD64", "pid": 1,
+                               "host_uid": hu}, 0)
+            st, resp = lis.handle_request("/api/v1/status", {"X-Yj-Session": sid},
+                                          ch.seal(reg), IP_A)
+            out = [parse_envelope(ch.open(f)) for f in FrameReader().feed(resp)]
+            assert st == 200 and any(o["t"] == 2 for o in out), "%s 注册失败" % name
+            st, resp = lis.handle_request("/api/v1/status", {"X-Yj-Session": sid},
+                                          ch.seal(envelope(6, {}, 0)), IP_A)
+            out = [parse_envelope(ch.open(f)) for f in FrameReader().feed(resp)]
+            assert st == 200 and any(o["t"] == 7 for o in out), "%s 心跳失败" % name
+        ss = srv.registry.all()
+        assert len(ss) == 2 and all(s.alive for s in ss)
+        assert set(s.hostname for s in ss) == {"HOST-A", "HOST-B"}
+        assert srv.registry.by_host(hu_a32, IP_A) is not srv.registry.by_host(hu_b32, IP_A)
+        print("[+] HTTP 真实握手：同 NAT 两台各自独立，轮询互不顶号")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def case_dns_real_handshake_nat():
+    """DNS 同 NAT 两台：真实解析器路径握手 + 注册，查询名前缀必须走 sid3。"""
+    import base64
+    import struct
+    srv, tmp = _srv()
+    try:
+        from yitian.common.protocol import (Handshake, derive_psk, envelope,
+                                            FrameReader, parse_envelope,
+                                            session_id_for_host)
+        from yitian.server.listeners import DnsListener
+        build = bytes(range(16))
+        token = bytes((i * 7 + 3) & 0xFF for i in range(32))
+        srv.register_build(build, token, {"name": "t", "transport": "dns", "mode": "beacon"})
+        spub = srv.server_pub
+        psk = derive_psk(spub, token)
+        domain = "cdn.test"
+        lis = DnsListener(srv, "127.0.0.1", 0, domain)
+        addr = (IP_A, 40000)
+
+        def txt_records(data):
+            if len(data) < 12:
+                return []
+            an = struct.unpack(">H", data[6:8])[0]
+            i = 12
+            qd = struct.unpack(">H", data[4:6])[0]
+            for _ in range(qd):
+                while i < len(data) and data[i] != 0:
+                    i += 1 + data[i]
+                i += 5
+            out = []
+            for _ in range(an):
+                if i + 10 > len(data):
+                    break
+                if data[i] & 0xC0:
+                    i += 2
+                else:
+                    while i < len(data) and data[i] != 0:
+                        i += 1 + data[i]
+                    i += 1
+                rtype, _cls, _ttl, rdlen = struct.unpack(">HHIH", data[i:i + 10])
+                i += 10
+                rdata = data[i:i + rdlen]
+                i += rdlen
+                if rtype == 16 and len(rdata) >= 2:
+                    out.append((rdata[0], bool(rdata[1]), rdata[2:]))
+            return out
+
+        def ask(qname):
+            q = b"".join(bytes([len(x)]) + x.encode("ascii")
+                         for x in qname.split(".")) + b"\x00"
+            pkt = (b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + q
+                   + b"\x00\x10\x00\x01")
+            return txt_records(lis._handle(pkt, addr))
+
+        def send(sid, blob):
+            b32 = base64.b32encode(blob).decode("ascii").lower().rstrip("=")
+            chunks = [b32[i:i + 48] for i in range(0, len(b32), 48)] or [""]
+            recs = []
+            for idx, ch in enumerate(chunks):
+                flag = "l" if idx == len(chunks) - 1 else "m"
+                recs.extend(ask("%s.%02x.%s.%s.%s" % (sid, idx, flag, ch or "x", domain)))
+            data = b"".join(ch for (p, _m, ch) in recs if p == 0)
+            more = any(m for (p, m, _ch) in recs if p == 0)
+            page = 1
+            while more and page < 16:
+                r = ask("%s.%02x.p.x.%s" % (sid, page, domain))
+                if not r:
+                    break
+                data += b"".join(ch for (p, _m, ch) in r if p == page)
+                more = any(m for (p, m, _ch) in r if p == page)
+                page += 1
+            return data
+
+        conns = {}
+        hu_a32, hu_b32 = HU_A * 2, HU_B * 2
+        for name, hu in (("A", hu_a32), ("B", hu_b32)):
+            hello, cpriv, cn, cpub = Handshake.client_hello(spub, build, bytes.fromhex(hu))
+            sid = session_id_for_host(build, bytes.fromhex(hu))
+            ack = send(sid, hello)
+            assert len(ack) == 83, "%s DNS 握手应答长度 %d" % (name, len(ack))
+            ch = Handshake.client_finish(spub, cpriv, cn, cpub, ack, psk, ver=3)
+            conns[name] = (ch, sid)
+        assert len(srv.registry.all()) == 2, "同 NAT 两台 DNS 必须是两条会话"
+        for name, hu in (("A", hu_a32), ("B", hu_b32)):
+            ch, sid = conns[name]
+            reg = envelope(1, {"hostname": "DNS-" + name, "username": "u",
+                               "os": "Linux", "arch": "AMD64", "pid": 1,
+                               "host_uid": hu}, 0)
+            data = send(sid, ch.seal(reg))
+            out = [parse_envelope(ch.open(f)) for f in FrameReader().feed(data)]
+            assert any(o["t"] == 2 for o in out), "%s DNS 注册失败" % name
+        ss = srv.registry.all()
+        assert len(ss) == 2 and all(s.alive for s in ss)
+        assert set(s.hostname for s in ss) == {"DNS-A", "DNS-B"}
+        print("[+] DNS 真实握手：同 NAT 两台各自独立，查询按 sid3 归位")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     case_tcp_two_hosts()
     case_tcp_reconnect_same_ip()
@@ -477,6 +626,8 @@ def main():
     case_restore_host_uid()
     case_wipe_token_per_host()
     case_by_host_checks_build()
+    case_http_real_handshake_nat()
+    case_dns_real_handshake_nat()
     print("\nRESULT: ALL PASS")
     return 0
 

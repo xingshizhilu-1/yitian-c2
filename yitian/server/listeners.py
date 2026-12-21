@@ -440,13 +440,22 @@ class HttpListener:
                 ack, ch, build_hex, host_hex = srv.accept_hello(body, ip, "http")
             except ProtocolError:
                 return 403, b""
-            sid = session_id_for(bytes.fromhex(build_hex))
-            # 找会话的键必须是「植入体自报的名字 + 来源 IP」。
+            # v3 载荷的会话名由 host_uid 派生（sid3），v2 仍是按 build_id。
+            # 必须和植入体自己算出来的一致：HTTP 轮询靠 X-Yj-Session 找回
+            # 自己的会话，同 NAT 两台机器若都叫 base_sid，数据帧阶段就分不出
+            # 是谁的轮询，后一台会把前一台的通道顶掉。
+            from ..common.protocol import session_id_for_host
+            base_sid = session_id_for(bytes.fromhex(build_hex))
+            sid = base_sid
+            if host_hex:
+                sid = session_id_for_host(bytes.fromhex(build_hex),
+                                          bytes.fromhex(host_hex))
+            # 找会话的键是「植入体自报的名字 + 来源 IP」。
             #
-            # 植入体的名字只由 build_id 算出，两台跑同一份 payload 的机器
-            # 名字完全一样。只 get(sid) 的话第二台会拿到第一台的会话对象，
-            # 把它的 pending 通道和 ip 覆盖掉，第一台此后每次轮询都解密
-            # 失败、被静默丢弃——控制台里只剩最后上线的那一台。
+            # 植入体的名字只由 build_id（v3 再拌 host_uid）算出，两台跑同一份
+            # payload 的机器名字可能一样。只 get(sid) 的话第二台会拿到第一台
+            # 的会话对象，把它的 pending 通道和 ip 覆盖掉，第一台此后每次
+            # 轮询都解密失败、被静默丢弃——控制台里只剩最后上线的那一台。
             #
             # 同一个 NAT 出口后面的两台机器连 IP 都一样，by_alias 也分不开，
             # 这时要靠 host_uid：v3 载荷在握手 body 里就带上了，比 REGISTER
@@ -456,6 +465,11 @@ class HttpListener:
                 sess = None
             if sess is None:
                 sess = srv.registry.by_alias(sid, ip)
+            if sess is not None and host_hex and sess.host_uid \
+                    and sess.host_uid != host_hex:
+                # 同名同 IP 但主机指纹不同：同 NAT 后面的另一台机器，不能
+                # 复用它的会话，否则 pending_channel 会把先上线的通道顶掉。
+                sess = None
             if sess is not None and sess.transport not in ("http", "https"):
                 # 同一 build 却在别的传输上跑（先投了 TCP 样本又投 HTTP
                 # 样本）。不能复用：换掉 channel 会让 TCP 那条长连接的
@@ -464,21 +478,23 @@ class HttpListener:
             if sess is None:
                 cand = srv.registry.get(sid)
                 if cand is not None and cand.transport in ("http", "https") \
-                        and cand.ip == ip:
+                        and cand.ip == ip \
+                        and (not host_hex or not cand.host_uid
+                             or cand.host_uid == host_hex):
                     sess = cand
             if sess is None:
-                # 名字被另一台占着（同 build 不同 IP / 同 NAT 不同机器）
+                # 名字被另一台占着（同 build 不同 IP / 同 build 同机又跑 TCP）
                 # 就派生第二个名字。不能用同一个 sid 建新会话：
                 # registry.add 是往 dict 里塞，同键会把那台真在跑的会话
                 # 整个顶掉。
                 new_sid = sid
                 if srv.registry.get(new_sid) is not None:
-                    from ..common.protocol import session_id_for_host, session_id_for_ip
-                    if host_hex:
-                        new_sid = session_id_for_host(bytes.fromhex(build_hex),
-                                                      bytes.fromhex(host_hex))
-                    else:
-                        new_sid = session_id_for_ip(bytes.fromhex(build_hex), ip)
+                    new_sid = session_id_for_ip(bytes.fromhex(build_hex), ip)
+                if srv.registry.get(new_sid) is not None:
+                    import uuid
+                    new_sid = uuid.uuid4().hex[:16]
+                    while srv.registry.get(new_sid) is not None:
+                        new_sid = uuid.uuid4().hex[:16]
                 sess = Session(new_sid)
                 sess.build_id = build_hex
                 sess.transport = "http"
@@ -753,33 +769,50 @@ class DnsListener:
             # 只有握手包里这 16 字节能分开它们。build_id 必须一起传：
             # 同一台机器换过载荷时 host_uid 相同而 build_id 不同，只按
             # host_uid 会挂到旧 build 的会话上，之后每条命令都超时。
+            #
+            # 会话名和 HTTP 同一规则：v3 客户端用 host_uid 派生 sid3 当查询名，
+            # 服务端建会话也必须用它当 id，否则同 NAT 第二台的数据帧仍按
+            # 老名字 base_sid 查，只会查到第一台，命令全部超时。
+            from ..common.protocol import session_id_for_host
+            base_sid = session_id_for(bytes.fromhex(build_hex))
+            known_sid = base_sid
+            if host_hex:
+                known_sid = session_id_for_host(bytes.fromhex(build_hex),
+                                                bytes.fromhex(host_hex))
             sess = self.server.registry.by_host(host_hex, addr[0], build_hex) if host_hex else None
             if sess is not None and sess.transport != "dns":
                 sess = None
             if sess is None:
-                sess = self.server.registry.get(sid)
-                if sess is not None and sess.ip and sess.ip != addr[0]:
-                    # 同 HTTP：sid 由 build_id 派生，两台同 build 的机器名字相同。
-                    # 名字撞上但来源不同，说明是另一台，别顶掉它的通道。
+                sess = self.server.registry.get(known_sid)
+                if sess is not None and (sess.transport != "dns" or (
+                        sess.ip and sess.ip != addr[0])):
+                    # 同 HTTP：名字撞上但来源不同或是别的传输，别顶掉它的通道。
                     sess = None
+            if sess is not None and host_hex and sess.host_uid \
+                    and sess.host_uid != host_hex:
+                sess = None
             if sess is None:
-                sess = self.server.registry.by_alias(sid, addr[0])
+                sess = self.server.registry.by_alias(known_sid, addr[0])
+            if sess is not None and (sess.transport != "dns" or (
+                    host_hex and sess.host_uid and sess.host_uid != host_hex)):
+                sess = None
             if sess is None:
                 # 名字已被另一台占着就派生第二个名字，同键 add 会把那台
                 # 真在跑的会话整个顶掉（dict 同键覆盖）。
-                new_sid = sid
+                new_sid = known_sid
                 if self.server.registry.get(new_sid) is not None:
-                    from ..common.protocol import session_id_for_host, session_id_for_ip
-                    if host_hex:
-                        new_sid = session_id_for_host(bytes.fromhex(build_hex),
-                                                      bytes.fromhex(host_hex))
-                    else:
-                        new_sid = session_id_for_ip(bytes.fromhex(build_hex), addr[0])
+                    from ..common.protocol import session_id_for_ip
+                    new_sid = session_id_for_ip(bytes.fromhex(build_hex), addr[0])
+                if self.server.registry.get(new_sid) is not None:
+                    import uuid
+                    new_sid = uuid.uuid4().hex[:16]
+                    while self.server.registry.get(new_sid) is not None:
+                        new_sid = uuid.uuid4().hex[:16]
                 sess = Session(new_sid)
                 sess.build_id = build_hex
                 sess.transport = "dns"
                 sess.ip = addr[0]
-                sess.alias = sid
+                sess.alias = known_sid
                 sess.host_uid = host_hex
                 # 同 HTTP：注册失败要回 NXDOMAIN 而不是假装握手成功。
                 # DNS 没有状态码可用，NXDOMAIN 会让植入体按「解析失败」

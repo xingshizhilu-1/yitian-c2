@@ -16,6 +16,10 @@ public final class Proto {
 
     // ------------------------------------------------------------- 常量 --
     public static final int PROTO_VERSION = 2;
+    // v3 = v2 的 HELLO 尾部追加 16 字节 host_uid（与 protocol.py 一致）。
+    // 有 host_uid 就走 v3，拿不到（极老 ROM 的 ANDROID_ID 为空）自动退回 v2。
+    public static final int PROTO_VERSION_HOST = 3;
+    public static final int HOST_UID_LEN = 16;
     public static final byte[] MAGIC = { 'Y', 'J' };
     public static final int MAX_FRAME = 32 * 1024 * 1024;
     // 显式 UTF-8：中文 Windows / 部分国产 ROM 的默认编码不是 UTF-8，
@@ -23,6 +27,7 @@ public final class Proto {
     public static final byte[] INFO = utf8("yitian-v2-session");
     static final byte[] INFO_PSK = utf8("yitian-psk-v1");
     static final byte[] INFO_SID = utf8("yj-sid");
+    static final byte[] INFO_SID3 = utf8("yj-sid3");
 
     static byte[] utf8(String s) {
         try {
@@ -359,19 +364,27 @@ public final class Proto {
         public byte[] ephPriv;
         public byte[] nonce;
         public byte[] ephPub;
+        public int ver;
     }
 
     public static Hello clientHello(byte[] serverPub, byte[] buildId) {
+        return clientHello(serverPub, buildId, null);
+    }
+
+    public static Hello clientHello(byte[] serverPub, byte[] buildId, byte[] hostUid) {
         Hello h = new Hello();
+        boolean withHost = hostUid != null && hostUid.length == HOST_UID_LEN;
+        h.ver = withHost ? PROTO_VERSION_HOST : PROTO_VERSION;
         h.ephPriv = Crypto.rand(32);
         h.ephPub = Crypto.x25519Base(h.ephPriv);
         h.nonce = Crypto.rand(16);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(MAGIC, 0, 2);
-        out.write(PROTO_VERSION);
+        out.write(h.ver);
         out.write(h.ephPub, 0, 32);
         out.write(h.nonce, 0, 16);
         out.write(buildId, 0, 16);
+        if (withHost) out.write(hostUid, 0, HOST_UID_LEN);
         h.packet = out.toByteArray();
         return h;
     }
@@ -380,14 +393,16 @@ public final class Proto {
         if (ack.length != ACK_LEN || ack[0] != MAGIC[0] || ack[1] != MAGIC[1]) {
             throw new CodecException("握手应答格式错误");
         }
-        if ((ack[2] & 0xFF) != PROTO_VERSION) throw new CodecException("协议版本不匹配");
+        // ACK 回显 HELLO 的版本号，transcript 也必须用同一个版本拼。
+        // 写死 v2 会让 v3 载荷验签失败（表现和「PSK 不对」一模一样）。
+        if ((ack[2] & 0xFF) != h.ver) throw new CodecException("协议版本不匹配");
         byte[] sPub = Crypto.slice(ack, 3, 35);
         byte[] sNonce = Crypto.slice(ack, 35, 51);
         byte[] proof = Crypto.slice(ack, 51, 83);
 
         ByteArrayOutputStream tr = new ByteArrayOutputStream();
         tr.write(MAGIC, 0, 2);
-        tr.write(PROTO_VERSION);
+        tr.write(h.ver);
         tr.write(h.ephPub, 0, 32);
         tr.write(h.nonce, 0, 16);
         tr.write(sPub, 0, 32);
@@ -426,6 +441,13 @@ public final class Proto {
 
     public static String sessionIdFor(byte[] buildId) {
         byte[] h = Crypto.sha256(Crypto.concat(INFO_SID, buildId));
+        return Crypto.hex(h).substring(0, 16);
+    }
+
+    /** 有 host_uid（16 字节）走第三档派生，与服务端 session_id_for_host 一致。 */
+    public static String sessionIdFor(byte[] buildId, byte[] hostUid) {
+        if (hostUid == null || hostUid.length != HOST_UID_LEN) return sessionIdFor(buildId);
+        byte[] h = Crypto.sha256(Crypto.concat(INFO_SID3, buildId, hostUid));
         return Crypto.hex(h).substring(0, 16);
     }
 }

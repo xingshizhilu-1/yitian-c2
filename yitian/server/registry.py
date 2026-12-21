@@ -281,18 +281,24 @@ class Registry:
         """
         old = sess.id
         new = ""
+        client_name = ""
         if sess.transport in ("http", "https", "dns") and sess.build_id and sess.ip:
-            from ..common.protocol import session_id_for_host, session_id_for_ip
+            from ..common.protocol import (session_id_for, session_id_for_host,
+                                           session_id_for_ip)
             try:
                 bid = bytes.fromhex(sess.build_id)
+                # 植入体认识的会话名：v3 带 host_uid 时是 sid3，v2 是 base。
+                client_name = session_id_for(bid)
                 # 有 host_uid 就用它派生。同一个 NAT 后面的两台机器 IP 相同，
                 # session_id_for_ip 会算出同一个名字，第二条会话建不出来。
                 if sess.host_uid:
-                    new = session_id_for_host(bid, bytes.fromhex(sess.host_uid))
+                    client_name = session_id_for_host(bid, bytes.fromhex(sess.host_uid))
+                    new = client_name
                 else:
                     new = session_id_for_ip(bid, sess.ip)
             except ValueError:
                 new = ""
+                client_name = ""
             if new == old:
                 new = ""
         with self._lock:
@@ -301,10 +307,11 @@ class Registry:
                 while new in self._sessions:
                     new = uuid.uuid4().hex[:16]
             self._sessions.pop(old, None)
-            # 植入体仍按老名字投递（HTTP/DNS 的 sid 是编译期算好的），
-            # 记进 alias，后续 by_alias 才能把它认回来。
-            if sess.transport in ("http", "https", "dns") and not sess.alias:
-                sess.alias = old
+            # 植入体认的名字记进 alias，后续按老名字投递时 by_alias 才能认回来。
+            # 必须每次 rekey 都覆盖：v3 会话创建时 alias 已经是 sid3，只在为空
+            # 时写的话，rekey 后仍记着旧名，下一轮轮询就对不上号了。
+            if sess.transport in ("http", "https", "dns"):
+                sess.alias = client_name or old
             sess.id = new
             self._sessions[new] = sess
         self.publish("session_update", sess.info())

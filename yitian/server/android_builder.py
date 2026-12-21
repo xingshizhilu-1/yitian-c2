@@ -165,6 +165,17 @@ public final class Cfg {
 '''
 
 
+def _ver_code():
+    """versionName 的整数形式：1.0.1 -> 10001，应用市场按它判断升级。"""
+    try:
+        parts = [int(x) for x in __version__.split("-")[0].split(".")[:3]]
+        while len(parts) < 3:
+            parts.append(0)
+        return parts[0] * 10000 + parts[1] * 100 + parts[2]
+    except Exception:
+        return 1
+
+
 def _find_sdk():
     for p in SDK_CANDIDATES:
         if not p:
@@ -485,8 +496,8 @@ def build_apk(server, spec_dict, spec_obj=None):
         with open(manifest, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(MANIFEST_TMPL % {
                 "pkg": pkg,
-                "ver_code": 1,
-                "ver_name": "1.0",
+                "ver_code": _ver_code(),
+                "ver_name": __version__,
                 "label": label,
             })
         base_apk = os.path.join(tmp, "base.apk")

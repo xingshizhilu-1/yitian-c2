@@ -139,10 +139,16 @@ class TeamServer:
             # 重连时 by_alias 找不到自己，又新建一条，控制台里越堆越多。
             if s.transport in ("http", "https", "dns") and s.build_id:
                 try:
-                    from ..common.protocol import session_id_for
-                    base = session_id_for(bytes.fromhex(s.build_id))
-                    if base != sid:
-                        s.alias = base
+                    from ..common.protocol import session_id_for, session_id_for_host
+                    bid = bytes.fromhex(s.build_id)
+                    known = session_id_for(bid)
+                    if s.host_uid:
+                        try:
+                            known = session_id_for_host(bid, bytes.fromhex(s.host_uid))
+                        except ValueError:
+                            pass
+                    if known != sid:
+                        s.alias = known
                 except ValueError:
                     pass            # 进程刚起，一条连接都没有。标成离线是诚实，
             # 载荷重连时会被 touch_session 拉回 True。

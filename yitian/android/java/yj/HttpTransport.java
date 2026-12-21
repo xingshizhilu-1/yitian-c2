@@ -44,13 +44,14 @@ public final class HttpTransport implements Agent.Transport {
         String scheme = "https".equals(Cfg.TRANSPORT) ? "https" : "http";
         base = scheme + "://" + Cfg.HOST + ":" + Cfg.PORT;
 
-        Proto.Hello hello = Proto.clientHello(serverPub, buildId);
+        byte[] hostUid = Recon.hostUid();
+        Proto.Hello hello = Proto.clientHello(serverPub, buildId, hostUid);
         byte[] ack = post("/__yj_hs", hello.packet, null);
         if (ack == null || ack.length != Proto.ACK_LEN) {
             throw new java.io.IOException("HTTP 握手失败");
         }
         ch = Proto.clientFinish(serverPub, hello, ack, psk);
-        sessionId = Proto.sessionIdFor(buildId);
+        sessionId = Proto.sessionIdFor(buildId, hostUid);
     }
 
     private byte[] post(String path, byte[] body, String sid) throws Exception {

@@ -4,7 +4,7 @@
 
 自研 C2（Command & Control）框架。一套 team server + 多传输植入体 + Web 控制台，
 服务端纯标准库（不装任何第三方包也能跑），植入体可编成 C# 原生 exe（加壳约 153 KB）、
-Linux 单文件 .py（约 70 KB）或 Android APK（约 36 KB）。
+Linux 单文件 .py（约 77 KB）或 Android APK（约 36 KB）。
 
 对接自研图形化分控的 REST 接口见 **[docs/api-v2.md](docs/api-v2.md)**。
 
@@ -243,7 +243,7 @@ ssh -o ProxyCommand="nc -X 5 -x 127.0.0.1:1080 %h %p" user@10.0.0.50
 | 选项 | 体积 | 目标机要求 | 什么时候选 |
 |---|---|---|---|
 | C# 原生 exe | 约 153 KB（裸 352 KB） | .NET Framework 4.0+ | Windows 目标，默认选它 |
-| Linux 单文件 .py | 约 70 KB | python3（目标机需自带解释器） | Linux 目标 |
+| Linux 单文件 .py | 约 77 KB | python3（目标机需自带解释器） | Linux 目标 |
 | Android APK | 约 36 KB | Android 5.0+ | 手机 |
 
 上表的体积是构建时的真实产物大小，控制台从 `/api/env` 的 `sizes` 字段读同一份数据渲染。
@@ -644,8 +644,10 @@ python -m yitian.server.cli gen --host 1.2.3.4 --transport http --mode beacon --
 - `http` 那条当备份：tcp 断了它还在，30 秒后自己回来
 
 同一份载荷投到多台机器上也没问题。1.0.1 起握手层带了 `host_uid`
-（从 `MachineGuid` / `/etc/machine-id` 派生），服务端按它区分主机，
-同一出口 IP 后面的几台机器各占一条会话，不会互相顶 `channel`。
+（Windows 从 `MachineGuid` + 用户 SID、Linux 从 `/etc/machine-id`、
+Android 从 `ANDROID_ID` 派生），服务端按它区分主机，
+同一出口 IP 后面的几台机器各占一条会话，不会互相顶 `channel`；
+TCP / HTTP / DNS 三条传输都生效。
 
 一个传输一份载荷这条仍然成立：同一台机器上 tcp 和 http 两份载荷
 `build_id` 不同，本来就是两个会话，不会串。
@@ -1173,7 +1175,7 @@ HTTP 轮询模式下，植入体第一次请求时服务端还没有握手状态
 |---|---|---|
 | 1 | `SHA256("yj-sid" \| build_id)[:16]` | 只有 `build_id`，最老的路子 |
 | 2 | `SHA256("yj-sid2" \| build_id \| ip)[:16]` | 有 `build_id` 和 IP，同 build 不同机器能分开 |
-| 3 | `SHA256("yj-sid3" \| build_id \| host_uid)[:16]` | 有 `host_uid`，1.0.1 起的默认 |
+| 3 | `SHA256("yj-sid3" \| build_id \| host_uid)[:16]` | 有 `host_uid`，1.0.1 起 HTTP / DNS 的 v3 载荷握手与建会话都用这一档 |
 
 三档的好处是：
 
@@ -1183,7 +1185,10 @@ HTTP 轮询模式下，植入体第一次请求时服务端还没有握手状态
 - 同一出口 IP 后面几台机器（NAT、公司网关、云主机跳板）能各自分开，
   第 2 档在这种情况下会撞
 
-`host_uid` 为空时自动退回第 1 档，所以 1.0.0 的老载荷不需要改。
+`host_uid` 为空时自动退回第 1 档（rekey 时退回第 2 档），
+所以 1.0.0 的老载荷不需要改。v3 的 HTTP 客户端在握手后把 `sid3` 放进
+`X-Yj-Session`，DNS 客户端把它当查询名前缀；服务端握手时按同一规则
+派生会话 id（`listeners.py` 的 HTTP / DNS 握手分支），三处必须一致。
 
 ## 7.3 任务状态机
 

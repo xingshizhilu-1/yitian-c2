@@ -159,6 +159,37 @@ POST /api/v2/builds
 
 返回里有 `download_url` 和 `oneliner`。
 
+## 环境与载荷体积
+
+```
+GET /api/env
+```
+
+返回构建页需要的一组环境信息：
+
+```json
+{
+  "ips": ["192.168.1.10", "127.0.0.1"],
+  "host": "teamserver",
+  "default_host": "payload.example.com",
+  "default_port": 18443,
+  "ports": {"tcp": 18443, "http": 18080, "api": 5000},
+  "sizes": {
+    "cs": {"bytes": 157184, "text": "153.5 KB"},
+    "cs_raw": {"bytes": 360448, "text": "352.0 KB"},
+    "linux": {"bytes": 79415, "text": "77.6 KB"},
+    "apk": {"bytes": 37260, "text": "36.4 KB"}
+  }
+}
+```
+
+- `ports` 与 `default_port` 是服务端实际监听值，生成载荷时拿它们校验端口，
+  不要手填。
+- `sizes`（1.0.1 新增）来自 `common.sizes` 在每次构建成功时写入的
+  `sizes.json`，键含义：`cs` 加壳后的 C# exe、`cs_raw` 裸编译 exe、
+  `linux` 单文件 `.py`、`apk` APK。每项是上一次真正构建成功的实测体积。
+  没构建过的形态不会出现在对象里，界面应显示「未构建」而不是编一个数字。
+
 ## 实时事件
 
 WebSocket，和内置控制台共用同一条通道：

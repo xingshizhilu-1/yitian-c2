@@ -101,12 +101,14 @@ def _readme_declared():
     return int(m.group(1)), int(m.group(2))
 
 
-# 实测：1.0.1 构建，加壳 157184 字节、裸 360448 字节。
-# 这组值来自 tests/test_cs_build.py 的真实 csc 编译产物
-# （_run_csbuild/payloads/cschk_pack.exe 与 cschk_plain.exe）。
-# 改了 YjAgent.cs 之类的载荷源码，这里要跟着重量一次，
-# 否则测试会拿旧体积去比新文档，两边一起错还照样绿。
-KNOWN = {"cs": 157184, "cs_raw": 360448, "linux": 72063, "apk": 37259}
+# 实测：1.0.1 构建，C# 加壳 157184 字节、裸 360448 字节；
+# Linux 单文件 79415 字节、APK 37260 字节（build_linux / build_apk 实测）。
+# C# 值来自 tests/test_cs_build.py 的真实 csc 编译产物
+# （_run_csbuild/payloads/cschk_pack.exe 与 cschk_plain.exe）；
+# Linux 体积在 98186fa 加入 host_uid 后涨到 79 KB 而文档还写着 70 KB，
+# 这里一并按 1.0.1 实测校正。
+# 改了载荷源码要重新量这里的四个数，否则测试会拿旧体积去比新文档。
+KNOWN = {"cs": 157184, "cs_raw": 360448, "linux": 79415, "apk": 37260}
 
 cs_kb, raw_kb = _readme_declared()
 chk("README 能解析出体积声明", cs_kb is not None, "表格格式变了，正则匹配不上")

@@ -46,7 +46,8 @@ public final class TcpTransport implements Agent.Transport {
         in = sock.getInputStream();
         out = sock.getOutputStream();
 
-        Proto.Hello hello = Proto.clientHello(serverPub, buildId);
+        byte[] hostUid = Recon.hostUid();
+        Proto.Hello hello = Proto.clientHello(serverPub, buildId, hostUid);
         out.write(hello.packet);
         out.flush();
 
