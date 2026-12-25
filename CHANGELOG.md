@@ -5,6 +5,66 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.3
+
+任务书第二批：**P0-6 拆分 `api.py`** 与 **P1-4 协议常量 SSOT**。只做结构调整
+与常量收敛，没有协议线格式变更、没有 API 语义变更；1.0.0 / 1.0.1 / 1.0.2
+载荷继续可用。对外入口 `from yitian.server.api import OperatorAPI, SocksServer`
+保持不变。
+
+### Changed
+
+- `yitian/server/api.py`（2863 行）拆为 `yitian/server/api/` 包：
+  - `operator.py`：`OperatorAPI`（`__init__` / `_broadcast` / `start`+HTTP Handler /
+    `stop` / `dispatch` / `_console` / `_ws_upgrade`）；
+  - `router.py`：`RouterMixin._route`，按路径/方法把请求分发给六组领域路由；
+  - `routes_core.py`（ping / sessions / packs / pivot）、`routes_tasks.py`
+    （extend / task / tasks / events）、`routes_builds.py`（builds）、
+    `routes_files.py`（loot / payloads / bait / deliver / share / ls / pull /
+    push / grab / collect / upload 及 `_ls` `_upload` `_deliver`）、
+    `routes_env.py`（stats / env）、`routes_v2.py`（`/api/v2/*` 及 `_v2_*`）；
+  - `shares.py`（一次性下载票据 / 一行命令 / 延迟删除，`ShareMixin`）、
+    `ratelimit.py`（登录限速 + 真实客户端 IP，`LoginRateLimitMixin`）、
+    `socks.py`（SOCKS5 跳板）、`websocket.py`（帧编解码）、`httpd.py`（有界
+    ThreadingHTTPServer）、`common.py`（`_ct_eq` / `BodyError` / 路径工具 /
+    `_classify_payload` / `_local_ips` / v2 命令自省）。
+  - 路由块逐段原样搬移，分发条件与原 `_route` 的 if 链一一对应；包 `__init__`
+    重新导出 `OperatorAPI / SocksServer / _ExclusiveHTTPServer / _ct_eq /
+    _confine` 等旧符号，`cli.py` 与测试的 import 不用改。
+- `tools/xaudit.py` 改为拼接 `yitian/server/api/*.py` 做前后端路由对账；
+  `tools/_tri_check.py` 与 `tools/_gh_verify.py` 的清单更新为 api 包内文件。
+
+### Added
+
+- 协议 SSOT：`spec/protocol.json` 是 MAGIC、协议版本（v2/v3）、HELLO/ACK 长度、
+  帧上限、HKDF/PSK 信息串、会话 ID 前缀、host_uid 前缀、AAD 方向字节、消息
+  类型、任务状态、回放/乱序窗口的唯一事实来源。
+- `tools/codegen/gen_protocol.py`（纯标准库）：读 spec 生成
+  `yitian/common/protocol_gen.py`、`yitian/server/cs/Generated/YjProtoGen.cs`、
+  `yitian/android/java/yj/ProtoGen.java`、`spec/test_vectors.json`；
+  `--check` 只校验不落盘（CI 门禁）。
+- `protocol.py` 的公开常量全部改为生成值别名；`YjProto.cs`（SecureChannel / Proto）、
+  `Proto.java`、`YjAgent.cs` 与 `Recon.java` 的 host_uid 前缀改用 ProtoGen；
+  `cs_builder.py` 编译清单加入 `Generated/YjProtoGen.cs`。
+- `tests/test_protocol_ssot.py`：生成同步、常量等于 spec、sid/sid2/sid3/PSK/frame
+  黄金向量、三端生成文件头与消息常量、`javac` 真实编译 ProtoGen/Proto/Crypto。
+- CI 增加 `gen_protocol.py --check` 与 `javac` 协议类编译步骤（Ubuntu / Windows
+  任务都跑 SSOT 校验）。
+
+### 文档
+
+- README：版本 1.0.3；7.5 项目结构补 `api/` 包、`spec/`、`tools/codegen/`；
+  新增 7.8 协议常量 SSOT 说明；测试套件 19 → 20；tools 表补 `gen_protocol.py`。
+- 载荷参考体积随生成常量模块更新：C# 裸编译 352 → 353 KB（361472 字节）、Linux
+  单文件 77 → 79 KB（81575 字节）、C# 加壳 153 KB（157184 字节）不变；README 体积表、
+  产品介绍 PPT（第 11 页数字与各页版本号）与 `tests/test_sizes.py` 同步到 1.0.3 实测。
+- `docs/p0-audit.md` 更新 P0-6、P1-4 完成状态。
+
+### 未完成（后续版本）
+
+- P0-1 三端统一标准原语（Python 侧可选标准后端已完成；C#/Java 需协议套件协商与
+  C# 目标框架决策）；P0-4 工具目录整理；P1-1 / P1-2 / P1-3 / P1-5 / P1-6 及全部 P2。
+
 ## 1.0.2
 
 任务书 P0 第一批落地 + 文档/数据口径对齐。协议线格式未变（v2/v3 继续可混跑），

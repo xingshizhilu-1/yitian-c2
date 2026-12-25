@@ -374,7 +374,7 @@ def _zipapp(cfg):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
         for rel in ("yitian/__init__.py", "yitian/common/__init__.py",
                     "yitian/common/purecrypto.py", "yitian/common/codec.py",
-                    "yitian/common/protocol.py",
+                    "yitian/common/protocol.py", "yitian/common/protocol_gen.py",
                     "yitian/implant/__init__.py", "yitian/implant/agent.py",
                     "yitian/implant/ops.py"):
             src = os.path.join(pkg_root, rel.replace("/", os.sep))

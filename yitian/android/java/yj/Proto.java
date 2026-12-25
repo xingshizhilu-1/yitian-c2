@@ -15,19 +15,20 @@ public final class Proto {
     private Proto() {}
 
     // ------------------------------------------------------------- 常量 --
-    public static final int PROTO_VERSION = 2;
+    // 常量统一来自 spec/protocol.json 生成的 ProtoGen（P1-4 SSOT）。
+    public static final int PROTO_VERSION = ProtoGen.PROTOCOL_VERSION;
     // v3 = v2 的 HELLO 尾部追加 16 字节 host_uid（与 protocol.py 一致）。
     // 有 host_uid 就走 v3，拿不到（极老 ROM 的 ANDROID_ID 为空）自动退回 v2。
-    public static final int PROTO_VERSION_HOST = 3;
-    public static final int HOST_UID_LEN = 16;
-    public static final byte[] MAGIC = { 'Y', 'J' };
-    public static final int MAX_FRAME = 32 * 1024 * 1024;
+    public static final int PROTO_VERSION_HOST = ProtoGen.PROTOCOL_VERSION_HOST;
+    public static final int HOST_UID_LEN = ProtoGen.HOST_UID_LEN;
+    public static final byte[] MAGIC = ProtoGen.MAGIC;
+    public static final int MAX_FRAME = ProtoGen.MAX_FRAME;
     // 显式 UTF-8：中文 Windows / 部分国产 ROM 的默认编码不是 UTF-8，
     // 用 getBytes() 会让 HKDF 的 info 参数与服务端不一致，派生出的密钥全错。
-    public static final byte[] INFO = utf8("yitian-v2-session");
-    static final byte[] INFO_PSK = utf8("yitian-psk-v1");
-    static final byte[] INFO_SID = utf8("yj-sid");
-    static final byte[] INFO_SID3 = utf8("yj-sid3");
+    public static final byte[] INFO = ProtoGen.HKDF_INFO;
+    static final byte[] INFO_PSK = ProtoGen.PSK_INFO;
+    static final byte[] INFO_SID = ProtoGen.SID_PREFIX;
+    static final byte[] INFO_SID3 = ProtoGen.SID3_PREFIX;
 
     static byte[] utf8(String s) {
         try {
@@ -37,20 +38,21 @@ public final class Proto {
         }
     }
 
-    public static final int MSG_REGISTER = 1;
-    public static final int MSG_REGISTER_ACK = 2;
-    public static final int MSG_POLL = 3;
-    public static final int MSG_TASK = 4;
-    public static final int MSG_RESULT = 5;
-    public static final int MSG_PING = 6;
-    public static final int MSG_PONG = 7;
-    public static final int MSG_STREAM = 8;
-    public static final int MSG_ERROR = 9;
-    public static final int MSG_CONTROL = 10;
-    public static final int MSG_RELAY = 11;
+    public static final int MSG_REGISTER = ProtoGen.MSG_REGISTER;
+    public static final int MSG_REGISTER_ACK = ProtoGen.MSG_REGISTER_ACK;
+    public static final int MSG_POLL = ProtoGen.MSG_POLL;
+    public static final int MSG_TASK = ProtoGen.MSG_TASK;
+    public static final int MSG_RESULT = ProtoGen.MSG_RESULT;
+    public static final int MSG_PING = ProtoGen.MSG_PING;
+    public static final int MSG_PONG = ProtoGen.MSG_PONG;
+    public static final int MSG_STREAM = ProtoGen.MSG_STREAM;
+    public static final int MSG_ERROR = ProtoGen.MSG_ERROR;
+    public static final int MSG_CONTROL = ProtoGen.MSG_CONTROL;
+    public static final int MSG_RELAY = ProtoGen.MSG_RELAY;
 
-    public static final int HELLO_LEN = 2 + 1 + 32 + 16 + 16;
-    public static final int ACK_LEN = 2 + 1 + 32 + 16 + 32;
+    public static final int HELLO_LEN = ProtoGen.HELLO_LEN_V2;
+    public static final int HELLO_LEN_V3 = ProtoGen.HELLO_LEN_V3;
+    public static final int ACK_LEN = ProtoGen.ACK_LEN;
 
     // ---------------------------------------------------------- 编解码 --
     static void wv(ByteArrayOutputStream out, long n) {
@@ -436,7 +438,7 @@ public final class Proto {
     }
 
     public static byte[] derivePsk(byte[] serverPub, byte[] buildToken) {
-        return Crypto.hkdfSha256(buildToken, serverPub, INFO_PSK, 32);
+            return Crypto.hkdfSha256(buildToken, serverPub, INFO_PSK, ProtoGen.KEY_LEN);
     }
 
     public static String sessionIdFor(byte[] buildId) {

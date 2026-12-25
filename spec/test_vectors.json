@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "_comment": "DO NOT EDIT - GENERATED FROM spec/protocol.json by tools/codegen/gen_protocol.py",
+  "vectors": {
+    "session": {
+      "build_id_hex": "00112233445566778899aabbccddeeff",
+      "host_uid_hex": "0123456789abcdeffedcba9876543210",
+      "ip": "203.0.113.9",
+      "sid": "5a5faa8a4d236281",
+      "sid2": "86b752484e0ee36d",
+      "sid3": "7b1d5a12cd4688a3"
+    },
+    "psk": {
+      "server_pub_hex": "a05ffa827d6b4fc3553a6a9ab32aed97e27b94a73e47638db46a2d1675c67a48",
+      "build_token_hex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      "psk_hex": "20f2d8bc3b76520eb3784a594aa7b994d9cd08ab9b6efe2298e1160a1bb8b817"
+    },
+    "frames": [
+      {
+        "payload_hex": "",
+        "framed_hex": "00000000"
+      },
+      {
+        "payload_hex": "68656c6c6f",
+        "framed_hex": "0000000568656c6c6f"
+      },
+      {
+        "payload_hex": "000102030405060708090a0b0c0d0e0f",
+        "framed_hex": "00000010000102030405060708090a0b0c0d0e0f"
+      }
+    ],
+    "hello_lens": {
+      "v2": 67,
+      "v3": 83,
+      "ack": 83
+    },
+    "magic_hex": "594a"
+  }
+}

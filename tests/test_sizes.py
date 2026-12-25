@@ -101,8 +101,8 @@ def _readme_declared():
     return int(m.group(1)), int(m.group(2))
 
 
-# 实测：1.0.2 参考构建（Windows csc.exe / CPython 3.12），C# 加壳 157184 字节、
-# 裸 360448 字节；Linux 单文件 79407 字节；APK 37260 字节（历史实测，
+# 实测：1.0.3 参考构建（Windows csc.exe / CPython 3.12），C# 加壳 157184 字节、
+# 裸 361472 字节；Linux 单文件 81575 字节；APK 37260 字节（历史实测，
 # 本轮环境无 Android SDK，未重建）。
 # C# 值来自 tests/test_cs_build.py 的真实 csc 编译产物
 # （_run_csbuild/payloads/cschk_pack.exe 与 cschk_plain.exe）；
@@ -112,7 +112,7 @@ def _readme_declared():
 # 字节数会差几 KB（sizes.json 记的是各服务端最近一次实测），这里校验的是
 # README/PPT 的 Windows csc 参考数字，两边不要混。
 # 改了载荷源码要重新量这里的四个数，否则测试会拿旧体积去比新文档。
-KNOWN = {"cs": 157184, "cs_raw": 360448, "linux": 79407, "apk": 37260}
+KNOWN = {"cs": 157184, "cs_raw": 361472, "linux": 81575, "apk": 37260}
 
 cs_kb, raw_kb = _readme_declared()
 chk("README 能解析出体积声明", cs_kb is not None, "表格格式变了，正则匹配不上")

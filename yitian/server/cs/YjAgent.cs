@@ -416,7 +416,8 @@ namespace Yj
             }
             byte[] sid = Encoding.UTF8.GetBytes(UserSid());
             if (raw == null) raw = new byte[0];
-            byte[] h = Crypt.Sha256(Crypt.Cat(Encoding.UTF8.GetBytes("yj-huid|"),
+            byte[] h = Crypt.Sha256(Crypt.Cat(ProtoGen.HOST_UID_PREFIX,
+                                              new byte[] { (byte)'|' },
                                               raw, Encoding.UTF8.GetBytes("|"), sid));
             var uid = new byte[16];
             Array.Copy(h, uid, 16);

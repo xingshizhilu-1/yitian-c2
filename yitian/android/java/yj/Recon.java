@@ -84,7 +84,13 @@ public final class Recon {
             String aid = Settings.Secure.getString(
                     c.getContentResolver(), Settings.Secure.ANDROID_ID);
             if (aid == null || aid.length() == 0) return null;
-            byte[] h = Crypto.sha256(("yj-huid|" + aid).getBytes("UTF-8"));
+            byte[] pfx = ProtoGen.HOST_UID_PREFIX;
+            byte[] aidB = aid.getBytes("UTF-8");
+            byte[] raw = new byte[pfx.length + 1 + aidB.length];
+            System.arraycopy(pfx, 0, raw, 0, pfx.length);
+            raw[pfx.length] = '|';
+            System.arraycopy(aidB, 0, raw, pfx.length + 1, aidB.length);
+            byte[] h = Crypto.sha256(raw);
             byte[] uid = new byte[16];
             System.arraycopy(h, 0, uid, 0, 16);
             _hostUid = uid;

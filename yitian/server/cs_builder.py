@@ -241,7 +241,8 @@ def build_cs(server, spec_dict, spec_obj=None):
     with open(cfg_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(cfg_src)
 
-    srcs = [os.path.join(CS_DIR, "YjCrypto.cs"),
+    srcs = [os.path.join(CS_DIR, "Generated", "YjProtoGen.cs"),
+            os.path.join(CS_DIR, "YjCrypto.cs"),
             os.path.join(CS_DIR, "YjProto.cs"),
             os.path.join(CS_DIR, "YjCollect.cs"),
             os.path.join(CS_DIR, "YjPacks.cs"),

@@ -237,8 +237,9 @@ namespace Yj
 
     public class SecureChannel
     {
-        public const int MAX_FRAME = 32 * 1024 * 1024;
-        static readonly byte[] MAGIC = { (byte)'Y', (byte)'J' };
+        // 常量由 spec/protocol.json 生成到 ProtoGen（P1-4 SSOT），不在此手写。
+        public const int MAX_FRAME = ProtoGen.MAX_FRAME;
+        static readonly byte[] MAGIC = ProtoGen.MAGIC;
 
         public byte[] TxKey, RxKey, TxIv, RxIv;
         public ulong TxSeq, RxSeq;
@@ -309,7 +310,7 @@ namespace Yj
             // ChaCha20+Poly1305 在低端目标机上要几毫秒，配合发送侧的锁就是
             // 全局串行点；而 HTTP 并发轮询的实际乱序深度很少超过 4~8（一条
             // 会话在途请求数就那么几条），16 足够覆盖。
-            const int REORDER_WINDOW = 16;
+            const int REORDER_WINDOW = ProtoGen.REORDER_WINDOW;
             lock (_cryptLock)
             {
                 byte[] pt = Crypt.AeadOpen(RxKey, Nonce(RxIv, RxSeq), sealed_, aad);
@@ -352,7 +353,8 @@ namespace Yj
 
     public static class Proto
     {
-        public const int PROTO_VERSION = 2;
+        // 全部别名到 ProtoGen（spec/protocol.json -> Generated/YjProtoGen.cs）。
+        public const int PROTO_VERSION = ProtoGen.PROTOCOL_VERSION;
         // v3 = v2 的 HELLO 尾部再接 16 字节 host_uid。
         //
         // 为什么单开版本号而不是把 v2 的 HELLO 加长：旧载荷已经在目标机上
@@ -362,26 +364,29 @@ namespace Yj
         // host_uid 必须进 HELLO 而不是留在 REGISTER 里：TCP 的会话复用
         // 决策发生在握手之后、REGISTER 之前。同一个 NAT 后面的两台机器
         // IP 完全相同，只靠 IP 分不开，第二条连接会把第一台的通道顶掉。
-        public const int PROTO_VERSION_HOST = 3;
-        public const int HELLO_LEN = 67;          // v2
-        public const int HELLO_LEN_V3 = 83;       // v3 = 67 + 16
-        public const int ACK_LEN = 83;
-        static readonly byte[] MAGIC = { (byte)'Y', (byte)'J' };
-        static readonly byte[] INFO = Encoding.ASCII.GetBytes("yitian-v2-session");
+        public const int PROTO_VERSION_HOST = ProtoGen.PROTOCOL_VERSION_HOST;
+        public const int HELLO_LEN = ProtoGen.HELLO_LEN_V2;       // v2
+        public const int HELLO_LEN_V3 = ProtoGen.HELLO_LEN_V3;    // v3 = 67 + 16
+        public const int ACK_LEN = ProtoGen.ACK_LEN;
+        static readonly byte[] MAGIC = ProtoGen.MAGIC;
+        static readonly byte[] INFO = ProtoGen.HKDF_INFO;
 
-        public const int MSG_REGISTER = 1, MSG_REGISTER_ACK = 2, MSG_POLL = 3,
-                           MSG_TASK = 4, MSG_RESULT = 5, MSG_PING = 6, MSG_PONG = 7,
-                           MSG_STREAM = 8, MSG_ERROR = 9, MSG_CONTROL = 10, MSG_RELAY = 11;
+        public const int MSG_REGISTER = ProtoGen.MSG_REGISTER,
+                           MSG_REGISTER_ACK = ProtoGen.MSG_REGISTER_ACK,
+                           MSG_POLL = ProtoGen.MSG_POLL, MSG_TASK = ProtoGen.MSG_TASK,
+                           MSG_RESULT = ProtoGen.MSG_RESULT, MSG_PING = ProtoGen.MSG_PING,
+                           MSG_PONG = ProtoGen.MSG_PONG, MSG_STREAM = ProtoGen.MSG_STREAM,
+                           MSG_ERROR = ProtoGen.MSG_ERROR,
+                           MSG_CONTROL = ProtoGen.MSG_CONTROL, MSG_RELAY = ProtoGen.MSG_RELAY;
 
         public static byte[] DerivePsk(byte[] serverPub, byte[] buildToken)
         {
-            return Crypt.HkdfSha256(buildToken, serverPub,
-                                    Encoding.ASCII.GetBytes("yitian-psk-v1"), 32);
+            return Crypt.HkdfSha256(buildToken, serverPub, ProtoGen.PSK_INFO, ProtoGen.KEY_LEN);
         }
 
         public static string SessionIdFor(byte[] buildId)
         {
-            byte[] h = Crypt.Sha256(Crypt.Cat(Encoding.ASCII.GetBytes("yj-sid"), buildId));
+            byte[] h = Crypt.Sha256(Crypt.Cat(ProtoGen.SID_PREFIX, buildId));
             var sb = new StringBuilder(16);
             for (int i = 0; i < 8; i++) sb.Append(h[i].ToString("x2"));
             return sb.ToString();

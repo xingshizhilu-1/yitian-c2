@@ -51,7 +51,11 @@ def local_blob(path):
 FILES = [
     "yitian/common/config.py",
     "yitian/common/protocol.py",
-    "yitian/server/api.py",
+    "yitian/server/api/__init__.py",
+    "yitian/server/api/operator.py",
+    "yitian/server/api/router.py",
+    "yitian/server/api/routes_files.py",
+    "yitian/server/api/common.py",
     "yitian/server/core.py",
     "yitian/server/listeners.py",
     "yitian/server/registry.py",

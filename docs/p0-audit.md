@@ -3,6 +3,18 @@
 > 任务书基于静态梳理，部分结论与代码现状不符。这里逐项记录 1.0.2 的
 > 实际改动、已存在的能力与顺延项，避免「按书改完」与「线上真实状态」脱节。
 
+## 1.0.3 新增完成
+
+| 编号 | 任务书要求 | 实际状态 |
+|---|---|---|
+| P0-6 | 拆分 `api.py`（2818 行） | **已完成**：拆为 `yitian/server/api/` 包 15 个模块（operator / router / routes_core / routes_tasks / routes_builds / routes_files / routes_env / routes_v2 / shares / ratelimit / socks / websocket / httpd / common / __init__）。路由按领域分组，`OperatorAPI` 用 Mixin 组合；对外 `from yitian.server.api import OperatorAPI` 不变；xaudit 与三方校验清单已适配；测试 20 套件通过 |
+| P1-4 | 协议与常量 SSOT | **已完成**：`spec/protocol.json` → `tools/codegen/gen_protocol.py` 生成 Python / C# / Java 三端常量与 `spec/test_vectors.json`；`protocol.py`、`YjProto.cs`、`Proto.java`、`YjAgent.cs`、`Recon.java` 改为消费生成常量；`--check` 接入 CI，新增 `test_protocol_ssot.py` |
+
+> 说明：任务书建议的 `api/middleware/*`、`api/sse/*`、`api/static/*` 未按原字样
+> 拆分——本项目实际是「单文件控制台 + Mixin 组合的 OperatorAPI」，按真实耦合关系
+> 拆成上表模块；console.html 保留在 `yitian/server/console.html` 以不破坏既有
+> 工具与测试的路径，SSE 实际是 WebSocket（方法在 operator.py / websocket.py）。
+
 ## 已完成 / 已落地（1.0.2）
 
 | 编号 | 任务书要求 | 实际状态 |
@@ -22,17 +34,17 @@
 | 编号 | 原因 |
 |---|---|
 | P0-4 | 下划线脚本里 `_env.py` 被 `deploy_srv.py` / `verify_deploy.py` / `build_cs.py` 引用，`_tri_check.py` 是三方一致性校验入口，不能按「下划线=临时」一刀切。建议单独做一次工具分类（保留运行必需 / 移入 `tools/local/` 并 ignore / 删除），本次未动。历史凭据清理按业主指示不处理 |
-| P0-6 | `api.py` 2818 行拆分是结构性重构，需要单独批次做（先拆中间件与静态资源、再拆路由），与安全修复同批风险高。本版只做了最小侵入的安全头/上限/标签修复 |
 | P0-1 三端 | 见 ADR 0001：C# .NET Framework 4.0 无平台 AEAD，Android 需套件协商；须先定目标框架/协议 v4 套件字段 |
 
 ## 顺延（P1 / P2）
 
-P1-1 `YjAgent.cs` 拆分、P1-2 Linux 轨拆分、P1-3 数字后缀清理、P1-4 协议 SSOT 代码生成、
-P1-5 结构化 JSON 日志与审计日志、P2 依赖锁定/文档体系/语义化发布/次级模块拆分/
+P1-1 `YjAgent.cs` 拆分、P1-2 Linux 轨拆分、P1-3 数字后缀清理、
+P1-5 结构化 JSON 日志与审计日志、P1-6 更细的覆盖率/分支保护、P2 依赖锁定/文档体系/语义化发布/次级模块拆分/
 压测基线/复杂度卡点：均未在 1.0.2 实施，按任务书顺序留待后续版本。
 
 ## 验证方式
 
-- 本地：`python tests/_runall.py`（19 套件，纯实现与 cryptography 后端各跑一遍）。
+- 本地：`python tests/_runall.py`（1.0.3 为 20 套件；纯实现与 cryptography 后端各跑一遍）。
+- 协议 SSOT：`python tools/codegen/gen_protocol.py --check`。
 - 部署后：`python tools/_tri_check.py`、`python tools/deploy_srv.py --status`、
   `/api/v2/state`、`/console` 响应头与启动日志 `加密后端` 行。

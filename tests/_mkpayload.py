@@ -40,7 +40,8 @@ CFG = %s
 # 握手 / 轮询阶段回落成默认值，测试看起来"上线了"但行为不对。
 _FILES = ("yitian/__init__.py", "yitian/common/__init__.py",
           "yitian/common/purecrypto.py", "yitian/common/codec.py",
-          "yitian/common/protocol.py", "yitian/common/config.py",
+          "yitian/common/protocol.py", "yitian/common/protocol_gen.py",
+          "yitian/common/config.py",
           "yitian/implant/__init__.py", "yitian/implant/agent.py",
           "yitian/implant/ops.py")
 

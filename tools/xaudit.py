@@ -31,13 +31,19 @@ def section(t):
 # ---------------------------------------------------------------- 1) API 路由 --
 section("1) API 路由对账")
 
-api_src = read("yitian/server/api.py")
+# 1.0.3 起 API 拆成了 yitian/server/api/ 包：把包内所有 .py 拼起来再对账，
+# 路由块分布在 routes_*.py 里，只看一个文件会漏。
+_api_dir = os.path.join(ROOT, "yitian", "server", "api")
+api_src = ""
+for _fn in sorted(os.listdir(_api_dir)):
+    if _fn.endswith(".py"):
+        api_src += read("yitian/server/api/%s" % _fn) + "\n"
 # if path == "/api/xxx"  /  path.startswith("/api/xxx")
 routes = set(re.findall(r'path\s*==\s*"([^"]+)"', api_src))
 routes |= set(re.findall(r'path\.startswith\(\s*"([^"]+)"', api_src))
 routes |= set(re.findall(r'path\s*==\s*f"([^"{]+)"', api_src))
 routes = {r for r in routes if r.startswith("/api") or r.startswith("/ws") or r == "/"}
-print("api.py 声明路由 %d 个:" % len(routes))
+print("api 包声明路由 %d 个:" % len(routes))
 for r in sorted(routes):
     print("   " + r)
 

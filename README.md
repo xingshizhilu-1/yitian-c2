@@ -1,10 +1,10 @@
 # 倚天剑 · Yitian
 
-**版本 1.0.2** · 变更记录见 [CHANGELOG.md](CHANGELOG.md) · 许可证 [MIT](LICENSE)
+**版本 1.0.3** · 变更记录见 [CHANGELOG.md](CHANGELOG.md) · 许可证 [MIT](LICENSE)
 
 自研 C2（Command & Control）框架。一套 team server + 多传输植入体 + Web 控制台，
 服务端纯标准库（不装任何第三方包也能跑），植入体可编成 C# 原生 exe（加壳约 153 KB）、
-Linux 单文件 .py（约 77 KB）或 Android APK（约 36 KB）。
+Linux 单文件 .py（约 79 KB）或 Android APK（约 36 KB）。
 
 对接自研图形化分控的 REST 接口见 **[docs/api-v2.md](docs/api-v2.md)**。
 
@@ -246,11 +246,11 @@ ssh -o ProxyCommand="nc -X 5 -x 127.0.0.1:1080 %h %p" user@10.0.0.50
 | 选项 | 体积 | 目标机要求 | 什么时候选 |
 |---|---|---|---|
 | C# 原生 exe | 约 153 KB（裸 352 KB） | .NET Framework 4.0+ | Windows 目标，默认选它 |
-| Linux 单文件 .py | 约 77 KB | python3（目标机需自带解释器） | Linux 目标 |
+| Linux 单文件 .py | 约 79 KB | python3（目标机需自带解释器） | Linux 目标 |
 | Android APK | 约 36 KB | Android 5.0+ | 手机 |
 
-上表是 **Windows `csc.exe` 参考构建**的实测体积（1.0.2 实测 157184 / 360448 /
-79407 字节，APK 为历史实测 37260 字节）。控制台和 `/api/env` 的 `sizes` 字段读的是
+上表是 **Windows `csc.exe` 参考构建**的实测体积（1.0.3 实测 157184 / 361472 /
+81575 字节，APK 为历史实测 37260 字节）。控制台和 `/api/env` 的 `sizes` 字段读的是
 **当前服务端最近一次真实构建**的字节数：Linux 服务器用 Mono/mcs 编译，同一份源码
 通常差几 KB（线上实测约 156.5 / 366.5 / 73.7 KB），属于工具链差异，以控制台显示为准。
 构建过什么形态就显示什么，没构建过的显示「未构建」——不再有手写死的数字。
@@ -1234,6 +1234,7 @@ HTTP 轮询模式下，植入体第一次请求时服务端还没有握手状态
 yitian/
 ├── common/
 │   ├── purecrypto.py       x25519 / ChaCha20 / Poly1305 / AEAD / HKDF
+│   ├── protocol_gen.py     【自动生成】协议常量（来自 spec/protocol.json，勿手改）
 │   ├── codec.py            mini-msgpack（自研，支持 bytes）
 │   ├── protocol.py         分帧 / SecureChannel / 握手 / 信封
 │   └── config.py           Config / BuildSpec
@@ -1242,10 +1243,17 @@ yitian/
 │   ├── registry.py         Session / Registry（内存态 + 事件订阅）
 │   ├── store.py            SQLite（WAL）：builds / sessions / tasks / events
 │   ├── listeners.py        Tcp / Http / Dns / Relay 四种监听器
-│   ├── api.py              REST + WebSocket + SOCKS5 服务端
+│   ├── api/                REST + WebSocket + SOCKS5（1.0.3 拆包）
+│   │   ├── operator.py     OperatorAPI：生命周期 / Handler / 鉴权分发 / WS 广播
+│   │   ├── router.py       _route：按路径分发给各领域路由组
+│   │   ├── routes_*.py     core / tasks / builds / files / env / v2 六组路由
+│   │   ├── shares.py       一次性下载票据 + 一行命令 + 延迟删除（ShareMixin）
+│   │   ├── ratelimit.py    登录限速 + 真实客户端 IP（LoginRateLimitMixin）
+│   │   ├── socks.py        SOCKS5 跳板（SocksServer / SocksStream）
+│   │   └── common.py / websocket.py / httpd.py
 │   ├── cs_builder.py       C# 轨植入体生成（调 csc.exe / mcs）
 │   ├── cs_packer.py        C# 产物加壳（Deflate + ChaCha20 + 随机化 stub）
-│   ├── cs/                 C# 源码（编译进 exe）
+│   ├── cs/                 C# 源码（编译进 exe；Generated/YjProtoGen.cs 为协议常量生成物）
 │   ├── linux_builder.py    Linux 轨：单 .py，curl|python3 一行命令
 │   ├── android_builder.py  APK 生成
 │   ├── plugins.py          7 个运行时能力包
@@ -1258,8 +1266,10 @@ yitian/
 ├── implant/
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
-tests/                      19 个测试套件
+spec/                       协议单一事实来源 protocol.json + 黄金向量 test_vectors.json
+tests/                      20 个测试套件
 tools/                      运维与调试脚本
+tools/codegen/              gen_protocol.py：读 spec 生成三端协议常量（--check 给 CI）
 ```
 
 ## 7.6 tools/ 里的脚本
@@ -1280,6 +1290,7 @@ tools/                      运维与调试脚本
 | `_stat.py` | 统计代码行数、文件数 |
 | `_lint.py` / `_smoke.py` | 静态检查 / 冒烟测试 |
 | `_ui_check.py` / `_ui_shot.py` | 控制台页面元素检查 / 截图 |
+| `codegen/gen_protocol.py` | 协议 SSOT 代码生成：spec/protocol.json → Python / C# / Java 常量 + 测试向量；`--check` 校验同步 |
 
 > `_` 开头的是排查/验证用的一次性脚本，保留是为了下次遇到同类故障能直接复用。
 > 定位上线后静默掉线时优先看服务端日志与控制台事件流。
@@ -1307,6 +1318,33 @@ tools/                      运维与调试脚本
 > C# 轨仍以 .NET Framework 4.0 为目标，平台 BCL 没有 AesGcm / ChaCha20Poly1305；
 > Android 轨仍自带 RFC 8439 实现。三端切换标准原语需要先做协议套件协商
 > （路线 B），设计记录见 [docs/adr/0001-crypto-migration.md](docs/adr/0001-crypto-migration.md)。
+
+---
+
+## 7.8 协议常量 SSOT（1.0.3）
+
+协议里所有会同时出现在三端的常量，唯一事实来源是 `spec/protocol.json`：
+魔数、协议版本（v2/v3）、HELLO/ACK 长度、帧上限、HKDF/PSK 信息串、会话 ID
+前缀、host_uid 前缀与 `yj-huid`、AAD 方向字节、消息类型 `MSG_*`、任务状态
+`TASK_*`、回放/乱序窗口。
+
+```powershell
+python tools\codegen\gen_protocol.py          # 修改 spec 后重新生成
+python tools\codegen\gen_protocol.py --check  # CI/测试用：只校验不落盘
+```
+
+生成物（均带 `DO NOT EDIT - GENERATED ...` 头，不要手改）：
+
+| 文件 | 消费者 |
+|---|---|
+| `yitian/common/protocol_gen.py` | `protocol.py` 的 `PROTO_VERSION / MAGIC / MAX_FRAME / MSG_* / TASK_* / HELLO_LEN_*` 等全部别名到它 |
+| `yitian/server/cs/Generated/YjProtoGen.cs` | `YjProto.cs`（SecureChannel / Proto 常量）、`YjAgent.cs`（host_uid 前缀）；`cs_builder.py` 编译清单已包含 |
+| `yitian/android/java/yj/ProtoGen.java` | `Proto.java` 常量、`Recon.java`（host_uid 前缀） |
+| `spec/test_vectors.json` | `tests/test_protocol_ssot.py` 校验 sid/sid2/sid3、PSK、frame 与三端生成文件同步；CI 里另有 javac 编译检查 |
+
+改协议常量的流程：只改 `spec/protocol.json` → 跑生成器 → 跑 `tests\test_protocol_ssot.py`
+与 `tests\test_cs_build.py` → 提交（生成文件一起入库）。`gen_protocol.py --check` 已接入
+GitHub Actions，手改生成文件或漏跑生成器会直接拦下。
 
 ---
 
@@ -1457,7 +1495,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 }
 ```
 
-19 个套件：
+20 个套件：
 
 | 套件 | 覆盖 |
 |---|---|
@@ -1480,6 +1518,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 | `test_crypto_backend` | 纯实现 vs cryptography 后端：X25519 / AEAD 逐字节一致、篡改拒绝、非法后端变量报错（缺库时明确 SKIP） |
 | `test_config_validation` | 启动期配置校验：端口越界/冲突、token 过短、TLS 半配置、目录不可写均被拒；坏配置不落盘 |
 | `test_hardening_102` | 安全响应头 + CSP、host_label 去重、loot 真实路径拦截、HTTP/TCP 并发上限、启动日志脱敏 |
+| `test_protocol_ssot` | spec/protocol.json 与三端生成文件同步；sid/sid2/sid3/PSK/frame 黄金向量；javac 编译 ProtoGen/Proto/Crypto |
 
 `test_multi_session` 值得单独说一句：它盖的是「同一份载荷投多台机器」
 这条主用法。同 NAT 双机、同机换 build、重连换 IP 三种场景都会让

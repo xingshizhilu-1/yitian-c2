@@ -32,10 +32,15 @@ import threading
 import time
 
 from . import codec
+from . import protocol_gen as _gen
 from .purecrypto import (AEADError, aead_open, aead_seal, hkdf_sha256,
                          hmac_sha256, sha256, x25519, x25519_keypair)
 
-PROTO_VERSION = 2
+# ------------------------------------------------------------------ 常量 ----
+# 协议的 MAGIC / 版本 / 长度上限 / 信息串 / 消息类型 / 任务状态全部来自
+# spec/protocol.json 生成的 protocol_gen.py（P1-4 SSOT）。这里保留旧名字作为
+# 别名，三端（Python / C# / Java）都由同一份 JSON 生成，禁止再手写第二份。
+PROTO_VERSION = _gen.PROTOCOL_VERSION
 # v3 = v2 的 HELLO 后面再接 16 字节 host_uid。
 #
 # 为什么要单开一个版本号而不是把 v2 的 HELLO 加长：旧载荷已经发到目标机上
@@ -48,29 +53,29 @@ PROTO_VERSION = 2
 # 只靠 IP 分不开，第二条连接会把第一台的 channel 顶掉（pending 解出首帧
 # 就升级为正式通道），第一台此后每帧都解不开、静默失联。等 REGISTER 报上
 # 来 host_uid 时通道已经被抢走了，救不回来。
-PROTO_VERSION_HOST = 3
-MAGIC = b"YJ"                      # 倚天剑
-MAX_FRAME = 32 * 1024 * 1024       # 单帧上限 32MB，防内存炸弹
-INFO = b"yitian-v2-session"
+PROTO_VERSION_HOST = _gen.PROTOCOL_VERSION_HOST
+MAGIC = _gen.MAGIC                 # 倚天剑
+MAX_FRAME = _gen.MAX_FRAME         # 单帧上限 32MB，防内存炸弹
+INFO = _gen.HKDF_INFO
 
 # ------------------------------------------------------------------ 消息类型
-MSG_REGISTER = 1        # 植入体 -> 服务端：上线元信息
-MSG_REGISTER_ACK = 2
-MSG_POLL = 3            # 植入体 -> 服务端：取任务
-MSG_TASK = 4            # 服务端 -> 植入体：下发任务
-MSG_RESULT = 5          # 植入体 -> 服务端：任务输出（可多帧）
-MSG_PING = 6
-MSG_PONG = 7
-MSG_STREAM = 8          # 双向流（交互 shell / SOCKS / 端口转发）
-MSG_ERROR = 9
-MSG_CONTROL = 10        # 会话级控制：sleep 调整 / 自毁 / 转发注册
-MSG_RELAY = 11          # P2P：内层帧封装
+MSG_REGISTER = _gen.MSG_REGISTER            # 植入体 -> 服务端：上线元信息
+MSG_REGISTER_ACK = _gen.MSG_REGISTER_ACK
+MSG_POLL = _gen.MSG_POLL                    # 植入体 -> 服务端：取任务
+MSG_TASK = _gen.MSG_TASK                    # 服务端 -> 植入体：下发任务
+MSG_RESULT = _gen.MSG_RESULT                # 任务输出（可多帧）
+MSG_PING = _gen.MSG_PING
+MSG_PONG = _gen.MSG_PONG
+MSG_STREAM = _gen.MSG_STREAM                # 双向流（shell / SOCKS / 转发）
+MSG_ERROR = _gen.MSG_ERROR
+MSG_CONTROL = _gen.MSG_CONTROL              # sleep 调整 / 自毁 / 转发注册
+MSG_RELAY = _gen.MSG_RELAY                  # P2P：内层帧封装
 
 # ------------------------------------------------------------------ 任务状态
-TASK_QUEUED = 0
-TASK_SENT = 1
-TASK_DONE = 2
-TASK_FAILED = 3
+TASK_QUEUED = _gen.TASK_QUEUED
+TASK_SENT = _gen.TASK_SENT
+TASK_DONE = _gen.TASK_DONE
+TASK_FAILED = _gen.TASK_FAILED
 
 
 class ProtocolError(Exception):
@@ -165,7 +170,7 @@ class SecureChannel:
         # 里面没有任何阻塞 IO，不会拖慢吞吐。
         with self._tx_lock:
             nonce = self._nonce(self.tx_iv, self.tx_seq)
-            aad = MAGIC + (b"S" if self.is_server else b"C")
+            aad = MAGIC + (_gen.AAD_SERVER if self.is_server else _gen.AAD_CLIENT)
             ct = aead_seal(self.tx_key, nonce, payload, aad)
             self.tx_seq += 1
             self.tx_bytes += len(payload)
@@ -181,7 +186,7 @@ class SecureChannel:
         # 试探序号：先按期望值，再允许窗口内乱序
         seq = self.rx_seq
         nonce = self._nonce(self.rx_iv, seq)
-        aad = MAGIC + (b"C" if self.is_server else b"S")
+        aad = MAGIC + (_gen.AAD_CLIENT if self.is_server else _gen.AAD_SERVER)
         try:
             pt = aead_open(self.rx_key, nonce, sealed, aad)
             self._advance(seq)
@@ -192,7 +197,7 @@ class SecureChannel:
         # 窗口取 16 而非 64：每次试探是一次完整 AEAD 解密，且都在会话锁内，
         # 64 次会把锁占用放大 64 倍。在途请求数很少超过 8。
         # C# 侧 SecureChannel.Open 用同一个值。
-        for back in range(1, 17):
+        for back in range(1, _gen.REORDER_WINDOW + 1):
             cand = self.rx_seq - back
             if cand < 0:
                 break
@@ -209,7 +214,7 @@ class SecureChannel:
     def _already_seen(self, seq: int) -> bool:
         if seq > self.rx_seen:
             return False
-        if self.rx_seen - seq >= 16:
+        if self.rx_seen - seq >= _gen.REPLAY_WINDOW:
             return True
         return bool(self.rx_window & (1 << (self.rx_seen - seq)))
 
@@ -250,15 +255,15 @@ class Handshake:
     """
 
     # v2：MAGIC + ver + c_pub + c_nonce + build_id
-    HELLO_LEN_V2 = 2 + 1 + 32 + 16 + 16
+    HELLO_LEN_V2 = _gen.HELLO_LEN_V2
     # v3：v2 之后追加 host_uid，老载荷不受影响（长度不同即分流）
-    HOST_UID_LEN = 16
-    HELLO_LEN_V3 = HELLO_LEN_V2 + HOST_UID_LEN
+    HOST_UID_LEN = _gen.HOST_UID_LEN
+    HELLO_LEN_V3 = _gen.HELLO_LEN_V3
     # 「当前版本」的长度。注意服务端读流时不能直接用这个值：
     # 版本号在 HELLO 第 3 字节，读满 3 字节就能算出该收多少（hello_len_for）。
     # 保留这个名字是因为协议测试和生成器还在引用它，含义是「最新版 HELLO 多长」。
     HELLO_LEN = HELLO_LEN_V3
-    ACK_LEN = 2 + 1 + 32 + 16 + 32
+    ACK_LEN = _gen.ACK_LEN
 
     @staticmethod
     def hello_len_for(ver: int) -> int:
@@ -387,7 +392,7 @@ def _finish_derive(e1: bytes, e2: bytes, peer_nonce: bytes, my_nonce: bytes,
 
 
 def derive_psk(server_pub: bytes, build_token: bytes) -> bytes:
-    return hkdf_sha256(build_token, server_pub, b"yitian-psk-v1", 32)
+    return hkdf_sha256(build_token, server_pub, _gen.PSK_INFO, _gen.KEY_LEN)
 
 
 def session_id_for(build_id: bytes) -> str:
@@ -398,7 +403,7 @@ def session_id_for(build_id: bytes) -> str:
     确定性派生让握手一结束双方就对齐，同时 build_id 是 128 bit 随机，
     碰撞概率可忽略。
     """
-    return sha256(b"yj-sid" + build_id).hex()[:16]
+    return sha256(_gen.SID_PREFIX + build_id).hex()[:16]
 
 
 def session_id_for_ip(build_id: bytes, ip: str) -> str:
@@ -412,7 +417,7 @@ def session_id_for_ip(build_id: bytes, ip: str) -> str:
     植入体不认识这个 ID（它永远只发 session_id_for 的结果），
     服务端靠 Session.alias 把两者对上。
     """
-    return sha256(b"yj-sid2" + build_id + ip.encode("utf-8", "replace")).hex()[:16]
+    return sha256(_gen.SID2_PREFIX + build_id + ip.encode("utf-8", "replace")).hex()[:16]
 
 
 def session_id_for_host(build_id: bytes, host_uid: bytes) -> str:
@@ -427,7 +432,7 @@ def session_id_for_host(build_id: bytes, host_uid: bytes) -> str:
     """
     if not host_uid:
         return session_id_for(build_id)
-    return sha256(b"yj-sid3" + build_id + host_uid).hex()[:16]
+    return sha256(_gen.SID3_PREFIX + build_id + host_uid).hex()[:16]
 
 
 def derive_host_uid(*parts: bytes) -> bytes:
@@ -440,7 +445,7 @@ def derive_host_uid(*parts: bytes) -> bytes:
     不要求原料保密：host_uid 会出现在握手明文中，它的作用是把两台机器
     区分开，不是认证。真正的认证仍然是 psk（见 _finish_derive 的注释）。
     """
-    raw = b"yj-huid"
+    raw = _gen.HOST_UID_PREFIX
     for p in parts:
         if p:
             raw += b"|" + p

@@ -26,6 +26,15 @@ jobs:
         run: python -m pip install --upgrade pip cryptography pillow python-pptx
       - name: Byte-compile
         run: python -m compileall -q yitian tools tests
+      - name: Protocol SSOT check
+        run: python tools/codegen/gen_protocol.py --check
+      - name: Compile Java protocol classes
+        run: |
+          mkdir -p /tmp/yjjava
+          javac -encoding UTF-8 -d /tmp/yjjava \
+            yitian/android/java/yj/ProtoGen.java \
+            yitian/android/java/yj/Crypto.java \
+            yitian/android/java/yj/Proto.java
       - name: Run Python test suites
         env:
           YJ_SKIP_TESTS: test_cs_build.py
@@ -44,5 +53,7 @@ jobs:
           python-version: "3.12"
       - name: Install test dependencies
         run: python -m pip install cryptography pillow python-pptx
+      - name: Protocol SSOT check
+        run: python tools/codegen/gen_protocol.py --check
       - name: Build C# payload with real csc.exe
         run: python tests/test_cs_build.py
