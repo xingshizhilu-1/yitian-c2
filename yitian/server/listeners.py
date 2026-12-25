@@ -106,12 +106,17 @@ class TcpConn:
 
 
 class TcpListener:
+    # 并发处理中的 TCP 连接上限。达到上限后新连接直接关闭（不排队），
+    # 防止连接洪水把 asyncio 任务数无限撑大；真实载荷远低于这个量级。
+    MAX_CONNS = 1024
+
     def __init__(self, server, host, port, ssl_ctx=None):
         self.server = server
         self.host = host
         self.port = port
         self.ssl_ctx = ssl_ctx
         self._srv = None
+        self._sem = None
 
     async def start(self):
         # 端口复用策略按平台区分：
@@ -123,6 +128,7 @@ class TcpListener:
         # Linux：SO_REUSEADDR 只复用 TIME_WAIT 的端口，不会让两个进程同时
         # listen。关掉它反而会在重启时因 TIME_WAIT（60s）bind 失败
         # 部署后表现为「重启就起不来」。这里必须打开。
+        self._sem = asyncio.Semaphore(self.MAX_CONNS)
         self._srv = await asyncio.start_server(
             self._handle, self.host, self.port, ssl=self.ssl_ctx,
             limit=1024 * 1024, reuse_address=(os.name != "nt"))
@@ -139,6 +145,15 @@ class TcpListener:
         # 既清不掉自己的 pending，又可能误把正式通道标死。
         my_conn = TcpConn(asyncio.get_running_loop(), writer)
         loop = asyncio.get_running_loop()
+        sem = self._sem
+        if sem is None or sem.locked():
+            # 并发已满：直接关连接，不再为它分配处理任务。
+            try:
+                writer.close()
+            except Exception:
+                pass
+            return
+        await sem.acquire()
         try:
             # 1) 握手：读 HELLO
             #
@@ -304,6 +319,7 @@ class TcpListener:
                 writer.close()
             except Exception:
                 pass
+            sem.release()
 
 
 # ------------------------------------------------------------------ HTTP 轮询 --
@@ -322,6 +338,32 @@ class _ExclusiveHTTPServer(ThreadingHTTPServer):
 
     allow_reuse_address = (os.name != "nt")
     daemon_threads = True
+    # 每个连接一个线程，必须有上限：慢连接 / 连接洪水不能无限起线程。
+    # 超限时直接关闭新连接，不排队；正常载荷轮询远低于这个数。
+    request_cap = 256
+
+    def __init__(self, *args, **kwargs):
+        self._req_slots = threading.BoundedSemaphore(self.request_cap)
+        ThreadingHTTPServer.__init__(self, *args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._req_slots.acquire(blocking=False):
+            try:
+                self.shutdown_request(request)
+            except Exception:
+                pass
+            return
+        try:
+            ThreadingHTTPServer.process_request(self, request, client_address)
+        except Exception:
+            self._req_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            ThreadingHTTPServer.process_request_thread(self, request, client_address)
+        finally:
+            self._req_slots.release()
 
 
 class HttpListener:

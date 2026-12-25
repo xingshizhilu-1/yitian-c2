@@ -1,4 +1,4 @@
-"""纯 Python 密码学实现（零第三方依赖）。
+"""密码学原语层（零第三方依赖为底线，可选标准后端）。
 
 提供:
     x25519(k, u)                  RFC 7748 标量乘法
@@ -9,13 +9,26 @@
     hkdf_sha256                   RFC 5869 密钥派生
     hmac_sha256 / sha256          便捷封装
 
-设计取舍: 植入体不能假设目标机器装得下 cryptography / pycryptodome,
-因此整条链路统一使用本文件的纯实现。服务端同样使用它以保证字节级一致。
-性能: 纯 Python ChaCha20 约 3~6 MB/s, 对远控信令与文件传输完全够用。
+设计取舍:
+    线格式固定为 RFC 7748 X25519 + RFC 8439 ChaCha20-Poly1305 + RFC 5869 HKDF。
+    本文件里的纯 Python 实现是兜底（植入体不能假设目标机装了密码学库）。
+    如果运行环境装了 ``cryptography``（OpenSSL 绑定），模块导入时会自动把
+    x25519 / x25519_base / aead_seal / aead_open 换成标准库实现——线格式
+    逐字节一致，新旧节点可混跑，没有协议变更。可用环境变量强制选择：
+
+        YJ_CRYPTO_BACKEND=auto      默认：有 cryptography 就用，没有退回纯实现
+        YJ_CRYPTO_BACKEND=pure      强制纯 Python（对照/排障）
+        YJ_CRYPTO_BACKEND=standard  强制标准后端，缺库直接报错（生产建议）
+
+    当前后端写在模块级 ``CRYPTO_BACKEND``（"pure" / "standard"），启动日志会
+    打印它。HKDF / HMAC / SHA-256 本来就来自标准库 hashlib + hmac，没有自研。
+    纯实现保留作跨后端对照基线（tests/test_crypto_backend.py 逐字节比对）。
+性能: 纯 Python ChaCha20 约 3~6 MB/s，cryptography 后端走 OpenSSL 硬件加速。
 """
 
 import hashlib
 import hmac as _hmac
+import os
 import struct
 
 __all__ = [
@@ -23,6 +36,7 @@ __all__ = [
     "chacha20_block", "chacha20_xor", "poly1305",
     "aead_seal", "aead_open", "AEADError",
     "hkdf_sha256", "hmac_sha256", "sha256",
+    "CRYPTO_BACKEND", "PURE_IMPL",
 ]
 
 # ---------------------------------------------------------------- X25519 ----
@@ -200,5 +214,77 @@ def hkdf_sha256(ikm: bytes, salt: bytes, info: bytes, length: int = 72) -> bytes
 
 
 def _rand(n: int) -> bytes:
-    import os
     return os.urandom(n)
+
+
+# ------------------------------------------------------- 可选标准后端 --------
+# 记录纯实现，既作 fallback 也作测试对照基线（测试会同时跑两边比对结果）。
+PURE_IMPL = {
+    "x25519": x25519,
+    "x25519_base": x25519_base,
+    "aead_seal": aead_seal,
+    "aead_open": aead_open,
+}
+
+
+def _install_standard_backend():
+    """装了 cryptography 就切到 OpenSSL 后端；线格式与纯实现完全一致。"""
+    global CRYPTO_BACKEND
+    mode = (os.environ.get("YJ_CRYPTO_BACKEND") or "auto").strip().lower()
+    if mode not in ("auto", "pure", "standard"):
+        raise ValueError("YJ_CRYPTO_BACKEND 只能是 auto / pure / standard，"
+                         "当前为 %r" % mode)
+    if mode == "pure":
+        return
+    try:
+        from cryptography.exceptions import InvalidTag
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.x25519 import (
+            X25519PrivateKey, X25519PublicKey)
+        from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+    except Exception:
+        if mode == "standard":
+            raise RuntimeError(
+                "YJ_CRYPTO_BACKEND=standard 但 cryptography 不可用；"
+                "请安装 cryptography 或把变量设为 auto / pure")
+        return
+
+    def std_x25519(k, u):
+        if len(k) != 32 or len(u) != 32:
+            raise ValueError("x25519: 需要 32 字节标量与 32 字节 u 坐标")
+        return X25519PrivateKey.from_private_bytes(bytes(k)).exchange(
+            X25519PublicKey.from_public_bytes(bytes(u)))
+
+    def std_x25519_base(k):
+        if len(k) != 32:
+            raise ValueError("x25519: 需要 32 字节标量")
+        return X25519PrivateKey.from_private_bytes(bytes(k)).public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+    def std_aead_seal(key, nonce, plaintext, aad=b""):
+        if len(key) != 32 or len(nonce) != 12:
+            raise ValueError("chacha20poly1305: key 需 32 字节, nonce 需 12 字节")
+        # cryptography 的返回值就是 ciphertext || tag，与 RFC 8439 及纯实现一致。
+        return ChaCha20Poly1305(bytes(key)).encrypt(
+            bytes(nonce), bytes(plaintext), bytes(aad))
+
+    def std_aead_open(key, nonce, sealed, aad=b""):
+        if len(sealed) < 16:
+            raise AEADError("密文长度不足")
+        if len(key) != 32 or len(nonce) != 12:
+            raise ValueError("chacha20poly1305: key 需 32 字节, nonce 需 12 字节")
+        try:
+            return ChaCha20Poly1305(bytes(key)).decrypt(
+                bytes(nonce), bytes(sealed), bytes(aad))
+        except InvalidTag:
+            raise AEADError("Poly1305 校验失败")
+
+    globals()["x25519"] = std_x25519
+    globals()["x25519_base"] = std_x25519_base
+    globals()["aead_seal"] = std_aead_seal
+    globals()["aead_open"] = std_aead_open
+    CRYPTO_BACKEND = "standard"
+
+
+CRYPTO_BACKEND = "pure"
+_install_standard_backend()

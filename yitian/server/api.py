@@ -483,6 +483,32 @@ class _ExclusiveHTTPServer(ThreadingHTTPServer):
 
     allow_reuse_address = (os.name != "nt")
     daemon_threads = True
+    # 每连接一线程的模型必须有上限：慢连接 / 连接洪水不该把线程数打到无限。
+    # 超限时直接关掉新连接（不排队、不起线程），控制台正常请求远低于这个数。
+    request_cap = 256
+
+    def __init__(self, *args, **kwargs):
+        self._req_slots = threading.BoundedSemaphore(self.request_cap)
+        ThreadingHTTPServer.__init__(self, *args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._req_slots.acquire(blocking=False):
+            try:
+                self.shutdown_request(request)
+            except Exception:
+                pass
+            return
+        try:
+            ThreadingHTTPServer.process_request(self, request, client_address)
+        except Exception:
+            self._req_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            ThreadingHTTPServer.process_request_thread(self, request, client_address)
+        finally:
+            self._req_slots.release()
 
 
 class OperatorAPI:
@@ -827,6 +853,12 @@ class OperatorAPI:
             protocol_version = "HTTP/1.1"
             server_version = "yitian"
 
+            # 单文件控制台只用内联脚本/样式、data:/blob: 图片和同源 WS；
+            # 不允许外链脚本、外链样式、iframe 嵌套。
+            _CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                    "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                    "connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'")
+
             # 请求体上限。上传接口按 base64 收 96 MB 原文件，线上体积约
             # 128 MB，这里留到 140 MB 的余量；再大的一律 413。
             _MAX_BODY = 140 * 1024 * 1024
@@ -845,6 +877,14 @@ class OperatorAPI:
 
             def log_message(self, *a):
                 pass
+
+            def end_headers(self):
+                # 所有响应（_send/_stream/_console/OPTIONS/101/416）统一挂
+                # 安全头。Caddy 在域名入口也设了同名头；源站直连时同样生效。
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "SAMEORIGIN")
+                self.send_header("Referrer-Policy", "no-referrer")
+                BaseHTTPRequestHandler.end_headers(self)
 
             # ---------------------------------------------------- 工具 --
             def _cors_headers(self):
@@ -2085,7 +2125,11 @@ class OperatorAPI:
         d = _jsonable(s.info())
         d["host_label"] = (s.hostname or s.ip or "未知主机")
         if s.username:
-            d["host_label"] = "%s\\%s" % (s.hostname or s.ip, s.username)
+            # C# 上报的 username 已经是「域\用户」；工作机组里域就等于主机名，
+            # 1.0.1 线上因此出现过 DESKTOP-XXX\DESKTOP-XXX\user 这种重复前缀。
+            uname = str(s.username)
+            d["host_label"] = uname if "\\" in uname else "%s\\%s" % (
+                s.hostname or s.ip, uname)
         d["idle_ms"] = max(0, now_ms() - (s.last_seen or 0))
         d["alive"] = bool(s.alive)
         d["can"] = _v2_caps_for(s)
@@ -2425,6 +2469,7 @@ class OperatorAPI:
         h.send_header("Content-Type", "text/html; charset=utf-8")
         h.send_header("Content-Length", str(len(body)))
         h.send_header("Cache-Control", "no-store")
+        h.send_header("Content-Security-Policy", h._CSP)
         h.end_headers()
         h.wfile.write(body)
 

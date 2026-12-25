@@ -299,9 +299,14 @@ def list_loot(srv):
 
 
 def loot_path(srv, name):
-    """把 loot 里的文件名解析成绝对路径，并阻断目录穿越。"""
-    base = os.path.normpath(srv.cfg.loot_dir)
-    target = os.path.normpath(os.path.join(base, name))
+    """把 loot 里的文件名解析成绝对路径，并阻断目录穿越。
+
+    用 realpath 而不是 normpath：loot 目录里若被放了一个指向外部的符号
+    链接，normpath 只看字面路径会放行，随后 open() 就跟着链接写到外面。
+    realpath 会把链接解析掉，逃出 base 的路径一律拒绝。
+    """
+    base = os.path.realpath(srv.cfg.loot_dir)
+    target = os.path.realpath(os.path.join(base, name))
     if target != base and not target.startswith(base + os.sep):
         raise TransferError("非法路径: %s" % name)
     if not os.path.exists(target):

@@ -29,7 +29,8 @@ import time
 import urllib.error
 import urllib.request
 
-from ..common.config import Config
+from ..common.config import Config, ConfigError, validate_config
+from ..common.purecrypto import CRYPTO_BACKEND
 from .api import OperatorAPI, SocksServer
 from .core import TeamServer
 from .listeners import DnsListener, HttpListener, TcpListener, make_ssl_ctx
@@ -67,17 +68,33 @@ class ApiClient:
 
 
 # ---------------------------------------------------------------------- serve --
+def _mask_secret(value):
+    """日志脱敏：只留首尾各 2 位，长度不足 10 时全部打码。"""
+    s = str(value or "")
+    if len(s) < 10:
+        return "*" * len(s)
+    return s[:2] + "***" + s[-2:]
+
+
 def cmd_serve(args):
     cfg = Config().load()
     for k, v in (("tcp_port", args.tcp), ("http_port", args.http),
                  ("api_port", args.api), ("dns_port", args.dns)):
         if v is not None:
             cfg.data[k] = v
+    # 启动期校验：配置非法就不要先写盘、更不要带着坏配置去 bind。
+    try:
+        validate_config(cfg)
+    except ConfigError as exc:
+        print("[!] 配置校验失败: %s" % exc, file=sys.stderr)
+        return 2
     cfg.save()
 
     srv = TeamServer(cfg)
     print("[*] 服务端公钥: %s" % srv.server_pub.hex())
     print("[*] 配置: %s" % cfg.path)
+    print("[*] 加密后端: %s" % ("cryptography(OpenSSL)" if CRYPTO_BACKEND == "standard"
+                                  else "pure-python（零依赖兜底）"))
 
     # 启动时把 DB 里残留的 alive=1 全部抹成 0。
     #
@@ -122,7 +139,10 @@ def cmd_serve(args):
     api.start()
     print("[*] API  http://%s:%d" % (cfg.api_host, cfg.api_port))
     print("[*] 控制台 http://%s:%d/console" % (cfg.api_host, cfg.api_port))
-    print("[*] Token %s" % api.token)
+    # 日志会落到 /var/log/yitian.log，不能把完整 token 写进去。
+    # 完整值在配置文件 api_token；deploy_srv.py 也可按需显示。
+    print("[*] Token %s（已脱敏；完整值读 %s 的 api_token）"
+          % (_mask_secret(api.token), cfg.path))
 
     socks = None
     if args.socks:
@@ -154,7 +174,8 @@ def cmd_serve(args):
             print("    [!] 保存 SOCKS 凭据失败: %s（重启后密码会变）" % ex)
 
         print("[*] SOCKS5 %s:%d" % (bind, args.socks))
-        print("    账号 %s   密码 %s" % (s_user, s_pass))
+        print("    账号 %s   密码 %s（已脱敏；完整值读 %s 的 _socks_pass）"
+              % (s_user, _mask_secret(s_pass), cfg.path))
         if public:
             print("    已绑公网，浏览器/curl 直连 %s:%d 填上面的账号密码即可"
                   % (cfg.get("public_ip") or "<服务器IP>", args.socks))

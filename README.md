@@ -1,6 +1,6 @@
 # 倚天剑 · Yitian
 
-**版本 1.0.1** · 变更记录见 [CHANGELOG.md](CHANGELOG.md) · 许可证 [MIT](LICENSE)
+**版本 1.0.2** · 变更记录见 [CHANGELOG.md](CHANGELOG.md) · 许可证 [MIT](LICENSE)
 
 自研 C2（Command & Control）框架。一套 team server + 多传输植入体 + Web 控制台，
 服务端纯标准库（不装任何第三方包也能跑），植入体可编成 C# 原生 exe（加壳约 153 KB）、
@@ -46,18 +46,21 @@ python -m yitian.server.cli serve --socks 1080
 ```
 [*] 服务端公钥: a05ffa827d6b4fc3553a6a9ab32aed97e27b94a73e47638db46a2d1675c67a48
 [*] 配置: C:\Users\你\.yitian\server.json
+[*] 加密后端: cryptography(OpenSSL)   （没装 cryptography 时显示 pure-python）
 [*] TCP  监听 0.0.0.0:8443
 [*] HTTP 监听 0.0.0.0:8080
 [*] API  http://127.0.0.1:5000
 [*] 控制台 http://127.0.0.1:5000/console
-[*] Token xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[*] Token xx***xx（已脱敏；完整值读 C:\Users\你\.yitian\server.json 的 api_token）
 [*] SOCKS5 127.0.0.1:1080
 [*] 就绪，Ctrl+C 退出
 ```
 
 这个窗口不要关。关掉服务端就停了。
 
-记下 `Token` 那行。忘了可以再查：
+1.0.2 起启动日志只打印脱敏后的 Token 与 SOCKS 密码——日志会落到
+`/var/log/yitian.log`、被截图或贴进聊天，完整凭据不再进日志。完整值随时查
+配置文件（`server.json` 的 `api_token`）：
 
 ```powershell
 python -c "import json,os;print(json.load(open(os.path.expanduser('~/.yitian/server.json')))['api_token'])"
@@ -246,7 +249,10 @@ ssh -o ProxyCommand="nc -X 5 -x 127.0.0.1:1080 %h %p" user@10.0.0.50
 | Linux 单文件 .py | 约 77 KB | python3（目标机需自带解释器） | Linux 目标 |
 | Android APK | 约 36 KB | Android 5.0+ | 手机 |
 
-上表的体积是构建时的真实产物大小，控制台从 `/api/env` 的 `sizes` 字段读同一份数据渲染。
+上表是 **Windows `csc.exe` 参考构建**的实测体积（1.0.2 实测 157184 / 360448 /
+79407 字节，APK 为历史实测 37260 字节）。控制台和 `/api/env` 的 `sizes` 字段读的是
+**当前服务端最近一次真实构建**的字节数：Linux 服务器用 Mono/mcs 编译，同一份源码
+通常差几 KB（线上实测约 156.5 / 366.5 / 73.7 KB），属于工具链差异，以控制台显示为准。
 构建过什么形态就显示什么，没构建过的显示「未构建」——不再有手写死的数字。
 
 端口由面板从服务端 `/api/env` 取实际监听值填好，不要手改。
@@ -828,7 +834,14 @@ python tools\deploy_srv.py --logs     # 拉最近 80 行日志
 | 18443 | TCP 传输（植入体连这个） | `0.0.0.0` | 是 |
 | 18080 | HTTP 传输 | `0.0.0.0` | 是 |
 | 5000 | 控制台 + API | `0.0.0.0` | **否**（仅反代网段） |
-| 1080 | SOCKS5 跳板 | `127.0.0.1` | 否 |
+| 1080 | SOCKS5 跳板 | 本地默认 `127.0.0.1`；部署脚本用 `--socks-bind 0.0.0.0` | 部署后是（强制 RFC 1929 用户名密码认证） |
+
+> 关于 1080：本地直接 `serve --socks 1080` 只绑回环，浏览器走 `127.0.0.1:1080`。
+> 线上由 `tools/deploy_srv.py` 的 systemd unit 显式传 `--socks-bind 0.0.0.0`，
+> 方便操作员在浏览器/curl 里直接填 `服务器IP:1080` + 账号密码（凭据在
+> `server.json` 的 `_socks_user` / `_socks_pass`，首次部署生成后不再变）。
+> 想收回公网入口：把 unit 里的 `--socks-bind 0.0.0.0` 改回 `127.0.0.1`、
+> 删掉 iptables 的 1080 放行并重新部署，然后走 SSH 隧道。
 
 用 18443 / 18080 而不是 8443 / 8080：8443 是 HTTPS-Alt、8080 是 HTTP-Alt，
 这两个是全网扫描器第一批就探的端口，陌生高位端口在扫描日志里反而更不起眼。
@@ -1245,7 +1258,7 @@ yitian/
 ├── implant/
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
-tests/                      16 个测试套件
+tests/                      19 个测试套件
 tools/                      运维与调试脚本
 ```
 
@@ -1274,6 +1287,29 @@ tools/                      运维与调试脚本
 
 ---
 
+## 7.7 加密后端（1.0.2）
+
+线格式始终是 RFC 7748 X25519 + RFC 8439 ChaCha20-Poly1305 + RFC 5869 HKDF。
+`purecrypto.py` 的纯 Python 实现是零依赖兜底；装了 `cryptography`（OpenSSL）时，
+模块导入会自动把 X25519 与 AEAD 切到标准库实现，密钥派生本来就用
+`hashlib` / `hmac`。两者逐字节一致（`tests/test_crypto_backend.py` 随机对照），
+所以装了库的服务端与没装库的载荷可以混跑，**没有协议版本变更**。
+
+| 环境变量 `YJ_CRYPTO_BACKEND` | 行为 |
+|---|---|
+| `auto`（默认） | 有 `cryptography` 就启用标准后端，否则退回纯实现 |
+| `pure` | 强制纯 Python（对照/排障） |
+| `standard` | 强制标准后端，缺库启动即报错（生产推荐） |
+
+启动日志的 `[*] 加密后端:` 一行会打印当前生效的后端。
+
+> 1.0.2 只完成了 Python 侧（服务端 + Linux 轨在装了 cryptography 的目标机上）。
+> C# 轨仍以 .NET Framework 4.0 为目标，平台 BCL 没有 AesGcm / ChaCha20Poly1305；
+> Android 轨仍自带 RFC 8439 实现。三端切换标准原语需要先做协议套件协商
+> （路线 B），设计记录见 [docs/adr/0001-crypto-migration.md](docs/adr/0001-crypto-migration.md)。
+
+---
+
 # 第八部分 · 边界与注意事项
 
 ## 8.1 技术边界
@@ -1286,7 +1322,7 @@ tools/                      运维与调试脚本
 | `cat` | ≤ 2 MB | 大文件用 `download` |
 | `grab` | 默认 50 MB 上限 | 用 `max_mb=` 调 |
 | 截屏 | 需目标机有 PIL | C# 轨自带实现，无此限制 |
-| `--lang cs` | 只能在 Windows 上编译 | 需要 `csc.exe` |
+| `--lang cs` | Windows 需要 `csc.exe`；Linux 服务器装 Mono + 官方引用程序集也可编译 | 本地 Windows 或 5.4 的服务器路线 |
 | C# 语法 | C# 5 | 无 async/await、无字符串插值 |
 | DNS 传输 | 需自有域名 + NS 记录 | 公网 DNS 无法指定自定义记录 |
 
@@ -1421,7 +1457,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 }
 ```
 
-16 个套件：
+19 个套件：
 
 | 套件 | 覆盖 |
 |---|---|
@@ -1441,6 +1477,9 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 | `test_multi_session` | 同 build 多机、同 NAT 双机、漫游换 IP、rekey、重启恢复、老库迁移、wipe 令牌按机 |
 | `test_sizes` | 载荷体积与 README / PPT 上的数字一致 |
 | `test_cs_build` | C# 载荷真实 csc 编译（明文 + 加壳），校验 v2 标记与 `host_uid` 已编入、加壳后不可见 |
+| `test_crypto_backend` | 纯实现 vs cryptography 后端：X25519 / AEAD 逐字节一致、篡改拒绝、非法后端变量报错（缺库时明确 SKIP） |
+| `test_config_validation` | 启动期配置校验：端口越界/冲突、token 过短、TLS 半配置、目录不可写均被拒；坏配置不落盘 |
+| `test_hardening_102` | 安全响应头 + CSP、host_label 去重、loot 真实路径拦截、HTTP/TCP 并发上限、启动日志脱敏 |
 
 `test_multi_session` 值得单独说一句：它盖的是「同一份载荷投多台机器」
 这条主用法。同 NAT 双机、同机换 build、重连换 IP 三种场景都会让
@@ -1460,6 +1499,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 |---|---|---|
 | （无） | 服务端核心 | — |
 | `pillow` | 截屏 / 图标处理 | `screenshot` 返回「不可用」 |
+| `cryptography` | X25519 / ChaCha20-Poly1305 标准后端（服务端、Linux 轨） | 自动退回纯 Python 实现，仍可运行，只是慢一些 |
 | `paramiko` | `deploy_srv.py` 部署 | 部署脚本用不了 |
 | `pytest` | 不需要 | 测试是脚本式，直接 `python tests\test_xxx.py` |
 

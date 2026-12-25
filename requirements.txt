@@ -16,3 +16,5 @@ paramiko>=3.0               # SFTP 上传 + SSH 执行；只在部署时需要
 
 # ---- 测试 ----
 pytest>=7.0                 # 可选，tests/ 下的脚本也能直接 python 运行
+# ---- 密码学标准后端（可选；装了服务端/ Linux 载荷自动启用 OpenSSL）----
+cryptography>=41.0        # X25519 / ChaCha20-Poly1305；不装则退回纯 Python 实现

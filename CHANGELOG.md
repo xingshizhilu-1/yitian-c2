@@ -5,6 +5,62 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.2
+
+任务书 P0 第一批落地 + 文档/数据口径对齐。协议线格式未变（v2/v3 继续可混跑），
+1.0.0 / 1.0.1 载荷无需重新生成。逐项核对见 `docs/p0-audit.md`，密码学取舍见
+`docs/adr/0001-crypto-migration.md`。
+
+### 新增
+
+- `purecrypto.py` 可选标准后端：装了 `cryptography`（OpenSSL）时自动把
+  X25519 / X25519 base / ChaCha20-Poly1305 seal/open 切到标准库实现，线格式
+  逐字节一致；`YJ_CRYPTO_BACKEND=auto|pure|standard` 可强制选择，非法值直接报错；
+  纯实现保留为零依赖兜底与对照基线。启动日志打印当前后端。
+- `tests/test_crypto_backend.py`：纯实现 vs 标准后端随机对照（8 组 X25519、
+  7 组 AEAD 含空/15/16/17 字节边界与 4KB 载荷）+ 篡改拒绝 + 非法后端变量报错；
+  未装 cryptography 时明确 SKIP。
+- 启动期配置校验 `common.config.validate_config()` + `ConfigError`：端口范围、
+  端口冲突、token 长度、数值区间、TLS 成对与文件存在、数据目录可写、URI 形态。
+  `cli serve` 校验失败打印原因、退出码 2、不写盘不 bind。`tests/test_config_validation.py`。
+- API / 控制台统一安全响应头：`X-Content-Type-Options: nosniff`、
+  `X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: no-referrer`；`/console`
+  额外下发 CSP（禁外链脚本/样式、禁 iframe 嵌套、WS 仅同源）。
+- HTTP 传输监听与 API 服务的并发连接上限（`BoundedSemaphore(256)`，满则直接关
+  连接），TCP 监听并发上限（`asyncio.Semaphore(1024)`）。
+- GitHub Actions CI：Ubuntu Python 3.10 / 3.12 测试矩阵（跳过无 csc 的
+  `test_cs_build`）+ Windows 真实 `csc.exe` 构建 C# 载荷。
+- `tests/_runall.py` 支持 `YJ_SKIP_TESTS`，汇总区分 PASS / FAIL / SKIP。
+
+### 修复
+
+- `/api/v2` 的 `host_label` 重复主机名：C# 上报的 username 已是 `域\用户`，
+  工作机组下变成 `DESKTOP-XXX\DESKTOP-XXX\user`（1.0.1 线上实测）。现在含
+  反斜杠的用户名原样显示，不再重复拼 hostname。
+- 启动日志把完整 API token 与 SOCKS 密码写进 `/var/log/yitian.log`（0644）。
+  1.0.2 起日志只打印脱敏值，systemd unit 增加 `UMask=0077`，部署脚本把日志
+  chmod 600；完整值读 `server.json`。
+- `loot_path` 改用 `realpath` 解析，堵住 loot 目录内符号链接指向外部时的逃逸
+  （原 `normpath` 只挡 `..`，字面路径检查会被链接绕过）。
+
+### 文档 / 数据
+
+- README：版本升到 1.0.2；说明载荷体积表是 Windows csc 参考构建（157184 /
+  360448 / 79407 字节），线上 Mono/mcs 构建的 `sizes.json` 实测不同（约
+  156.5 / 366.5 / 73.7 KB）以控制台为准；修正 1080 端口实际绑定（本地默认
+  回环，部署脚本显式 `0.0.0.0` + RFC 1929 认证）；修正「`--lang cs` 只能在
+  Windows 编译」与 5.4 Mono 路线的矛盾；补 7.7 加密后端、19 个测试套件、
+  附录 C `cryptography` 行。
+- `tests/test_sizes.py` 参考体积改为 1.0.2 实测值（Linux 79407 字节），并注明
+  与线上 Mono/mcs 实测值的口径区别。
+
+### 未完成（后续版本）
+
+- P0-1 三端都换标准原语：需先做协议套件协商（路线 B）并确定 C# 目标框架
+  （.NET 8 单文件 或 .NET Framework 4.0 + BCrypt P/Invoke），见 ADR 0001。
+- P0-4 工具目录整理（`_env.py` 等为运行必需，不能按前缀一刀切）、
+  P0-6 `api.py` 拆分、全部 P1 / P2 条目。
+
 ## 1.0.1
 
 主线是解决同一个载荷投到多台机器上服务端认不出它们；另外修了几处

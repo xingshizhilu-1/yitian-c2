@@ -7,6 +7,101 @@ import secrets
 DEFAULT_DIR = os.path.join(os.path.expanduser("~"), ".yitian")
 
 
+class ConfigError(ValueError):
+    """配置非法。服务端启动前校验失败时抛出，调用方应立即退出。"""
+
+
+def _nearest_existing(path):
+    """返回 path 或它最近的已存在祖先目录。用于启动期检查可写性。"""
+    p = os.path.abspath(path)
+    while p and not os.path.exists(p):
+        parent = os.path.dirname(p)
+        if parent == p:
+            break
+        p = parent
+    return p
+
+
+def validate_config(cfg):
+    """启动期配置校验（fail-fast）。
+
+    只在服务端启动入口调用，不修改 cfg。逐项检查端口范围、端口冲突、
+    数值区间、token 强度、TLS 证书成对存在、数据目录可写。错误全部收集
+    后一次抛 ConfigError，避免改一个报一个。
+    """
+    d = cfg.data if hasattr(cfg, "data") else (cfg or {})
+    errs = []
+
+    def is_int(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+
+    name = d.get("server_name")
+    if not isinstance(name, str) or not name.strip() or len(name) > 64:
+        errs.append("server_name 必须是非空字符串（≤64 字符）")
+    for k in ("bind_host", "api_host", "default_payload_host"):
+        v = d.get(k)
+        if not isinstance(v, str) or not v.strip():
+            errs.append("%s 必须是非空字符串" % k)
+
+    ports = {}
+    for k, lo, hi in (("tcp_port", 1, 65535), ("http_port", 1, 65535),
+                      ("https_port", 0, 65535), ("api_port", 1, 65535),
+                      ("dns_port", 1, 65535)):
+        v = d.get(k)
+        if not is_int(v) or not (lo <= v <= hi):
+            errs.append("%s 必须是 %d~%d 的整数（当前 %r）" % (k, lo, hi, v))
+        else:
+            ports[k] = v
+    active = [(k, ports[k]) for k in ("tcp_port", "http_port", "api_port")
+              if k in ports]
+    if ports.get("https_port"):
+        active.append(("https_port", ports["https_port"]))
+    seen = {}
+    for k, v in active:
+        if v in seen:
+            errs.append("%s 与 %s 端口冲突（%d）" % (k, seen[v], v))
+        seen[v] = k
+
+    for k, lo, hi in (("max_sessions", 1, 100000), ("default_sleep", 1, 86400),
+                      ("default_jitter", 0, 90)):
+        v = d.get(k)
+        if not is_int(v) or not (lo <= v <= hi):
+            errs.append("%s 必须是 %d~%d 的整数（当前 %r）" % (k, lo, hi, v))
+
+    token = d.get("api_token")
+    if not isinstance(token, str) or len(token.strip()) < 16:
+        errs.append("api_token 必须是不短于 16 字符的字符串（当前长度 %s）"
+                    % (len(token) if isinstance(token, str) else "无效"))
+    elif token != token.strip():
+        errs.append("api_token 不能带首尾空白")
+
+    for k in ("http_uri_poll", "http_uri_result"):
+        v = d.get(k)
+        if not isinstance(v, str) or not v.startswith("/"):
+            errs.append("%s 必须是以 / 开头的路径" % k)
+
+    cert, key = d.get("tls_cert") or "", d.get("tls_key") or ""
+    if bool(cert) != bool(key):
+        errs.append("tls_cert 与 tls_key 必须同时配置或同时留空")
+    elif cert and key:
+        for label, p in (("tls_cert", cert), ("tls_key", key)):
+            if not isinstance(p, str) or not os.path.isfile(p):
+                errs.append("%s 指向的文件不存在: %r" % (label, p))
+
+    for k in ("db_path", "loot_dir"):
+        v = d.get(k)
+        if not isinstance(v, str) or not v.strip():
+            errs.append("%s 必须是非空路径字符串" % k)
+            continue
+        base = _nearest_existing(os.path.dirname(os.path.abspath(v)))
+        if not os.path.isdir(base) or not os.access(base, os.W_OK):
+            errs.append("%s 的父目录不可写: %s" % (k, base))
+
+    if errs:
+        raise ConfigError("；".join(errs))
+    return None
+
+
 def _safe_payload_name(name):
     """把构建名清洗成可安全拼接的文件名。
 

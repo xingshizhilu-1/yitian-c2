@@ -71,6 +71,7 @@ Type=simple
 WorkingDirectory={dir}
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
 ExecStart=/usr/bin/python3 -m yitian.server.cli serve --tcp {tcp} --http {http} --api {api} --socks {socks} --socks-bind 0.0.0.0
 Restart=always
 RestartSec=5
@@ -288,7 +289,10 @@ def main():
     with sftp.open(CFG_PATH, "w") as fh:
         fh.write(payload)
     sftp.close()
-    run(cli, "chmod 600 %s && echo config-ok" % CFG_PATH)
+    # 日志里有历史轮次写下的凭据吗？1.0.2 起启动日志已脱敏；这里再把
+    # 日志文件权限收紧到 600，和 UMask=0077 一起兜底。
+    run(cli, "chmod 600 %s && (touch /var/log/yitian.log && chmod 600 /var/log/yitian.log) "
+             "&& echo config-ok" % CFG_PATH)
 
     # ---------------------------------------------------------------- 5 服务 --
     print("\n[5/7] 安装 systemd unit")
