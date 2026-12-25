@@ -94,10 +94,15 @@ if st != 200 or b"<html" not in raw.lower():
 # 目录」。测试会在本机真实执行这个载荷，于是每跑一次就在 %APPDATA% 下
 # 铺一批隐藏副本、往注册表写启动项——跑十次就是十份，且不会自己清。
 # 单元测试不该有这种本机副作用。
-st, raw, _ = req("/api/builds", "POST", {
+_build_spec = {
     "name": "api1", "host": "127.0.0.1", "port": TCP_PORT,
     "transport": "tcp", "mode": "session", "sleep": 1, "jitter": 0, "debug": True,
-    "autopersist": False, "autohide": False})
+    "autopersist": False, "autohide": False}
+# 非 Windows 的 CI runner 没有 csc.exe / mono：Linux 轨是单文件 Python，
+# 同一套断言可以跨平台跑；Windows 上仍走默认的 C# 轨。
+if os.name != "nt":
+    _build_spec["lang"] = "linux"
+st, raw, _ = req("/api/builds", "POST", _build_spec)
 res = json.loads(raw)
 print("[4] build -> %d %s (%s B)" % (st, res.get("path", "?")[-40:], res.get("size")))
 if st != 200 or not os.path.exists(res.get("path", "")):
@@ -108,7 +113,7 @@ if st != 200 or not os.path.exists(res.get("path", "")):
 # 原先这里写的是 [sys.executable, res["path"]]，等于让 Python 解释器
 # 去跑一个 PE 文件——解释器把 exe 当脚本读，启动即失败，会话自然
 # 永远不上线，表现成「会话未上线 / stats 异常」两个连带失败。
-lang = res.get("lang") or "cs"
+lang = res.get("lang") or _build_spec.get("lang") or "cs"
 cmd = [res["path"]] if lang in ("cs", "exe") else [sys.executable, res["path"]]
 proc = subprocess.Popen(cmd,
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
