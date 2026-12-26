@@ -1,5 +1,6 @@
-﻿import os,sys,time,tempfile,threading,asyncio,socket,subprocess
-ROOT=r"H:\Allen\倚天剑"; sys.path.insert(0,ROOT); sys.path.insert(0,os.path.join(ROOT,"tests","helpers"))
+import os,sys,time,tempfile,threading,asyncio,socket,subprocess
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0,ROOT); sys.path.insert(0,os.path.join(ROOT,"tests","helpers"))
 ok=True
 def chk(n,c,e=""):
     global ok
