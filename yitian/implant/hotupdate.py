@@ -133,6 +133,26 @@ def _spawn_new(target, uid):
     return p.pid
 
 
+def _systemd_parent():
+    """仅当确实由 systemd 直接拉起时才走 exit 让服务管理器重启。"""
+    try:
+        from . import identity
+        if not identity._supervised():
+            return False
+        ppid = 1
+        try:
+            for line in open("/proc/self/status", "r", errors="replace"):
+                if line.startswith("PPid:"):
+                    ppid = int(line.split()[1])
+                    break
+            with open("/proc/%d/comm" % ppid, "r", errors="replace") as fh:
+                return fh.read().strip() in ("systemd", "init")
+        except Exception:
+            return False
+    except Exception:
+        return False
+
+
 def _apply(agent, uid, tmp):
     target = ops.update_target()
     if not target or not os.path.isfile(target):
@@ -152,12 +172,8 @@ def _apply(agent, uid, tmp):
     except Exception:
         pass
     _release_lock()
-    try:
-        from . import identity
-        if identity._supervised():
-            os._exit(1)
-    except Exception:
-        pass
+    if _systemd_parent():
+        os._exit(1)
     try:
         _spawn_new(target, uid)
     except Exception as exc:
