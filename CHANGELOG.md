@@ -5,9 +5,11 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
-## 未发布
+## 1.1.4
 
-- **F2 多端点自动切换（Python 植入体 + 服务端/BuildSpec 部分）**：`common/endpoints.py` 端点规范化；`BuildSpec.endpoints` + linux_builder/mkpayload 透传；`implant/endpoints.py` EndpointPool（优先级/失败指数冷却/全冷却等待）；Agent 按端点建传输、失败切换、REGISTER 上报 `endpoint`，服务端写入 `meta.active_endpoint`；hotcfg 支持 `endpoints` 热更新；`relay_parent.py`/`residency.py` 从 agent_core 外移保持行数门禁。新增 `tests/test_endpoints.py`。**未做**：C# 端点调度/热更新，F4/F5/F1/F7/F8/F10。
+- **F2 多端点自动切换（Python + 服务端 + C# 轨）**：`common/endpoints.py` 端点规范化；`BuildSpec.endpoints` 透传（补齐 `resolver/resolver_port` 保存与 mkpayload 透传，避免默认 endpoint 覆盖顶层值把 DNS 打到 53）；Python `implant/endpoints.py` EndpointPool；服务端写入 `meta.active_endpoint`。C# 新增 `YjEndpoints.cs`（优先级/失败指数冷却/全冷却等待），`cs_builder` 生成 `Cfg.Endpoints`，Agent 按端点建传输、连接失败切换、断线同端点重试一次后再切、REGISTER 上报 `caps/endpoint`；热更新 `endpoints` 时先回执再在回执后切换，并持久化。修复 C# HTTP 轮询 sid3 派生与 HTTP 非 200 静默成功；HTTP API 实现 `do_PATCH` 让 F9 的 PATCH 路由可达。
+- **F9 运行时热配置（C# 轨）**：新增 `YjJson.cs`（轻量 JSON + 规范化序列化 + `RuntimeStore`）与 `YjAgentRuntime.cs`；支持 `MSG_CONTROL` 的 `config/wake`，逐键校验 `sleep/jitter/rhythm/kill_date/endpoints`，重复 seq 幂等，回执 `MSG_EVENT config_ack/wake_ack`；状态文件使用 HKDF+HMAC-SHA256 保护、原子写、重启后覆盖内嵌配置（与 Python `state.py` 跨端互验 MAC）；`sleep` 任务改走运行时 Rhythm 并即时唤醒。
+- **F3 自适应节律（C# 轨）**：新增 `YjRhythm.cs`，实现 upper/two_sided/gaussian、idle_backoff、active_hours（含跨午夜）、startup_delay、user_gate（GetLastInputInfo）、power_gate（GetSystemPowerStatus）；session PING / beacon POLL / REGISTER 带 `next`，REGISTER 带 `caps/rhythm`；看门狗与 TCP 读超时随节律上界调整，所有长等待走可中断 `SleepGate`。新增 `tests/test_cs_runtime.py`（C# 实机：端点故障切换、PATCH/ack、非法拒绝、idle_backoff、wake、热更新端点、重启持久化）。**未做**：F1/F4/F5/F6 完整组网/F7/F8/F10。
 
 ## 1.1.3
 

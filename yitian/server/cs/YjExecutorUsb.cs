@@ -323,18 +323,14 @@ namespace Yj
         {
             int ns = IArg(args, "sleep", 0);
             int nj = IArg(args, "jitter", -1);
-            if (ns > 0) Cfg.Sleep = ns;
-            if (nj >= 0) Cfg.Jitter = Math.Min(99, nj);
             if (Owner != null)
             {
-                // 回写到运行中的轮询循环；下一轮 poll 立刻按新间隔走
-                if (ns > 0) Owner.Sleep = ns;
-                if (nj >= 0) Owner.Jitter = Math.Min(99, nj);
-                // 必须主动唤醒：SessionLoop 正阻塞在 SleepGate.WaitOne 上，
-                // 只改字段不会让它提前醒来（见 Agent.SleepGate 的注释）。
-                try { Owner.SleepGate.Set(); } catch (Exception) { }
+                // 统一走运行时热配置：更新 Rhythm、可中断唤醒，下一轮立刻重算。
+                Owner.SetSleepJitter(ns > 0 ? ns : 0, nj >= 0 ? nj : -1);
             }
-            emit(Utf8("sleep=" + Cfg.Sleep + " jitter=" + Cfg.Jitter +
+            int curSleep = Owner != null ? Owner.Sleep : Cfg.Sleep;
+            int curJitter = Owner != null ? Owner.Jitter : Cfg.Jitter;
+            emit(Utf8("sleep=" + curSleep + " jitter=" + curJitter +
                       (ns > 0 || nj >= 0 ? "（已生效）" : "（只读，加 sleep=<秒> 可改）")),
                  true, 0);
         }

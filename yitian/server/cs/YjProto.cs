@@ -381,7 +381,8 @@ namespace Yj
                            MSG_RESULT = ProtoGen.MSG_RESULT, MSG_PING = ProtoGen.MSG_PING,
                            MSG_PONG = ProtoGen.MSG_PONG, MSG_STREAM = ProtoGen.MSG_STREAM,
                            MSG_ERROR = ProtoGen.MSG_ERROR,
-                           MSG_CONTROL = ProtoGen.MSG_CONTROL, MSG_RELAY = ProtoGen.MSG_RELAY;
+                           MSG_CONTROL = ProtoGen.MSG_CONTROL, MSG_RELAY = ProtoGen.MSG_RELAY,
+                           MSG_EVENT = ProtoGen.MSG_EVENT;
 
         public static byte[] DerivePsk(byte[] serverPub, byte[] buildToken)
         {
@@ -391,6 +392,16 @@ namespace Yj
         public static string SessionIdFor(byte[] buildId)
         {
             byte[] h = Crypt.Sha256(Crypt.Cat(ProtoGen.SID_PREFIX, buildId));
+            var sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) sb.Append(h[i].ToString("x2"));
+            return sb.ToString();
+        }
+
+        /// <summary>与 protocol.session_id_for_host 对齐的 v3 会话 ID（HTTP 轮询头）。</summary>
+        public static string SessionIdForHost(byte[] buildId, byte[] hostUid)
+        {
+            if (hostUid == null || hostUid.Length == 0) return SessionIdFor(buildId);
+            byte[] h = Crypt.Sha256(Crypt.Cat(ProtoGen.SID3_PREFIX, buildId, hostUid));
             var sb = new StringBuilder(16);
             for (int i = 0; i < 8; i++) sb.Append(h[i].ToString("x2"));
             return sb.ToString();

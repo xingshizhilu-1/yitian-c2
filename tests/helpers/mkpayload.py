@@ -71,7 +71,7 @@ def make_payload(server, spec_dict):
     kw = {k: v for k, v in spec_dict.items()
           if k in ("name", "host", "port", "transport", "mode", "sleep",
                    "jitter", "uri_poll", "uri_result", "user_agent",
-                   "dns_domain", "parent", "kill_date", "debug", "endpoints",
+                   "dns_domain", "resolver", "resolver_port", "parent", "kill_date", "debug", "endpoints",
                    "build_token", "autopersist", "autohide",
                    "persist_method")}
     # 测试一律关掉自动驻留 / 自隐藏：这两个动作会往真实用户目录写东西

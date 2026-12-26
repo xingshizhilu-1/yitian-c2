@@ -31,6 +31,7 @@ namespace Yj
             {
                 case Proto.MSG_TASK:
                     {
+                        ResetActivity();
                         object tasksObj;
                         if (!body.TryGetValue("tasks", out tasksObj)) return;
                         var tasks = tasksObj as IList;
@@ -47,9 +48,7 @@ namespace Yj
                     break;
                 case Proto.MSG_REGISTER_ACK:
                     {
-                        object sObj;
-                        if (body.TryGetValue("sleep", out sObj))
-                            try { Sleep = Convert.ToInt32(sObj); } catch (Exception) { }
+                        ApplyRegisterAck(body);
                     }
                     break;
                 case Proto.MSG_PONG:
@@ -59,6 +58,14 @@ namespace Yj
                     break;
                 case Proto.MSG_ERROR:
                     Log("server: " + (body.ContainsKey("msg") ? body["msg"].ToString() : ""));
+                    break;
+                case Proto.MSG_CONTROL:
+                    try
+                    {
+                        ResetActivity();
+                        HandleControl(body);
+                    }
+                    catch (Exception ex) { Log("control: " + ex.GetType().Name + ": " + ex.Message); }
                     break;
             }
         }

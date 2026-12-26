@@ -426,9 +426,9 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
             # 501 会让它们直接判定链接不可用，根本不会发起真正的 GET。
             def do_HEAD(self):
                 api.dispatch(self, "HEAD")
-
             def do_POST(self):
-                api.dispatch(self, "POST")
+                api.dispatch(self, self.command)
+            do_PATCH = do_POST
 
             def do_DELETE(self):
                 api.dispatch(self, "DELETE")
