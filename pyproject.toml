@@ -15,3 +15,11 @@ exclude_dirs = ["tests", "tools/local", "yitian/server/cs", "yitian/android"]
 # B310 urlopen（本地 API 客户端）、B324 SHA1（WebSocket 握手，非安全用途）、
 # B608 SQL 字符串（表名/列名常量拼接，值均走参数绑定）。
 skips = ["B102", "B104", "B108", "B304", "B310", "B324", "B413", "B608"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+follow_imports = "skip"
+warn_unused_ignores = false
+check_untyped_defs = false
+files = ["yitian/server/errors.py", "yitian/server/api/console_assets.py", "yitian/common/protocol_v4.py"]

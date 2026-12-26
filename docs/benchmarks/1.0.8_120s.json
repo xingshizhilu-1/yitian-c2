@@ -1,0 +1,1 @@
+{"ok": true, "duration_s": 120.0, "api_requests": 1170, "api_errors": 0, "api_latency_ms": {"p50": 13.33, "p95": 15.96, "p99": 27.01}, "tasks_ok": 1170, "tasks_err": 0, "task_latency_ms": {"p50": 76.45, "p95": 90.99, "p99": 93.35}, "rss_mb": {"start": 43.99, "end": 47.23, "delta": 3.24, "peak": 47.24}, "handles": {"start": 269, "end": 322, "delta": 53}, "errors": []}

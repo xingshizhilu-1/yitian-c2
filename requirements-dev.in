@@ -7,3 +7,5 @@ ruff>=0.6
 bandit>=1.7
 # stevedore 5.10+ 要求 Python >=3.11；CI 仍有 3.10
 stevedore<=5.8.0
+# P2-6 增量类型检查（仅关键小模块，见 pyproject.toml [tool.mypy]）
+mypy>=1.10

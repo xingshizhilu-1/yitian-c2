@@ -50,6 +50,9 @@ FILES = [
     "yitian/common/protocol_v4.py",
     "yitian/server/cs/YjCryptoV4.cs",
     "yitian/server/api/__init__.py",
+    "yitian/server/api/console_assets.py",
+    "yitian/server/console.css",
+    "yitian/server/console.js",
     "yitian/server/api/common.py",
     "yitian/server/api/operator.py",
     "yitian/server/api/access.py",
@@ -72,7 +75,12 @@ FILES = [
     "yitian/server/delivery/iso.py",
     "yitian/server/delivery/docs.py",
     "yitian/server/delivery/scripts.py",
-    "yitian/server/listeners.py",
+    "yitian/server/listeners/__init__.py",
+    "yitian/server/listeners/common.py",
+    "yitian/server/listeners/tcp.py",
+    "yitian/server/listeners/http.py",
+    "yitian/server/listeners/dns.py",
+    "yitian/server/listeners/relay.py",
     "yitian/server/registry.py",
 ]
 

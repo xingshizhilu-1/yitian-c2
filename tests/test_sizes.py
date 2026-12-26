@@ -65,6 +65,11 @@ chk("过滤非数值", d.get("cs") == 159744 and "bad" not in d and "also_bad" n
 with open(os.path.join(ROOT, "yitian", "server", "console.html"), "r",
           encoding="utf-8") as fh:
     html = fh.read()
+# 1.0.8 起控制台的 JS 外链到 console.js（同源静态资源）；体积占位符/函数在 JS 里，
+# 这里把两份拼起来做同一套门禁。
+with open(os.path.join(ROOT, "yitian", "server", "console.js"), "r",
+          encoding="utf-8") as fh:
+    html += "\n" + fh.read()
 
 # 先把 JS/CSS 注释剥掉：注释里提到历史数字是允许的，那不是用户看到的文案
 nocomm = re.sub(r"/\*.*?\*/", "", html, flags=re.S)

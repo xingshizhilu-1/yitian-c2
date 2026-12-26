@@ -34,6 +34,7 @@ from .ratelimit import LoginRateLimitMixin
 from .router import RouterMixin
 from .shares import ShareMixin
 from .websocket import WsReader, ws_accept_key, ws_encode
+from . import console_assets
 
 
 class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
@@ -515,7 +516,7 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
             h.end_headers()
             return
 
-        if path in ("/", "/console"):
+        if path in ("/", "/console", "/console.css", "/console.js"):
             return self._console(h)
 
         # 一次性下载票据：唯一一条不需要 API token 的路径。
@@ -569,19 +570,7 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
 
     # ------------------------------------------------------------ 控制台 --
     def _console(self, h):
-        p = os.path.join(SERVER_DIR, "console.html")
-        if not os.path.exists(p):
-            return h._send(404, {"error": "console.html 缺失"})
-        with open(p, "rb") as fh:
-            body = fh.read()
-        h._last_status = 200
-        h.send_response(200)
-        h.send_header("Content-Type", "text/html; charset=utf-8")
-        h.send_header("Content-Length", str(len(body)))
-        h.send_header("Cache-Control", "no-store")
-        h.send_header("Content-Security-Policy", h._CSP)
-        h.end_headers()
-        h.wfile.write(body)
+        return console_assets.send_console(h)
 
     # ------------------------------------------------------------ WebSocket --
     def _ws_upgrade(self, h):

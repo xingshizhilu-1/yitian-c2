@@ -1,0 +1,41 @@
+name: soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "运行秒数（默认 7200 = 2 小时；86400 = 24 小时）"
+        default: "7200"
+  schedule:
+    # 每周五 18:00 UTC 跑一次 2 小时回环长稳并上传 JSON
+    - cron: "0 18 * * 5"
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    name: loopback soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 1500
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements-dev.lock
+      - name: Run soak (real loopback end-to-end)
+        run: |
+          DUR="${{ github.event.inputs.duration }}"
+          python tools/bench.py --duration "${DUR:-7200}" --tasks-per-sec 20 --out bench_soak.json --quiet
+      - name: Upload soak result
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-soak
+          path: bench_soak.json
+          if-no-files-found: error

@@ -5,6 +5,31 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.8
+
+### P2-4 收尾：listeners 包拆分 + console 静态资源外链
+- `listeners.py` 1092 行 → `yitian/server/listeners/` 包：`common.py`(49，协议帧读取/公共导入)、
+  `tcp.py`(284)、`http.py`(313)、`dns.py`(337)、`relay.py`(129)、`__init__.py`(8，完全兼容旧导入)；
+  `TcpListener/HttpListener/DnsListener/RelayPipe/read_hello/_unb32` 等旧符号保持可导入。
+- `console.html` 202KB → 外壳 HTML 32KB + `console.css` 44KB + `console.js` 124KB（同源外链，
+  CSP 仍 `'self'`、无 CDN）；新增 `yitian/server/api/console_assets.py` 统一下发
+  `/console`、`/console.css`、`/console.js`；`operator.py` 的 `_console` 改为委托、dispatch 允许三路径；
+  `tests/test_sizes.py` 合并校验 HTML+JS 的体积占位符门禁。
+- `tools/_tri_check.py` 文件清单同步 listeners 包、console 资源与 console_assets。
+
+### P2-6：mypy 增量类型检查
+- `requirements-dev` 锁入 `mypy==2.5.0`（含 mypy-extensions/pathspec/librt，均兼容 Python 3.10）；
+  `pyproject.toml` 新增 `[tool.mypy]`（`follow_imports="skip"`、`ignore_missing_imports=true`），
+  首批纳入 `yitian/server/errors.py`、`yitian/server/api/console_assets.py`、
+  `yitian/common/protocol_v4.py` 三个关键小模块；CI quality gates 增加 `python -m mypy`。
+- 后续新增/修改模块可逐步加入 `[tool.mypy].files` 扩面。
+
+### P2-5 长稳基线
+- 新增 `.github/workflows/soak.yml`：手动触发（默认 7200s，可填 86400）或每周计划跑真实 2h
+  回环长稳并上传 `bench_soak.json`。
+- 本地实测 120 秒长稳基线存于 `docs/benchmarks/1.0.8_120s.json`（API/任务延迟分位、RSS、句柄、
+  错误计数）。
+
 ## 1.0.7
 
 「巨石拆分 + 数字后缀清理」批：不改协议/线格式/API 行为，全部由测试与真编译验证。

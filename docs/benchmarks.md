@@ -33,3 +33,14 @@ python tools\bench.py --duration 10 --tasks-per-sec 50            # 更密的任
 - 进程 RSS 约 43→46 MB（3 秒 28 个任务后 +2.8 MB），句柄 260→314（含预热/线程池首次创建，长稳应看趋势而非首秒）。
 
 > 具体数值随机器负载波动，以上为量级参考；以 `--out` 的实际 JSON 为准。
+
+## 1.0.8 实测 120 秒长稳基线（本地 Windows · Python 3.12 · 20 tasks/s）
+
+结果 JSON 留档：[docs/benchmarks/1.0.8_120s.json](benchmarks/1.0.8_120s.json)。
+
+- 时长 120s，API `GET /api/v2/state` 1170 次 / 0 错误；任务 round-trip 1170 次 / 0 错误；
+- API 延迟 p50 13.33ms / p95 15.96ms / p99 27.01ms；
+- 任务延迟 p50 76.45ms / p95 90.99ms / p99 93.35ms；
+- 进程 RSS 43.99 → 47.23 MB（+3.24 MB，峰值 47.24）；句柄 269 → 322（+53，首分钟线程池/日志文件初始化后趋稳）；
+- 2h/24h 真跑：由 `.github/workflows/soak.yml` 手动触发（可填 86400）或每周计划自动跑 2h，
+  结果以 artifact `bench_soak.json` 留档；本地可用同一条 `--duration 7200/86400` 命令执行。
