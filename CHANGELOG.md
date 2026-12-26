@@ -88,7 +88,7 @@
 
 - 版本 1.0.4；README 更新结构（`logs.py` / `errors.py` / `api/access.py`）、
   7.9 日志与错误码、测试套件 25、CI/覆盖率门禁说明；
-- `docs/p0-audit.md` 增 1.0.4 完成表；`docs/tools-inventory.md` 新增。
+- `docs/tools-inventory.md` 新增（tools/ 三分类清单）。
 
 ### 仍顺延
 
@@ -148,7 +148,6 @@
 - 载荷参考体积随生成常量模块更新：C# 裸编译 352 → 353 KB（361472 字节）、Linux
   单文件 77 → 79 KB（81575 字节）、C# 加壳 153 KB（157184 字节）不变；README 体积表、
   产品介绍 PPT（第 11 页数字与各页版本号）与 `tests/test_sizes.py` 同步到 1.0.3 实测。
-- `docs/p0-audit.md` 更新 P0-6、P1-4 完成状态。
 
 ### 未完成（后续版本）
 
@@ -158,8 +157,7 @@
 ## 1.0.2
 
 任务书 P0 第一批落地 + 文档/数据口径对齐。协议线格式未变（v2/v3 继续可混跑），
-1.0.0 / 1.0.1 载荷无需重新生成。逐项核对见 `docs/p0-audit.md`，密码学取舍见
-`docs/adr/0001-crypto-migration.md`。
+1.0.0 / 1.0.1 载荷无需重新生成。密码学取舍见 `docs/adr/0001-crypto-migration.md`。
 
 ### 新增
 
