@@ -5,3 +5,5 @@ pillow>=10.0,<13
 cryptography>=41.0
 paramiko>=3.0
 pycparser<3.12
+# cryptography 在 Python <3.11 上需要它；显式列出以便锁文件跨 3.10/3.12 通用。
+typing-extensions>=4.13.2
