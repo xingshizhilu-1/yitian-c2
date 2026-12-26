@@ -86,6 +86,11 @@ st, raw, ct = req("/console", token=None)
 print("[3] /console -> %d %s (%d B)" % (st, ct, len(raw)))
 if st != 200 or b"<html" not in raw.lower():
     fail.append("console 页面异常")
+for _asset in ("/console.css", "/console-core.js", "/console-commands.js",
+               "/console-files.js", "/console-build.js", "/console-boot.js"):
+    st, raw, ct = req(_asset, token=None)
+    if st != 200 or "javascript" not in ct and "css" not in ct:
+        fail.append("控制台资源未公开下发: %s -> %d" % (_asset, st))
 
 # 4) 生成植入体
 #

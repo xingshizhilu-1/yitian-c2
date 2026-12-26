@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.7
+
+- **修复控制台登录页脚本 401（1.1.6 线上故障）**：`operator._dispatch` 的免鉴权静态资源判断只列了旧的 `/console.css`、`/console.js`，而 `console.html` 已改为加载 5 个拆分脚本 `/console-core.js`、`/console-commands.js`、`/console-files.js`、`/console-build.js`、`/console-boot.js`，导致浏览器拿到登录页 HTML 后全部脚本 401，登录按钮逻辑不存在。现统一由 `console_assets.is_console_path()` 判断，补齐 `tests/test_api.py` 对全部静态资源的 200 断言。
+
 ## 1.1.6
 
 - **F4 交互式终端（服务端 + Python/C# 载荷）**：新增 `server/term.py`（TermSession/TermManager、256KB 回放环、term_data/term_exit/term_error 事件）与 `api/routes_term.py`（`/api/term/open|input|resize|signal|close`、列表与回放查询；HTTP/DNS 或无 `pty` cap 的旧载荷返回 409，未知会话 404）。C# 新增 `YjTerm.cs`：`cmd/powershell/pwsh` 原始 stdio 字节流、25ms/16KB 合并、序列号、退出码、signal/close/连接断开清理进程树；上报 `pty` cap。Python 新增 `implant/term.py`：POSIX PTY（bash/sh 回退、TIOCSWINSZ、Ctrl-C/EOF、进程组回收）与 Windows 重定向管道回退，并入 linux_builder/mkpayload 打包清单。新增 `tests/test_term.py`（Windows 真 C# 与 Linux Python PTY E2E；当前 38 套件）。

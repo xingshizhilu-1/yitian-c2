@@ -516,7 +516,7 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
             h.end_headers()
             return
 
-        if path in ("/", "/console", "/console.css", "/console.js"):
+        if console_assets.is_console_path(path):
             return self._console(h)
 
         if path.startswith("/dl/"):

@@ -20,6 +20,10 @@ _ASSETS = {
 }
 
 
+def is_console_path(path):
+    return path in _ASSETS
+
+
 def send_console(h):
     path = urllib.parse.urlsplit(getattr(h, "path", "/")).path
     name, ctype = _ASSETS.get(path, (None, None))
