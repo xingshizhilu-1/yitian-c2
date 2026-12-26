@@ -115,7 +115,12 @@ class RelayPipe:
         self.buf.clear()
 
     def wait(self):
-        self.done.wait(3600)
+        # F6：不再 3600s 超时硬摘活会话；循环等到 close 或父子会话已死。
+        while not self.done.wait(30):
+            sess = self.sess
+            if sess is not None and (not sess.alive
+                                     or self.server.registry.get(sess.id) is None):
+                break
         self.parent.streams.pop(self.rid, None)
         if self.sess:
             self.server.registry.remove(self.sess.id, "relay closed")

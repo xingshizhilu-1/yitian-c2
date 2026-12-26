@@ -5,8 +5,9 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
-## 未发布
+## 1.1.3
 
+- **F6 已知问题修复（部分）**：`RelayPipe.wait` 去掉 3600s 超时硬摘活会话（循环等 close 或会话已死）；`_on_register` 不再让 REGISTER 的 parent 覆盖 relay 管道确定的 parent_id。
 - **文档收敛**（不升版本）：删除 `docs/INDEX.md`、`docs/tools-inventory.md`、`docs/benchmarks.md`、
   `docs/adr/`、`docs/manual/`（11 章）与 `RELEASE_CHECKLIST.md`；统一为 `README.md` + `CHANGELOG.md` +
   `SECURITY.md` + `CONTRIBUTING.md`（合并发布流程与 tools 约定）+ `docs/manual.md`（单文件完整手册，
