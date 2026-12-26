@@ -55,3 +55,11 @@ build/
 .vscode/
 .idea/
 *.swp
+
+# 本地个人调试脚本（P0-4：只留本机，不进版本库；核心脚本见 docs/tools-inventory.md）
+tools/local/
+# 覆盖率数据（1.0.4）
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

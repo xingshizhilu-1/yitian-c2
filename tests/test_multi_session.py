@@ -29,9 +29,9 @@ from yitian.server.registry import Session  # noqa: E402
 BUILD = bytes(range(16))
 IP_A = "218.68.64.97"
 IP_B = "111.31.152.122"
-ID_A = {"hostname": "DESKTOP-ANSNDBB", "username": "lenovo",
+ID_A = {"hostname": "HOST-A", "username": "lenovo",
         "os": "Windows", "arch": "AMD64", "pid": 100}
-ID_B = {"hostname": "User-2025FLCVHG", "username": "Administrator",
+ID_B = {"hostname": "HOST-B", "username": "Administrator",
         "os": "Windows", "arch": "AMD64", "pid": 200}
 
 

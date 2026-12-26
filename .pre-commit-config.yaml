@@ -1,0 +1,10 @@
+# P0-4：提交前门禁（本地 pre-commit 可选安装：pip install pre-commit && pre-commit install）
+# 只拦将要提交的内容，不回溯 git 历史。
+repos:
+  - repo: local
+    hooks:
+      - id: yitian-secret-scan
+        name: yitian secret/temp-path scan (staged)
+        entry: python tools/secret_scan.py --staged
+        language: system
+        pass_filenames: false

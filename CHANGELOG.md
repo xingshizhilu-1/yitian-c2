@@ -5,6 +5,96 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.4
+
+「筑基与收口」批：**P0-4 工具分类治理**、**P1-6 CI 门禁与残余验证补齐**、
+**P1-5 结构化日志 / 审计日志 / 错误码与 trace_id**，以及 **P0-1 三端密码学
+决策评审稿（仅文档）**。不拆大文件、不改协议线格式、不改 API 语义；1.0.0+ 载荷
+继续可用。
+
+### P0-4 · tools/ 三分类（不含历史凭据清理）
+
+- 按引用关系与职责分类，写入 `docs/tools-inventory.md`：
+  - **A 类保留**：`_env.py`、`_tri_check.py`、`_tri_console.py`、`_publish_audit.py`、
+    `build_cs.py`、`deploy_srv.py`、`verify_deploy.py`、`install_refs.py`、
+    `audit.py`、`xaudit.py`、`chk.py`、`codegen/gen_protocol.py`、新增 `secret_scan.py`；
+    不按「下划线 = 临时」一刀切。
+  - **B 类移入 `tools/local/` 并加入 `.gitignore`**（17 个个人工作流/一次性排查
+    脚本：`_gh_*`、`_push.py`、`_ui_check.py`、`_ui_shot.py`、`_check_console.py`、
+    `_stat.py`、`_smoke.py`、`_lint.py`、`_cs_check.py`、`_evt_verify.py`、
+    `persist_demo.py`、`_local_scan.py`）；移动时修正 `__file__` 路径推导，本机仍可用。
+  - **C 类删除**：无。
+- 新增 `tools/secret_scan.py`：`--tracked`（CI）/ `--staged`（pre-commit）扫描
+  明显凭据形态（GitHub PAT、AK、私钥块、`YJ_*` 非空赋值）、本地 `YJ_BAD_WORDS`
+  与误跟踪临时路径；只输出「文件 + 规则名」，不回显明文，不回溯历史。
+- 新增 `.pre-commit-config.yaml`（可选 `pre-commit install`）。
+- `tests/test_multi_session.py` 里原开发机主机名夹具改为 `HOST-A` / `HOST-B`。
+- 未做：`git filter-repo`、历史密钥扫描整改（按业主指示排除）。
+
+### P1-5 · 结构化日志 / 审计 / 错误码
+
+- 新增 `yitian/server/logs.py`：
+  - `server.jsonl`（JSON Lines，5MB×3 轮转，权限 600）：`ts/level/logger/event_type/
+    message/trace_id/session_id/duration_ms` + 扩展字段（`http.access` 含 method/path/
+    status/source_ip；`conn.rejected` 含 component/cap；`http.error`）；
+  - `audit.log`（独立轮转）：`ts/actor/source_ip/action/target/result/trace_id/detail`，
+    覆盖登录成功/失败、任务下发、构建、文件 pull/push/grab/upload/share、intel collect、
+    deliver、pivot 配置、会话/产物/诱饵删除、`/dl/<ticket>` 下载；
+  - 全局脱敏：`mask_text`（token/password/secret/authorization/cookie 键值、
+    `Bearer ...`、GitHub PAT、私钥块）+ `register_secret` 登记的字面量密钥
+    （API token / 口令 / SOCKS 密码），在 Formatter 输出前统一处理；
+  - 开关：`log_dir` / `log_stdout` 配置项或 `YJ_LOG_STDOUT=1`；未初始化时
+    NullHandler 不落盘（单元测试友好）。
+- 新增 `yitian/server/errors.py`：稳定 `ErrorCode` 与 `classify_error(status, msg)`。
+- API 错误响应保留 `error` 字段，并新增 `error_code`、`trace_id`，响应头加
+  `X-Trace-Id`；`/api/login 401` → `ERR_AUTH_INVALID`、未授权 → `ERR_AUTH_REQUIRED`、
+  429 登录锁定 → `ERR_AUTH_LOCKED`、路径越界 → `ERR_PATH_FORBIDDEN` 等。
+- HTTP 访问 / 审计包装拆为 `yitian/server/api/access.py`（`AccessLogMixin`），
+  `operator.py` 保留原 `_dispatch`；`cli.cmd_serve` 启动时 `configure_logging()`
+  并登记密钥；`httpd.py` / `listeners.py` 并发拒绝写 `conn.rejected` 结构化告警。
+- 启动期 `print` 日志格式保持不变（`加密后端` 等验收关键词不受影响）。
+- 新增 `tests/test_logging_audit.py`。
+
+### P1-6 · CI 门禁与残余验证
+
+- 新增 5 个测试套件（20 → 25）：
+  - `test_api_boundaries.py`：api 包模块行数（告警 500 / 硬上限 650）、无循环导入、
+    Mixin 组合与旧导入符号；
+  - `test_route_matrix.py`：44 条路由 × 未授权 401 + 错误码/trace_id + 安全头矩阵；
+  - `test_semaphore_bounds.py`：`BoundedSemaphore(2)` 打满即拒绝、不新增线程、
+    处理完成后槽位归还、归还后可继续服务；
+  - `test_protocol_vectors.py`：Java（javac/java）与 C#（Windows csc.exe）真实
+    编译运行，消费 `spec/test_vectors.json` 核对 sid/sid3/psk/frame/长度常量；
+  - `test_logging_audit.py`：见 P1-5。
+- `.coveragerc` + CI 覆盖率基线：本地标准后端实测 **35.5%**（9310 statements /
+  6008 missed，含 implant），初始门禁 `--fail-under=30`，上传 `coverage.xml` 留档；
+  后续只升不降。
+- CI 变更：Ubuntu 3.10（standard）与 3.12（standard + coverage）矩阵、新增
+  `python 3.12 pure crypto fallback` job（`YJ_CRYPTO_BACKEND=pure` 全量套件）、
+  Windows job 增加 `secret_scan`、SSOT check、`test_protocol_vectors`；
+  所有 job 增加 `secret_scan --tracked` 与 SSOT 校验。
+
+### P0-1 · ADR 0001 决策评审稿（仅文档）
+
+- `docs/adr/0001-crypto-migration.md` 增补 1.0.4 决策评审稿（状态 Proposed，待业主签字）：
+  - D1：推荐保持 `.NET Framework 4.0`，新套件走 Windows CNG `BCrypt` P/Invoke
+    （备选 .NET 8 单文件，代价是体积/运行时依赖）；
+  - D2：标准套件 `0x02` 推荐 ECDH P-256 + HKDF-SHA256 + AES-256-GCM
+    （Android API 21+/Windows CNG/Python cryptography 三端平台库原生覆盖）；
+  - D3：协议 v4 字段清单与 legacy 过渡窗口（1.0.x 保留 v2/v3，1.1.x 可关，
+    2.0.0 删除手写原语）。本批不改任何密码代码与线上字节。
+
+### 文档 / 版本
+
+- 版本 1.0.4；README 更新结构（`logs.py` / `errors.py` / `api/access.py`）、
+  7.9 日志与错误码、测试套件 25、CI/覆盖率门禁说明；
+- `docs/p0-audit.md` 增 1.0.4 完成表；`docs/tools-inventory.md` 新增。
+
+### 仍顺延
+
+- P0-1 编码（阻塞于 ADR 签字）；P1-1 `YjAgent.cs` 拆分、P1-2 Linux 轨拆分、
+  P1-3 数字后缀盘点清理；全部 P2。
+
 ## 1.0.3
 
 任务书第二批：**P0-6 拆分 `api.py`** 与 **P1-4 协议常量 SSOT**。只做结构调整

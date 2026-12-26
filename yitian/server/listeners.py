@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ..common.protocol import (FrameReader, Handshake, ProtocolError, envelope,
                                parse_envelope, session_id_for,
                                PROTO_VERSION, MSG_POLL, MSG_REGISTER, MSG_RELAY)
+from . import logs as yj_logs
 from .registry import Session
 
 
@@ -148,6 +149,10 @@ class TcpListener:
         sem = self._sem
         if sem is None or sem.locked():
             # 并发已满：直接关连接，不再为它分配处理任务。
+            yj_logs.get_logger("yitian.tcp").warning(
+                "TCP 并发已满，拒绝新连接（cap=%d）" % self.MAX_CONNS,
+                extra={"event_type": "conn.rejected", "component": "tcp",
+                       "cap": self.MAX_CONNS})
             try:
                 writer.close()
             except Exception:

@@ -12,6 +12,7 @@
     shares.py      一次性下载票据 + 一行命令（ShareMixin）
     ratelimit.py   登录失败限速与真实客户端 IP（LoginRateLimitMixin）
     operator.py    OperatorAPI：生命周期 / HTTP Handler / 鉴权分发 / WS 广播
+    access.py      请求级访问日志 + 管理面审计（AccessLogMixin，P1-5）
     router.py      _route：按路径把请求分发给各领域路由组
     routes_*.py    领域路由：core / tasks / builds / files / env / v2
 """

@@ -1,6 +1,6 @@
 # 倚天剑 · Yitian
 
-**版本 1.0.3** · 变更记录见 [CHANGELOG.md](CHANGELOG.md) · 许可证 [MIT](LICENSE)
+**版本 1.0.4** · 变更记录见 [CHANGELOG.md](CHANGELOG.md) · 许可证 [MIT](LICENSE)
 
 自研 C2（Command & Control）框架。一套 team server + 多传输植入体 + Web 控制台，
 服务端纯标准库（不装任何第三方包也能跑），植入体可编成 C# 原生 exe（加壳约 153 KB）、
@@ -1245,6 +1245,7 @@ yitian/
 │   ├── listeners.py        Tcp / Http / Dns / Relay 四种监听器
 │   ├── api/                REST + WebSocket + SOCKS5（1.0.3 拆包）
 │   │   ├── operator.py     OperatorAPI：生命周期 / Handler / 鉴权分发 / WS 广播
+│   │   ├── access.py       请求级访问日志 + 管理面审计（AccessLogMixin，1.0.4）
 │   │   ├── router.py       _route：按路径分发给各领域路由组
 │   │   ├── routes_*.py     core / tasks / builds / files / env / v2 六组路由
 │   │   ├── shares.py       一次性下载票据 + 一行命令 + 延迟删除（ShareMixin）
@@ -1261,15 +1262,18 @@ yitian/
 │   ├── bait.py             投递伪装（20 种文档图标 + 隐藏目录 + lnk）
 │   ├── lnk.py              手写 MS-SHLLINK
 │   ├── transfer.py         文件传输 / loot 管理
+│   ├── logs.py             结构化 JSON 日志 + 独立审计日志 + 全局脱敏（1.0.4）
+│   ├── errors.py           稳定错误码 ErrorCode + classify_error（1.0.4）
 │   ├── cli.py              命令行入口
 │   └── console.html        Web 控制台（单文件，无外部依赖）
 ├── implant/
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
 spec/                       协议单一事实来源 protocol.json + 黄金向量 test_vectors.json
-tests/                      20 个测试套件
+tests/                      25 个测试套件
 tools/                      运维与调试脚本
 tools/codegen/              gen_protocol.py：读 spec 生成三端协议常量（--check 给 CI）
+tools/local/                个人工作流/一次性脚本（.gitignore 忽略，只留本机；见 docs/tools-inventory.md）
 ```
 
 ## 7.6 tools/ 里的脚本
@@ -1281,20 +1285,18 @@ tools/codegen/              gen_protocol.py：读 spec 生成三端协议常量�
 | `build_cs.py` | C# 载荷构建；`remote=` 参数走跨机构建 |
 | `install_refs.py` | 在服务器上装 C# 编译依赖（mono / csc） |
 | `audit.py` / `xaudit.py` | 静态审计 |
-| `chk.py` | 运行时健康检查 |
+| `chk.py` | 控制台内联 JS 语法检查 + 重复函数 / 缺失 id 检查 |
 | `_env.py` | 环境变量读取（`need()` / `opt()`），漏填即 `SystemExit(2)` |
 | `_tri_check.py` | 三方一致性校验（本地 / GitHub / 服务器） |
-| `_tri_console.py` | 三方同步：提交推送 + 部署 |
-| `_gh_push.py` / `_gh_private.py` | GitHub 推送 / 私有库设置 |
-| `_gh_device.py` | GitHub device flow 授权 |
-| `_stat.py` | 统计代码行数、文件数 |
-| `_lint.py` / `_smoke.py` | 静态检查 / 冒烟测试 |
-| `_ui_check.py` / `_ui_shot.py` | 控制台页面元素检查 / 截图 |
+| `_tri_console.py` | `console.html` 三方一致性校验 |
+| `_publish_audit.py` | 发布前跟踪文件敏感串扫描 |
+| `secret_scan.py` | 敏感串 + 临时路径门禁（`--tracked` 给 CI，`--staged` 给 pre-commit；不回溯历史） |
 | `codegen/gen_protocol.py` | 协议 SSOT 代码生成：spec/protocol.json → Python / C# / Java 常量 + 测试向量；`--check` 校验同步 |
 
-> `_` 开头的是排查/验证用的一次性脚本，保留是为了下次遇到同类故障能直接复用。
-> 定位上线后静默掉线时优先看服务端日志与控制台事件流。
-> 两分钟能判断是没连上还是连上又死了。
+> `_env.py` / `_tri_check.py` / `_tri_console.py` 等带下划线的脚本是正式链路依赖，
+> 不要按前缀当成临时脚本。个人开发流与一次性排障脚本已移到 `tools/local/`
+>（已加入 `.gitignore`，只留本机），完整分类与理由见
+> [docs/tools-inventory.md](docs/tools-inventory.md)。提交前门禁见 `.pre-commit-config.yaml`。
 
 ---
 
@@ -1345,6 +1347,27 @@ python tools\codegen\gen_protocol.py --check  # CI/测试用：只校验不落�
 改协议常量的流程：只改 `spec/protocol.json` → 跑生成器 → 跑 `tests\test_protocol_ssot.py`
 与 `tests\test_cs_build.py` → 提交（生成文件一起入库）。`gen_protocol.py --check` 已接入
 GitHub Actions，手改生成文件或漏跑生成器会直接拦下。
+
+---
+
+## 7.9 结构化日志 / 审计 / 错误码（1.0.4）
+
+启动期的 `print("[*] ...")` 行保持原样（部署验收依赖 `加密后端` 等关键词）；
+运行期另走两条 JSON Lines 通道，默认写入数据目录的 `logs/`：
+
+| 文件 | 内容 | 字段 |
+|---|---|---|
+| `logs/server.jsonl` | 访问日志、连接拒绝告警、内部错误 | `ts / level / logger / event_type / message / trace_id / session_id / duration_ms` + 扩展（`http.access` 带 method/path/status/source_ip；`conn.rejected` 带 component/cap） |
+| `logs/audit.log` | 管理面操作审计 | `ts / actor / source_ip / action / target / result / trace_id / detail` |
+
+- 审计动作：`auth.login`、`task.create`、`task.extend`、`build.create`、`file.pull/push/grab/upload/share`、`intel.collect`、`deliver.create`、`pivot.set`、`session.remove`、`loot.delete`、`payload.delete`、`bait.delete`、`share.download`。
+- 全局脱敏：`mask_text` 处理 `token=` / `password=` / `secret=` / `authorization` / `cookie` 键值、`Bearer ...`、GitHub PAT、私钥块；启动时把 `api_token` / `api_password` / `_socks_pass` 登记为字面量密钥，Formatter 输出前统一替换为 `***`。
+- 两个文件均按 5MB × 3 轮转，权限 600（POSIX；systemd `UMask=0077` 兜底）。`log_dir` 可改目录，`log_stdout` / `YJ_LOG_STDOUT=1` 可同时输出 JSON 到 stdout。
+- 错误响应兼容：保留旧 `{"error": "..."}`，新增稳定 `error_code`（`yitian/server/errors.py` 的 `ErrorCode`）与 `trace_id`，响应头带 `X-Trace-Id`；`trace_id` 同时出现在对应 `http.access`、审计记录与 500 异常日志里。常见错误码：`ERR_AUTH_REQUIRED` / `ERR_AUTH_INVALID` / `ERR_AUTH_LOCKED` / `ERR_NOT_FOUND` / `ERR_PATH_FORBIDDEN` / `ERR_BODY_INVALID` / `ERR_BODY_TOO_LARGE` / `ERR_METHOD_NOT_ALLOWED` / `ERR_INTERNAL`。
+
+> 未调用 `configure_logging` 时（测试直接构造 TeamServer）logger 挂 NullHandler 不落盘、审计为 no-op；`cli serve` 启动时自动初始化并打印 `[*] 结构化日志: ...` 行。
+
+CI 门禁（1.0.4）：Ubuntu 3.10 / 3.12（`YJ_CRYPTO_BACKEND=standard`，3.12 带覆盖率）、独立 `pure fallback` job（`YJ_CRYPTO_BACKEND=pure` 全量套件）、Windows `csc.exe` 构建 + C# 向量对拍；所有 job 先跑 `secret_scan --tracked`、SSOT `--check`。覆盖率用 `.coveragerc` 采集（含 subprocess），初始门禁 `--fail-under=30`（本地基线 35.5%（1.0.4 实测），后续只升不降），`coverage.xml` 作为 artifact 留档。
 
 ---
 
@@ -1478,6 +1501,8 @@ python tests\test_e2e.py           # 端到端上线 + 任务往返
 | `http_uri_poll` | `/api/v1/status` | HTTP 轮询路径（伪装用） |
 | `http_uri_result` | `/api/v1/metrics` | HTTP 回传路径 |
 | `http_user_agent` | Chrome UA | HTTP 请求的 UA |
+| `log_dir` | `<数据目录>/logs` | 结构化日志与审计日志目录（1.0.4） |
+| `log_stdout` | `false` | 为 true 时同时把 JSON 日志打到 stdout（或环境变量 `YJ_LOG_STDOUT=1`） |
 
 改了配置必须重启服务端，Python 代码改动也一样。
 
@@ -1495,7 +1520,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 }
 ```
 
-20 个套件：
+25 个套件：
 
 | 套件 | 覆盖 |
 |---|---|
@@ -1519,6 +1544,11 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 | `test_config_validation` | 启动期配置校验：端口越界/冲突、token 过短、TLS 半配置、目录不可写均被拒；坏配置不落盘 |
 | `test_hardening_102` | 安全响应头 + CSP、host_label 去重、loot 真实路径拦截、HTTP/TCP 并发上限、启动日志脱敏 |
 | `test_protocol_ssot` | spec/protocol.json 与三端生成文件同步；sid/sid2/sid3/PSK/frame 黄金向量；javac 编译 ProtoGen/Proto/Crypto |
+| `test_protocol_vectors` | Java（javac/java）与 C#（Windows csc.exe）真实编译运行，对拍 spec/test_vectors.json 的 sid/sid3/psk/frame/常量 |
+| `test_api_boundaries` | api 包模块行数（告警 500 / 硬上限 650）、包内无循环导入、Mixin 组合与旧导入符号 |
+| `test_route_matrix` | 44 条路由 × 未授权 401 + error_code/trace_id + 安全头；404/OPTIONS/登录错误码 |
+| `test_semaphore_bounds` | BoundedSemaphore(2) 打满即拒、不新增线程、finally 归还、归还后可继续处理 |
+| `test_logging_audit` | JSON 行日志、审计字段、trace_id 串联、token/口令/SOCKS 密码脱敏、错误码、600 权限 |
 
 `test_multi_session` 值得单独说一句：它盖的是「同一份载荷投多台机器」
 这条主用法。同 NAT 双机、同机换 build、重连换 IP 三种场景都会让

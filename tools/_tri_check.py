@@ -41,6 +41,7 @@ FILES = [
     "yitian/server/api/__init__.py",
     "yitian/server/api/common.py",
     "yitian/server/api/operator.py",
+    "yitian/server/api/access.py",
     "yitian/server/api/router.py",
     "yitian/server/api/routes_core.py",
     "yitian/server/api/routes_tasks.py",

@@ -4,6 +4,8 @@ import os
 import threading
 from http.server import ThreadingHTTPServer
 
+from .. import logs as yj_logs
+
 
 class _ExclusiveHTTPServer(ThreadingHTTPServer):
     """HTTP 服务的端口复用策略。
@@ -33,6 +35,10 @@ class _ExclusiveHTTPServer(ThreadingHTTPServer):
 
     def process_request(self, request, client_address):
         if not self._req_slots.acquire(blocking=False):
+            yj_logs.get_logger("yitian.httpd").warning(
+                "HTTP 并发已满，拒绝新连接（cap=%d）" % self.request_cap,
+                extra={"event_type": "conn.rejected", "component": "httpd",
+                       "cap": self.request_cap})
             try:
                 self.shutdown_request(request)
             except Exception:

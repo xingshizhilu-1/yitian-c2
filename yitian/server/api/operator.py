@@ -25,6 +25,9 @@ from ...common import codec
 from ...common.protocol import MSG_STREAM, envelope, now_ms
 from http.server import BaseHTTPRequestHandler
 
+from .. import logs as yj_logs
+from ..errors import classify_error
+from .access import AccessLogMixin
 from .common import BodyError, SERVER_DIR, _ct_eq, _jsonable
 from .httpd import _ExclusiveHTTPServer
 from .ratelimit import LoginRateLimitMixin
@@ -33,7 +36,7 @@ from .shares import ShareMixin
 from .websocket import WsReader, ws_accept_key, ws_encode
 
 
-class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
+class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
     def __init__(self, server):
         self.server = server
         self.cfg = server.cfg
@@ -145,6 +148,8 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("X-Frame-Options", "SAMEORIGIN")
                 self.send_header("Referrer-Policy", "no-referrer")
+                if getattr(self, "_trace_id", None):
+                    self.send_header("X-Trace-Id", self._trace_id)
                 BaseHTTPRequestHandler.end_headers(self)
 
             # ---------------------------------------------------- 工具 --
@@ -178,6 +183,12 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
                                  "Content-Disposition, Content-Length")
 
             def _send(self, code, body, ctype="application/json"):
+                self._last_status = code
+                # 错误响应保留旧字段 error，新增稳定 error_code 与 trace_id。
+                if isinstance(body, dict) and code >= 400 and "error" in body:
+                    body = dict(body)
+                    body.setdefault("error_code", classify_error(code, body.get("error")))
+                    body.setdefault("trace_id", getattr(self, "_trace_id", "") or "-")
                 if isinstance(body, (dict, list)):
                     body = json.dumps(body, ensure_ascii=False).encode()
                 elif isinstance(body, str):
@@ -226,6 +237,7 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
                 返回 True 表示字节已完整写出，False 表示客户端断了。
                 调用方可以据此决定「要不要排期删除服务端副本」。
                 """
+                self._last_status = 200
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Content-Length", str(len(blob)))
@@ -297,6 +309,7 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
                             else:
                                 partial = True
                     if m is None:
+                        self._last_status = 416
                         self.send_response(416)
                         self.send_header("Content-Range", "bytes */%d" % total)
                         self.send_header("Content-Length", "0")
@@ -305,6 +318,7 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
                         return False
 
                 length = end - start + 1 if total > 0 else 0
+                self._last_status = 206 if partial else 200
                 self.send_response(206 if partial else 200)
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Content-Length", str(length))
@@ -365,6 +379,7 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
                 if n < 0:
                     raise BodyError(400, "Content-Length 非法: %r" % raw_len)
                 if n == 0:
+                    self._audit_body = {}
                     return {}
                 if n > self._MAX_BODY:
                     # 不读、直接拒。调用方必须 close_connection，
@@ -377,9 +392,12 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
                     raise BodyError(400, "请求体不完整（收到 %d / 声明 %d）"
                                     % (len(raw), n))
                 try:
-                    return json.loads(raw.decode("utf-8"))
+                    data = json.loads(raw.decode("utf-8"))
                 except Exception as exc:
                     raise BodyError(400, "JSON 解析失败: %s" % exc)
+                if isinstance(data, dict):
+                    self._audit_body = data
+                return data
 
             # ---------------------------------------------------- 路由 --
             def do_GET(self):
@@ -416,7 +434,7 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
         if self._httpd:
             self._httpd.shutdown()
 
-    def dispatch(self, h, method):
+    def _dispatch(self, h, method):
         url = urllib.parse.urlparse(h.path)
         path = url.path.rstrip("/") or "/"
         qs = urllib.parse.parse_qs(url.query)
@@ -528,6 +546,9 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
         except KeyError as exc:
             return h._send(404, {"error": str(exc)})
         except Exception as exc:
+            yj_logs.get_logger("yitian.api").error(
+                "router internal error: %s: %s" % (type(exc).__name__, exc),
+                extra={"event_type": "http.error", "trace_id": getattr(h, "_trace_id", "")})
             return h._send(500, {"error": "%s: %s" % (type(exc).__name__, exc)})
 
     # ------------------------------------------------------------ 控制台 --
@@ -537,6 +558,7 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
             return h._send(404, {"error": "console.html 缺失"})
         with open(p, "rb") as fh:
             body = fh.read()
+        h._last_status = 200
         h.send_response(200)
         h.send_header("Content-Type", "text/html; charset=utf-8")
         h.send_header("Content-Length", str(len(body)))
@@ -556,6 +578,7 @@ class OperatorAPI(ShareMixin, LoginRateLimitMixin, RouterMixin):
         if not _ct_eq(tok, self.token):
             return h._send(401, {"error": "未授权"})
 
+        h._last_status = 101
         h.send_response(101, "Switching Protocols")
         h.send_header("Upgrade", "websocket")
         h.send_header("Connection", "Upgrade")

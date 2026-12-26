@@ -1,7 +1,16 @@
-# P0 任务书逐项核对（1.0.2）
+# P0/P1 任务书逐项核对（1.0.2 – 1.0.4）
 
 > 任务书基于静态梳理，部分结论与代码现状不符。这里逐项记录 1.0.2 的
 > 实际改动、已存在的能力与顺延项，避免「按书改完」与「线上真实状态」脱节。
+
+## 1.0.4 新增完成（按《p0剩余项-gemini分析》批次）
+
+| 编号 | 任务书要求 | 实际状态 |
+|---|---|---|
+| P0-4 | tools/ 分类治理（不做历史凭据清理） | **已完成**：按引用关系三分类，清单见 `docs/tools-inventory.md`；A 类 13 个正式工具保留（`_env.py` / `_tri_check.py` / `_tri_console.py` / `_publish_audit.py` / `build_cs.py` / `deploy_srv.py` / `verify_deploy.py` / `install_refs.py` / `audit.py` / `xaudit.py` / `chk.py` / `secret_scan.py` / `codegen/gen_protocol.py`）；B 类 17 个个人/一次性脚本移入 `tools/local/` 并被 `.gitignore` 忽略（已 `git rm --cached`，本机仍可用）；C 类无删除。新增 `secret_scan.py --tracked/--staged`、`.pre-commit-config.yaml`，CI 三 job 均跑 `--tracked`。**未触碰 git 历史** |
+| P1-6 | CI 自动化测试与覆盖率门禁 + 残余验证 | **已完成**：新增 5 套件（20→25）——`test_api_boundaries`（行数告警 500/硬上限 650 + 无循环导入 + Mixin 组合）、`test_route_matrix`（44 条路由未授权 401 + error_code/trace_id + 安全头矩阵）、`test_semaphore_bounds`（cap=2 打满即拒、不增线程、finally 归还、归还后可服务）、`test_protocol_vectors`（Java javac/java 与 C# csc.exe 真实编译运行消费 spec/test_vectors.json）、`test_logging_audit`；`.coveragerc` + `coverage run` 子进程采集；本地标准后端基线 **35.5%**（9310/6008），CI 门禁 `--fail-under=30` 并上传 `coverage.xml`；CI 增加 pure-fallback job、Ubuntu 3.10/3.12 矩阵、Windows C# 向量对拍；分支保护在推送后启用（见交付说明） |
+| P1-5 | 结构化 JSON 日志 / 审计 / 脱敏 / 错误码与 trace_id | **已完成**：`yitian/server/logs.py`（`server.jsonl` + `audit.log`，5MB×3 轮转、600 权限、JSON Lines、全局 `mask_text` + `register_secret`）；`errors.py`（`ErrorCode` / `classify_error`）；API 错误保留 `error` 并新增 `error_code` / `trace_id` 与 `X-Trace-Id` 响应头；`api/access.py`（AccessLogMixin）为每个请求分配 trace 并写 `http.access`，管理面写审计（auth.login / task.create / build.create / file.* / intel.collect / deliver.create / pivot.set / *.delete / share.download）；`httpd.py`/`listeners.py` 并发拒绝写 `conn.rejected`；`cli serve` 初始化日志（启动 `print` 行与 `加密后端` 关键词保持不变）；`log_dir`/`log_stdout`/`YJ_LOG_STDOUT` 开关；`tests/test_logging_audit.py` 覆盖 |
+| P0-1 决策 | ADR 0001 定稿（仅文档） | **评审稿已写入，状态 Proposed，待业主签字**：D1 推荐保持 .NET Framework 4.0 + Windows CNG BCrypt P/Invoke（备选 .NET 8 单文件）；D2 标准套件 `0x02` 推荐 ECDH P-256 + HKDF-SHA256 + AES-256-GCM；D3 protocol v4 字段清单与 legacy 过渡窗口（1.0.x 保留 v2/v3、1.1.x 可关、2.0.0 删除手写原语）。本批不改任何密码代码/线上字节 |
 
 ## 1.0.3 新增完成
 
@@ -38,13 +47,13 @@
 
 ## 顺延（P1 / P2）
 
-P1-1 `YjAgent.cs` 拆分、P1-2 Linux 轨拆分、P1-3 数字后缀清理、
-P1-5 结构化 JSON 日志与审计日志、P1-6 更细的覆盖率/分支保护、P2 依赖锁定/文档体系/语义化发布/次级模块拆分/
-压测基线/复杂度卡点：均未在 1.0.2 实施，按任务书顺序留待后续版本。
+P1-1 `YjAgent.cs` 拆分、P1-2 Linux 轨拆分、P1-3 数字后缀清理、P0-1 三端编码
+（需 ADR 签字）；P2 依赖锁定/文档体系/语义化发布/次级模块拆分/压测基线/复杂度卡点。
 
 ## 验证方式
 
-- 本地：`python tests/_runall.py`（1.0.3 为 20 套件；纯实现与 cryptography 后端各跑一遍）。
+- 本地：`python tests/_runall.py`（1.0.4 为 25 套件；`YJ_CRYPTO_BACKEND=standard` 与 `pure` 各跑一遍）。
 - 协议 SSOT：`python tools/codegen/gen_protocol.py --check`。
+- 门禁：`python tools/secret_scan.py --tracked`；覆盖率：见 `.coveragerc` 与 CI `coverage.xml`。
 - 部署后：`python tools/_tri_check.py`、`python tools/deploy_srv.py --status`、
   `/api/v2/state`、`/console` 响应头与启动日志 `加密后端` 行。

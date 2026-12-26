@@ -101,7 +101,7 @@ def _readme_declared():
     return int(m.group(1)), int(m.group(2))
 
 
-# 实测：1.0.3 参考构建（Windows csc.exe / CPython 3.12），C# 加壳 157184 字节、
+# 实测：1.0.4 参考构建（载荷相关源码未变，沿用 1.0.3 实测）（Windows csc.exe / CPython 3.12），C# 加壳 157184 字节、
 # 裸 361472 字节；Linux 单文件 81575 字节；APK 37260 字节（历史实测，
 # 本轮环境无 Android SDK，未重建）。
 # C# 值来自 tests/test_cs_build.py 的真实 csc 编译产物

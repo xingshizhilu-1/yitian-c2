@@ -95,6 +95,15 @@ def cmd_serve(args):
     print("[*] 配置: %s" % cfg.path)
     print("[*] 加密后端: %s" % ("cryptography(OpenSSL)" if CRYPTO_BACKEND == "standard"
                                   else "pure-python（零依赖兜底）"))
+    # P1-5：结构化 JSON 日志 + 独立审计日志（启动期 print 保持原样不动）。
+    try:
+        from . import logs as _yj_logs
+        _log_dir = _yj_logs.configure_logging(
+            cfg, secrets_list=[cfg.get("api_token"), cfg.get("api_password"),
+                               cfg.get("_socks_pass")])
+        print("[*] 结构化日志: %s（server.jsonl / audit.log）" % _log_dir)
+    except Exception as exc:
+        print("[!] 结构化日志初始化失败（继续以原有输出运行）: %s" % exc)
 
     # 启动时把 DB 里残留的 alive=1 全部抹成 0。
     #

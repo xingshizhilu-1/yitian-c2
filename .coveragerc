@@ -1,0 +1,12 @@
+[run]
+source = yitian
+parallel = true
+concurrency = thread
+
+[report]
+show_missing = false
+skip_empty = true
+precision = 1
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:

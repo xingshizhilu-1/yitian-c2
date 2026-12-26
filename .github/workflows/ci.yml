@@ -23,9 +23,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install optional test dependencies
-        run: python -m pip install --upgrade pip cryptography pillow python-pptx
+        run: python -m pip install --upgrade pip cryptography pillow python-pptx coverage
       - name: Byte-compile
         run: python -m compileall -q yitian tools tests
+      - name: Secret / temp-path gate
+        run: python tools/secret_scan.py --tracked
       - name: Protocol SSOT check
         run: python tools/codegen/gen_protocol.py --check
       - name: Compile Java protocol classes
@@ -35,9 +37,51 @@ jobs:
             yitian/android/java/yj/ProtoGen.java \
             yitian/android/java/yj/Crypto.java \
             yitian/android/java/yj/Proto.java
-      - name: Run Python test suites
+      - name: Run Python test suites (3.10, standard backend)
+        if: matrix.python-version == '3.10'
         env:
+          PYTHONUTF8: "1"
           YJ_SKIP_TESTS: test_cs_build.py
+          YJ_CRYPTO_BACKEND: standard
+        run: python tests/_runall.py
+      - name: Run Python test suites with coverage (3.12, standard backend)
+        if: matrix.python-version == '3.12'
+        env:
+          PYTHONUTF8: "1"
+          YJ_SKIP_TESTS: test_cs_build.py
+          YJ_CRYPTO_BACKEND: standard
+          COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc
+        run: |
+          mkdir -p "$RUNNER_TEMP/covboot"
+          printf 'import coverage\ncoverage.process_startup()\n' > "$RUNNER_TEMP/covboot/sitecustomize.py"
+          export PYTHONPATH="$RUNNER_TEMP/covboot:$PYTHONPATH"
+          python -m coverage run --parallel-mode tests/_runall.py
+          python -m coverage combine
+          python -m coverage report --fail-under=30
+          python -m coverage xml -o coverage.xml
+      - name: Upload coverage report
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: error
+
+  python-pure-fallback:
+    name: python 3.12 pure crypto fallback
+    runs-on: ubuntu-latest
+    env:
+      PYTHONUTF8: "1"
+      YJ_CRYPTO_BACKEND: pure
+      YJ_SKIP_TESTS: test_cs_build.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install optional test dependencies
+        run: python -m pip install --upgrade pip cryptography pillow python-pptx
+      - name: Run Python test suites (pure backend)
         run: python tests/_runall.py
 
   windows-cs-build:
@@ -53,7 +97,11 @@ jobs:
           python-version: "3.12"
       - name: Install test dependencies
         run: python -m pip install cryptography pillow python-pptx
+      - name: Secret / temp-path gate
+        run: python tools/secret_scan.py --tracked
       - name: Protocol SSOT check
         run: python tools/codegen/gen_protocol.py --check
       - name: Build C# payload with real csc.exe
         run: python tests/test_cs_build.py
+      - name: C# golden test vectors (compile + run)
+        run: python tests/test_protocol_vectors.py
