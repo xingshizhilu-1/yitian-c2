@@ -303,6 +303,11 @@ namespace Yj
                 ack["seq"] = seq;
                 SendEvent(ack);
             }
+            else if (action == "update")
+            {
+                var th = Evasion.Bg(delegate () { HandleUpdateCommand(body); }, "yj-up");
+                th.Start();
+            }
         }
 
         void RequestReconnect()
@@ -465,6 +470,7 @@ namespace Yj
             caps.Add("pty");
             caps.Add("rhythm");
             caps.Add("xfer");
+            caps.Add("update");
             d["caps"] = caps;
             Rhythm r = CurrentRhythm;
             d["rhythm"] = r.Snapshot();
@@ -480,6 +486,7 @@ namespace Yj
                 es["port"] = (long)ep.Port;
             }
             d["endpoint"] = es;
+            if (!string.IsNullOrEmpty(Program.UpdatedFrom)) d["updated_from"] = Program.UpdatedFrom;
             return d;
         }
     }

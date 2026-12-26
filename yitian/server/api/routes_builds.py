@@ -37,6 +37,9 @@ class BuildRoutesMixin:
             # 文件也能跑，就是永远不上线，排查时最容易走错方向。
             if not (body.get("host") or "").strip():
                 body["host"] = srv.cfg.get("default_payload_host") or ""
+            reuse_err = self._apply_reuse_build(srv, body)
+            if reuse_err:
+                return h._send(404, {"error": reuse_err})
             lang = (body.get("lang") or "cs").lower()
             if lang == "cs":
                 from ..cs_builder import build_cs
@@ -74,3 +77,28 @@ class BuildRoutesMixin:
             # 产出一个后缀与预期不符的文件。
             return h._send(400, {"error": "未知 lang=%s，可选 cs / linux / apk"
                                           % lang})
+
+    @staticmethod
+    def _apply_reuse_build(srv, body):
+        """F1：reuse_build=旧 build hex 或 name → 复用 build_id/build_token。"""
+        rb = str(body.pop("reuse_build", "") or "").strip()
+        if not rb:
+            return ""
+        rec = srv.store.get_build(rb.lower()) if len(rb) == 32 else None
+        if rec is None:
+            stem = os.path.splitext(os.path.basename(rb.replace("\\", "/")))[0]
+            for b in srv.store.list_builds():
+                if b.get("name") in (rb, stem):
+                    rec = b
+                    break
+        if rec is None:
+            return "reuse_build 不存在: %s" % rb
+        try:
+            meta = json.loads(rec.get("meta") or "{}")
+            body["build_id"] = bytes.fromhex(str(rec.get("id") or ""))
+            body["build_token"] = bytes.fromhex(str(meta.get("build_token") or ""))
+            if len(body["build_id"]) != 16 or len(body["build_token"]) != 32:
+                return "旧 build 身份字段长度非法"
+        except Exception:
+            return "旧 build 身份信息损坏"
+        return ""

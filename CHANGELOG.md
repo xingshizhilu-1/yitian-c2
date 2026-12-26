@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.2.3
+
+- **F1 热更新（服务端 + C# 轨道）**：`POST /api/builds` 支持 `reuse_build`（旧 build hex 或 name）复用同一 `build_id/build_token` 重建新包；新增 `server/updates.py`（HKDF `yitian-update-v1` 派生更新密钥、manifest HMAC-SHA256、`/u/<ticket>` 1 小时可重复下载票据、状态跟踪）与 `api/routes_update.py`（`POST/GET /api/update`、`GET /api/update/<id>`、免鉴权 `/u/<ticket>`）。C# 新增 `YjUpdate.cs` 和 `YjProgram` `/update <target> <oldpid> <uid>` 中继：上报 `update` cap、验签/大小/sha256 校验、15s 超时与 1/3/5s 重试下载、目标同目录 `.yj_upd_*.part`、备份 `.yjbak`、写 `target.new` 后由新进程等旧 PID 退出复制替换并重启，REGISTER 携带 `updated_from` 标记 done。`tests/test_update.py` 验证 Windows 真 C# 同会话升级、复用身份、篡改验签失败、过期票据、旧载荷 409。**未做**：Python 载荷热更新、Android 热更新、inband `update_chunk` 备选模式。当前 40 套件。
+
 ## 1.2.2
 
 - **F5 分块传输 / 断点续传 / gzip（服务端 + Python/C# 轨道）**：新增 `server/xfer.py`+`xfer_types.py`、`api/routes_xfer.py`（`/api/xfer/get|put|cancel|list|status`）；`MSG_STREAM` 新增 `kind=xfer` 的 open/meta/chunk/ack/end/done/resume/cancel 状态机，64KB 默认分块、逐块 CRC32+长度校验、gzip 压缩（不可压缩块回退 raw）、stop-and-wait ack、rate_kbps 限速、GET 落 `loot/.xfer` 临时文件校验后原子移入 loot、PUT 写目标 `.yjpart.<id>` 校验后原子落盘、失败/取消清理、连接重连 `resume(next_offset)`。C# 新增 `YjXfer.cs`（GZipStream+CRC32+FileStream），Python 新增 `implant/xfer.py`（POSIX/Windows 通用），上报 `xfer` cap 并加入打包清单；旧 `download/upload` 命令保持不变。新增 `tests/test_xfer.py`（Windows C# / Linux Python E2E；当前 39 套件）。说明：传输持久化状态文件已写入 `.xfer/*.json`/`.yjpart.*.json`，服务端进程重启后的自动恢复尚未实现（连接级重连续传已支持）。

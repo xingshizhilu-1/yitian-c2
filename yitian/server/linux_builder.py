@@ -345,7 +345,7 @@ main()
 
 _ALLOWED = ("name", "host", "port", "transport", "mode", "sleep", "jitter", "endpoints",
             "uri_poll", "uri_result", "user_agent", "dns_domain", "parent",
-            "kill_date", "debug", "build_token", "resolver", "resolver_port",
+            "kill_date", "debug", "build_id", "build_token", "resolver", "resolver_port",
             "relay_port", "autopersist", "autohide", "persist_method")
 
 

@@ -8,8 +8,11 @@ def dispatch_event(srv, sess, body):
     if ev == "config_ack":
         handle_config_ack(srv, sess, body)
         return
+    if ev == "update_status":
+        srv.updates.on_event(sess, body)
+        return
     if ev in ("rhythm_state", "xfer_status", "profile", "ops_plan_report",
-              "deaddrop_state", "update_status", "wake_ack"):
+              "deaddrop_state", "wake_ack"):
         srv.registry.publish("payload_event", {
             "session_id": sess.id, "event": ev,
             "data": {k: v for k, v in body.items() if k != "event"}})

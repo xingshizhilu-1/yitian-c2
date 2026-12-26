@@ -21,6 +21,7 @@ namespace Yj
         /// <summary>单实例 Mutex 句柄。AutoReside 迁移前必须先把它放掉，
         /// 否则隐藏副本启动时抢不到锁会直接退出。</summary>
         public static Mutex Instance = null;
+        internal static string UpdatedFrom = "";
 
         // ------------------------------------------------------------ 看门狗 --
         // 两层看门狗，解决两类不同的掉线：
@@ -46,6 +47,60 @@ namespace Yj
             for (int i = 0; i < args.Length; i++)
                 if (args[i] != null && string.Equals(args[i], WdArg, StringComparison.Ordinal))
                     return true;
+            return false;
+        }
+
+        /// <summary>F1：识别 /updated_from 标记；/update 模式先等旧进程退出再原子替换目标 exe。</summary>
+        static bool HandleUpdateArgs(string[] args)
+        {
+            if (args == null) return false;
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == "/updated_from" && args[i + 1].Length > 0)
+                    UpdatedFrom = args[i + 1];
+            if (args.Length < 3 || args[0] != "/update") return false;
+            string target = args[1];
+            int oldPid = 0;
+            int.TryParse(args[2], out oldPid);
+            string uid = args.Length > 3 ? args[3] : "";
+            try
+            {
+                if (oldPid > 0)
+                {
+                    Process old = null;
+                    try { old = Process.GetProcessById(oldPid); }
+                    catch (Exception) { }
+                    if (old != null) { try { old.WaitForExit(15000); } catch (Exception) { } }
+                }
+            }
+            catch (Exception) { }
+            try { if (File.Exists(target)) File.Copy(target, target + ".yjbak", true); }
+            catch (Exception) { }
+            string self = Util.SelfPath();
+            bool copied = false;
+            for (int i = 0; i < 50 && !copied; i++)
+            {
+                try { File.Copy(self, target, true); copied = true; }
+                catch (Exception) { Thread.Sleep(300); }
+            }
+            if (copied)
+            {
+                try
+                {
+                    string a = uid.Length > 0 ? "/updated_from \"" + uid + "\"" : "";
+                    var psi = new ProcessStartInfo(target, a);
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    try { psi.WorkingDirectory = Path.GetDirectoryName(target); } catch (Exception) { }
+                    Process p = Process.Start(psi);
+                    if (p != null) return true;
+                }
+                catch (Exception ex)
+                {
+                    if (Cfg.Debug) { try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "yj_cs.log"), "update restart target: " + ex.Message + "\r\n"); } catch (Exception) { } }
+                }
+            }
+            // 复制/拉起失败：以 target.new 继续运行并上报 updated_from，至少保持在线。
+            if (uid.Length > 0) UpdatedFrom = uid;
             return false;
         }
 
@@ -287,6 +342,7 @@ namespace Yj
         [STAThread]
         public static void Main(string[] args)
         {
+            if (HandleUpdateArgs(args)) return;
             // 看门狗模式：/wd。由主进程跑起来之后自己拉起，只做一件事：
             // 盯着「本 build 是否还有活实例」，没有就把同一份文件重新拉起来。
             //

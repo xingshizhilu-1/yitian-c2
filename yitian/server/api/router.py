@@ -14,6 +14,7 @@ from .routes_ops import OpsRoutesMixin
 from .routes_bootstrap import BootstrapRoutesMixin
 from .routes_term import TermRoutesMixin
 from .routes_xfer import XferRoutesMixin
+from .routes_update import UpdateRoutesMixin
 
 
 def _p_ops(method, path):
@@ -51,6 +52,10 @@ def _p_xfer(method, path):
     return path == "/api/xfer" or path.startswith("/api/xfer/")
 
 
+def _p_update(method, path):
+    return path == "/api/update" or path.startswith("/api/update/")
+
+
 def _p_files(method, path):
     if (path in ("/api/loot", "/api/payloads")
             or path.startswith("/api/loot/")
@@ -79,7 +84,8 @@ def _p_v2(method, path):
 
 class RouterMixin(CoreRoutesMixin, TaskRoutesMixin, BuildRoutesMixin,
                   FileRoutesMixin, EnvRoutesMixin, V2RoutesMixin, OpsRoutesMixin,
-                  BootstrapRoutesMixin, TermRoutesMixin, XferRoutesMixin):
+                  BootstrapRoutesMixin, TermRoutesMixin, XferRoutesMixin,
+                  UpdateRoutesMixin):
     _ROUTE_TABLE = (
         (_p_ops, "_route_ops"),
         (_p_core, "_route_core"),
@@ -87,6 +93,7 @@ class RouterMixin(CoreRoutesMixin, TaskRoutesMixin, BuildRoutesMixin,
         (_p_bootstrap, "_route_bootstrap"),
         (_p_term, "_route_term"),
         (_p_xfer, "_route_xfer"),
+        (_p_update, "_route_update"),
         (_p_builds, "_route_builds"),
         (_p_files, "_route_files"),
         (_p_env, "_route_env"),

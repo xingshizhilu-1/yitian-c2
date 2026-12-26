@@ -48,6 +48,8 @@ class TeamServer:
         self.terms = TermManager(self)
         from .xfer import XferManager
         self.xfers = XferManager(self)
+        from .updates import UpdateManager
+        self.updates = UpdateManager(self)
         self._key_lock = threading.Lock()
         self.server_priv, self.server_pub = self._load_or_create_keypair()
         self.server_p256_priv, self.server_p256_pub = load_or_create_p256_key(os.path.join(os.path.dirname(self.cfg.path), "server_p256.key"))
@@ -392,6 +394,7 @@ class TeamServer:
                        (sess.username, sess.hostname, sess.os, sess.arch))
         self.registry.publish("session_update", sess.info())
         self.xfers.on_session_ready(sess)
+        self.updates.on_register(sess, body)
 
     def _note_beat(self, sess: Session, body: dict):
         nxt = body.get("next")

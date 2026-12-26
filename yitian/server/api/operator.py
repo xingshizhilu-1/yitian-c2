@@ -523,6 +523,8 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
             return self._handle_dl(h, method, path)
         if path.startswith("/b/"):
             return self._handle_bootstrap_download(h, method, path)
+        if path.startswith("/u/"):
+            return self._handle_update_download(h, method, path)
 
         if not h._auth():
             # 浏览器里 <a download> / <img src> 无法附加 Authorization 头，

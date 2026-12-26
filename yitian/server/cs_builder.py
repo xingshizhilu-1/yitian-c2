@@ -190,7 +190,7 @@ def build_cs(server, spec_dict, spec_obj=None):
             k: v for k, v in spec_dict.items()
             if k in ("name", "host", "port", "transport", "mode", "sleep", "jitter",
                      "uri_poll", "uri_result", "user_agent", "kill_date", "debug",
-                     "build_token", "autopersist", "autohide", "persist_method",
+                     "build_id", "build_token", "autopersist", "autohide", "persist_method",
                      "icon", "console", "evasion", "evasion_strict", "pack",
                      "auto_ops", "auto_ops_level", "endpoints")})
 
@@ -263,7 +263,8 @@ def build_cs(server, spec_dict, spec_obj=None):
             os.path.join(CS_DIR, "YjJson.cs"),
             os.path.join(CS_DIR, "YjAgentRuntime.cs"),
             os.path.join(CS_DIR, "YjTerm.cs"),
-            os.path.join(CS_DIR, "YjXfer.cs")] + [
+            os.path.join(CS_DIR, "YjXfer.cs"),
+            os.path.join(CS_DIR, "YjUpdate.cs")] + [
             os.path.join(CS_DIR, n) for n in (
                 "YjTransport.cs", "YjUtil.cs", "YjAgentIo.cs", "YjProgram.cs",
                 "YjExecutorCore.cs", "YjExecutorPersist.cs", "YjExecutorUsb.cs",
