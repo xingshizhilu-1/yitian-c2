@@ -50,6 +50,7 @@ public final class ProtoGen {
     public static final int MSG_ERROR = 9;
     public static final int MSG_CONTROL = 10;
     public static final int MSG_RELAY = 11;
+    public static final int MSG_EVENT = 12;
     public static final int TASK_QUEUED = 0;
     public static final int TASK_SENT = 1;
     public static final int TASK_DONE = 2;

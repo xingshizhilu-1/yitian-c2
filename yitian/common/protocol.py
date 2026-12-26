@@ -36,7 +36,6 @@ from . import protocol_gen as _gen
 from . import protocol_v4 as _v4
 from .purecrypto import (AEADError, aead_open, aead_seal, hkdf_sha256,
                          hmac_sha256, sha256, x25519, x25519_keypair)
-
 # ------------------------------------------------------------------ 常量 ----
 # 协议的 MAGIC / 版本 / 长度上限 / 信息串 / 消息类型 / 任务状态全部来自
 # spec/protocol.json 生成的 protocol_gen.py（P1-4 SSOT）。这里保留旧名字作为
@@ -74,6 +73,7 @@ MSG_STREAM = _gen.MSG_STREAM                # 双向流（shell / SOCKS / 转发
 MSG_ERROR = _gen.MSG_ERROR
 MSG_CONTROL = _gen.MSG_CONTROL              # sleep 调整 / 自毁 / 转发注册
 MSG_RELAY = _gen.MSG_RELAY                  # P2P：内层帧封装
+MSG_EVENT = _gen.MSG_EVENT                  # 植入体异步事件（回执/进度）
 
 # ------------------------------------------------------------------ 任务状态
 TASK_QUEUED = _gen.TASK_QUEUED

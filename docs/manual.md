@@ -1568,7 +1568,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 }
 ```
 
-33 个套件：
+34 个套件：
 
 | 套件 | 覆盖 |
 |---|---|
@@ -1602,6 +1602,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 | `test_listeners_unit` | listeners 包 read_hello v2/v3/v4 回显与坏魔数/未知版本拒绝、_b32/_unb32 往返 |
 | `test_cli_commands_unit` | cli_commands 纯辅助函数、argparse --help 构建、旧导入符号保持 |
 | `test_implant_units` | implant 拆分模块门面导出、identity/ops/executor 纯函数路径 |
+| `test_rhythm_hotcfg` | F3 节律模式/空闲退避/活跃时段/门控；F9 状态 HMAC 与 hotcfg 校验/幂等/持久化 |
 | `test_architecture` | 分层依赖方向与模块级循环检测（arch_check.py）；合成环识别自检 |
 | `test_quality_gate` | 质量棘轮门禁当前通过、基线存在、超复杂函数可被识别 |
 | `test_protocol_v4` | 协议 v4：P-256/HKDF/AES-GCM 原语、v4 握手与通道（重放/篡改）、Python 载荷 v4 E2E、Java/C# 跨语言向量对拍 |

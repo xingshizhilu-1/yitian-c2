@@ -83,6 +83,7 @@ class Session:
         self.pending_http = {}        # task_id -> 累积的输出
         self.streams = {}             # stream_id -> 回调
         self.meta = {}
+        self.next_beat_s = 0.0
         self.lock = threading.Lock()
         # 通道串行锁（可重入）。
         #
@@ -95,6 +96,13 @@ class Session:
         # 那些路径自己也会拿 sess.lock（另一把锁），而 relay 内层信封会
         # 递归调 handle，嵌套获取必须可重入。
         self.io_lock = threading.RLock()
+
+    def caps(self):
+        from .meta import parse_caps
+        return parse_caps((self.meta or {}).get("caps"))
+
+    def has_cap(self, name):
+        return name in self.caps()
 
     def info(self):
         return {
@@ -394,6 +402,9 @@ class Registry:
                 # 仍是 ESTABLISHED 但对端几分钟不发一个字节。这种静默绝大多数
                 # 可自愈，紧窗口会直接判死并主动 close。
                 limit = max(base, period * 6, TCP_QUIET_FLOOR, tcp_timeout or 0)
+            nb = float(getattr(s, "next_beat_s", 0) or 0)
+            if nb >= 1:
+                limit = max(limit, max(180.0, 3.0 * nb + 60.0))
             silent = now - s.last_seen
             if s.alive:
                 if silent > limit * 1000:

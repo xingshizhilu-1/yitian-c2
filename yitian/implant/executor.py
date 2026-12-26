@@ -341,8 +341,8 @@ class Executor:
         emit(_render_help(topic).encode(), eof=True)
 
     def _cmd_sleep(self, args, emit):
-        emit(json.dumps({"sleep": args.get("sleep", 5),
-                         "jitter": args.get("jitter", 20)}).encode(), eof=True)
+        from .hotcfg import cmd_sleep as _sleep_cmd
+        emit(json.dumps(_sleep_cmd(getattr(self, "_agent", None), args)).encode(), eof=True)
 
     def _cmd_selfdestruct(self, args, emit):
         try:

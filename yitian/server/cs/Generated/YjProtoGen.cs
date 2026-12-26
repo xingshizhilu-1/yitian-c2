@@ -55,6 +55,7 @@ namespace Yj
         public const int MSG_ERROR = 9;
         public const int MSG_CONTROL = 10;
         public const int MSG_RELAY = 11;
+        public const int MSG_EVENT = 12;
         public const int TASK_QUEUED = 0;
         public const int TASK_SENT = 1;
         public const int TASK_DONE = 2;

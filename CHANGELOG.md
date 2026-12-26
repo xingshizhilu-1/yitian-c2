@@ -13,6 +13,17 @@
   含基准附录）+ `docs/api-v2.md` + `docs/architecture.md`（合并 ADR 0001/0002）。
 - 120s 基准结果移至 `tests/bench/results/1.0.8_120s.json`；`quality_gate.py` 版本口径检查改读
   `docs/manual.md` 与 `docs/architecture.md`。版本号保持 1.1.2。
+- **载荷增强（F9/F3 地基，Python + 服务端）**：`spec/protocol.json` 新增 `MSG_EVENT=12`（三端生成物同步）；
+  Session `caps()`/`next_beat_s` + meta 统一 JSON（16KB、兼容旧 `str(dict)` 恢复）；`core` 新增
+  `send_control`、`MSG_EVENT`/`MSG_CONTROL` 分派与 `_note_beat`，`_restore_sessions`/relay 分支外移保持复杂度门禁；
+  新增 `server/events.py`、`meta.py`、`relay_route.py`、`api/routes_ops.py`（`GET/PATCH /api/sessions/<id>/config`、
+  `POST /api/sessions/<id>/wake`，无 `hotcfg` cap 返回 409）；路由改表驱动。
+  Python：新增 `implant/rhythm.py`（upper/two_sided/gaussian、空闲退避、活跃时段含跨午夜、用户/电源门控）、
+  `state.py`（HMAC 状态覆盖）、`hotcfg.py`（校验/应用/持久化/config_ack）、`relay_parent.py`（从 agent_core 拆出）；
+  Agent 上送 `caps/rhythm/next`、可中断等待、空闲计数、响应 REGISTER_ACK 的 sleep/jitter/rhythm；Executor `sleep`
+  命令真正生效；`Registry.sweep`/`requeue_stale` 按 `next_beat_s` 放宽判活。新增 `tests/test_rhythm_hotcfg.py`（34 套件）。
+  **未完成**：C#/Java 侧 F9/F3 对应实现，以及 F1/F2/F4/F5/F6/F7/F8/F10 全部功能。
+
 
 ## 1.1.2
 

@@ -47,7 +47,8 @@
     "MSG_STREAM": 8,
     "MSG_ERROR": 9,
     "MSG_CONTROL": 10,
-    "MSG_RELAY": 11
+    "MSG_RELAY": 11,
+    "MSG_EVENT": 12
   },
   "task_status": {
     "TASK_QUEUED": 0,
