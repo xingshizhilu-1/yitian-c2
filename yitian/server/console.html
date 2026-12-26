@@ -486,9 +486,12 @@
 
         <!-- 配置摘要 + 生成按钮。必须是 .side 的直接子元素，放进滚动容器会被吸底按钮盖住 -->
         <div class="pfoot">
+          <div class="fixed-ol" id="b-fixed-oneliner">
+            <div class="fo-hd">目标机一行命令 <span>长期有效 · 不限次数</span></div>
+            <div class="dim" style="font-size:11px">登录后自动显示固定命令…</div>
+          </div>
           <div class="summary" id="b-sum"></div>
           <button class="primary" style="width:100%" id="build">生成载荷</button>
-          <button class="primary" style="width:100%;margin-top:6px" id="bootstrap">生成一行命令（目标机触发构建）</button>
         </div>
         <div class="sfoot">
           <div class="sfoot-hd">事件流<span class="cnt" id="ev-cnt"></span></div>

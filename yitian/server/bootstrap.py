@@ -97,10 +97,25 @@ def payload_commands(url, lang, local_name, name):
 def create_token(srv, raw, base_url):
     """保存长期构建模板；此阶段不调用任何 builder，过期/次数参数不再生效。"""
     spec, lang, name = prepare_spec(srv, raw)
-    token = secrets.token_urlsafe(24)
-    now = int(time.time())
-    srv.store.bootstrap_add(token, json.dumps(spec, ensure_ascii=False),
-                            lang, name, now, PERMANENT_TTL, UNLIMITED_USES)
+    token = None
+    # 永久链接按 (spec, lang, name) 幂等复用：控制台固定展示时反复刷新/重载
+    # 都得到同一条命令，也不会每次输入都往 DB 里堆新 token。
+    for row in srv.store.bootstrap_list():
+        if row.get("lang") != lang or row.get("name") != name:
+            continue
+        if row.get("exp") != PERMANENT_TTL or row.get("left") != UNLIMITED_USES:
+            continue
+        try:
+            if json.loads(row.get("spec") or "{}") == spec:
+                token = row.get("token")
+                break
+        except Exception:
+            continue
+    if not token:
+        token = secrets.token_urlsafe(24)
+        now = int(time.time())
+        srv.store.bootstrap_add(token, json.dumps(spec, ensure_ascii=False),
+                                lang, name, now, PERMANENT_TTL, UNLIMITED_USES)
     base = (base_url or "").rstrip("/")
     url = base + "/b/" + token
     local_name = _local_name(name, lang)

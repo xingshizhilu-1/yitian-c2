@@ -187,6 +187,10 @@ try:
     # 1) 创建模板：不构建、不落盘
     st, hd, j = jreq("POST", "/api/bootstrap", BASE_SPEC)
     chk("POST /api/bootstrap 返回 200", st == 200, j)
+    st_dup, _, j_dup = jreq("POST", "/api/bootstrap", BASE_SPEC)
+    chk("同 spec 重复请求复用同一固定命令（幂等）",
+        st_dup == 200 and j_dup.get("token") == j.get("token")
+        and len(srv.store.bootstrap_list()) == 1, j_dup)
     tok1 = j.get("token", "")
     url1 = j.get("url", "")
     chk("url 指向 /b/ 且默认不限次数", url1 == BASE + "/b/" + tok1 and j.get("uses") == 0 and j.get("share_uses") == 0, j)
@@ -404,9 +408,10 @@ try:
     js = open(os.path.join(ROOT, "yitian", "server", "console-build.js"), encoding="utf-8").read()
     html = open(os.path.join(ROOT, "yitian", "server", "console.html"), encoding="utf-8").read()
     bootjs = open(os.path.join(ROOT, "yitian", "server", "console-boot.js"), encoding="utf-8").read()
-    chk("控制台已接入 bootstrap 按钮与 API",
-        'id="bootstrap"' in html and "doBootstrap" in js and "/api/bootstrap" in js
-        and '$("bootstrap").onclick = doBootstrap' in bootjs)
+    chk("控制台固定显示一行命令且不再有独立生成按钮",
+        'id="b-fixed-oneliner"' in html and 'id="bootstrap"' not in html
+        and "refreshFixedOneliner" in js and "/api/bootstrap" in js
+        and "scheduleFixedOneliner" in bootjs and "doBootstrap" not in js)
 finally:
     yj_bootstrap.build_once = orig_build_once
     for p in PROCS:

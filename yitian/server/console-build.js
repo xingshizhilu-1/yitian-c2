@@ -109,6 +109,7 @@ function applyPreset(key) {
   updateNameHint();
   // JS 赋值改控件不触发 change，摘要必须在这里显式重算
   renderSummary();
+  scheduleFixedOneliner();
 }
 
 /* 语言相关字段的显隐：预设切换和手动切换都要走这里 */
@@ -472,27 +473,54 @@ function bindOneLinerCopy(j) {
   });
 }
 
-async function doBootstrap() {
-  const req = buildFormBody();
-  if (!confirmPortMatch(req)) return;
-  const btn = $("bootstrap");
-  btn.disabled = true;
-  btn.textContent = "登记中…";
-  $("build-out").textContent = "正在登记构建模板（尚未生成载荷）…";
-  try {
-    const j = await api("/api/bootstrap", {method: "POST", body: req.body});
-    $("build-out").innerHTML =
-      '<div class="okline">✓ 已生成长期可用一行命令</div>' +
-      '<div class="dim">' + esc(j.name || "") + " · " + esc(j.lang || "") +
-        " · 目标机执行时现构建（新 build_id），发送成功后服务端删除产物</div>" +
-      oneLinerHtml(j);
-    bindOneLinerCopy(j);
-  } catch (e) {
-    $("build-out").innerHTML = '<div class="bad">失败: ' + esc(e.message) + "</div>";
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "生成一行命令（目标机触发构建）";
+let _fixedOlSeq = 0, _fixedOlTimer = null, _fixedOlData = null;
+
+function renderFixedOneliner(j) {
+  const box = $("b-fixed-oneliner");
+  if (!box) return;
+  _fixedOlData = j;
+  box.innerHTML =
+    '<div class="fo-hd">目标机一行命令 <span>长期有效 · 不限次数</span></div>' +
+    '<code id="b-fixed-code">' + esc(j.oneliner || "") + "</code>" +
+    '<div class="fo-actions">' +
+      '<button class="sm primary" id="b-fixed-copy">复制一行命令</button>' +
+      (j.oneliner_save ? '<button class="sm" id="b-fixed-save">复制落盘版</button>' : "") +
+      (j.oneliner_certutil ? '<button class="sm" id="b-fixed-cert">certutil 备用</button>' : "") +
+    "</div>";
+  const cp = (txt, el) => {
+    navigator.clipboard.writeText(txt).then(
+      () => { el.textContent = "已复制"; },
+      () => { el.textContent = "复制失败，手动选中"; });
+  };
+  [["b-fixed-copy", j.oneliner], ["b-fixed-save", j.oneliner_save],
+   ["b-fixed-cert", j.oneliner_certutil]].forEach(pair => {
+    const el = $(pair[0]);
+    if (el && pair[1]) el.onclick = () => cp(pair[1], el);
+  });
+}
+
+async function refreshFixedOneliner() {
+  const box = $("b-fixed-oneliner");
+  if (!box || !S.token) return;
+  const seq = ++_fixedOlSeq;
+  if (!_fixedOlData) {
+    box.innerHTML = '<div class="fo-hd">目标机一行命令</div>' +
+      '<div class="dim" style="font-size:11px">正在生成固定命令…</div>';
   }
+  try {
+    const j = await api("/api/bootstrap", {method: "POST", body: buildFormBody().body});
+    if (seq !== _fixedOlSeq) return;
+    renderFixedOneliner(j);
+  } catch (e) {
+    if (seq !== _fixedOlSeq) return;
+    box.innerHTML = '<div class="fo-hd">目标机一行命令</div>' +
+      '<div class="fo-err">生成失败: ' + esc(e.message) + "</div>";
+  }
+}
+
+function scheduleFixedOneliner(delay) {
+  clearTimeout(_fixedOlTimer);
+  _fixedOlTimer = setTimeout(refreshFixedOneliner, delay || 350);
 }
 
 async function doBuild() {

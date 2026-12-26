@@ -111,7 +111,7 @@ function boot() {
   // 页面加载时那次 loadHosts() 跑在登录之前，必然 401，
   // 候选列表就是空的——以前得手动刷新一次页面才正常。
   // 登录成功后 boot() 会再跑一遍，这里必须重新拉。
-  loadHosts();
+  loadHosts().then(refreshFixedOneliner).catch(refreshFixedOneliner);
   // 首屏渲染一次配置摘要，进控制台就能看到当前预设的实际参数
   try { renderSummary(); } catch (e) {}
 }
@@ -184,7 +184,6 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && $("palette").classList.contains("on")) closePalette();
 });
 $("build").onclick = doBuild;
-$("bootstrap").onclick = doBootstrap;
 
 document.querySelectorAll("#tabs button").forEach(b => {
   b.onclick = () => switchTab(b.dataset.tab);
@@ -196,8 +195,9 @@ document.querySelectorAll("#rtabs button").forEach(b => {
 $("b-lang").onchange = () => {
   syncLangFields();
   updateNameHint();
+  scheduleFixedOneliner();
 };
-$("b-name").oninput = updateNameHint;
+$("b-name").oninput = () => { updateNameHint(); scheduleFixedOneliner(); };
 document.querySelectorAll("#presets button").forEach(b => {
   b.onclick = () => applyPreset(b.dataset.preset);
 });
@@ -207,9 +207,13 @@ document.querySelectorAll("#presets button").forEach(b => {
     // 传输切到 dns 才需要显示 DNS 域，显隐必须跟着一起走
     if (id === "b-tr") syncLangFields();
     renderSummary();
-  }; e.oninput = renderSummary; } });
+    scheduleFixedOneliner();
+  }; e.oninput = () => { renderSummary(); scheduleFixedOneliner(); }; } });
 ["b-pack", "b-autopersist", "b-autohide", "b-evasion", "b-evasion-strict"]
-  .forEach(id => { const e = $(id); if (e) e.onchange = renderSummary; });
+  .forEach(id => { const e = $(id); if (e) e.onchange = () => { renderSummary(); scheduleFixedOneliner(); }; });
+["b-pkg", "b-label", "b-dns"].forEach(id => {
+  const e = $(id); if (e) e.oninput = () => scheduleFixedOneliner();
+});
 $("fs-mode").onclick = () => {
   setFsMode(S.fsMode === "local" ? "remote" : "local");
 };
