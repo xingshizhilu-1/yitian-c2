@@ -9,3 +9,5 @@ bandit>=1.7
 stevedore<=5.8.0
 # P2-6 增量类型检查（仅关键小模块，见 pyproject.toml [tool.mypy]）
 mypy>=1.10
+# mypy 在 Python <3.11 需要 tomli；显式列出以保证锁文件跨 3.10/3.12 通用
+tomli>=1.1.0
