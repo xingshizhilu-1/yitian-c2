@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.9
+
+- **F11 历史限时链接一并转为永久可用**：`Store` 启动迁移把 `bootstrap_tokens` 旧行的 `exp/left` 统一改为 `0/-1` 并清空 `in_flight`，因此 1.1.8 之前已经发出去的 `/b/<token>` 一行命令也永久有效、不限次数，用户无需重新生成；新增迁移回归断言。
+
 ## 1.1.8
 
 - **F11 一行命令改为长期有效、不限次数**：按用户要求移除默认 30 分钟/1 次限制。`bootstrap_tokens` 新记录使用 `exp=0`（永不过期）与 `left=-1`（无限次）；`bootstrap_claim/finish` 支持无限 token 且保留旧有限 token 的兼容判定；并发占用、构建失败/断连回滚语义不变。`/api/bootstrap`、`/api/builds`、`/api/share` 返回的 `ttl/uses/share_ttl/share_uses/expires_at` 统一为 0 并带 `permanent/unlimited=true`，旧调用方传入的 ttl/uses 不再生效。控制台文案改为「长期有效、不过期 / 不限使用次数」。`tests/test_bootstrap.py` 增加同 token 重复使用、传旧限制参数仍永久、失败/断连后无限次数保持的断言。

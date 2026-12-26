@@ -362,6 +362,20 @@ try:
     chk("非法 lang 拒绝 400", st == 400 and "error" in bad, (st, bad))
     st, _, _ = request("HEAD", "/b/" + tok1)
     chk("/b/ 仅支持 GET（HEAD -> 405）", st == 405, st)
+    # 历史有限 token 在服务启动迁移时统一转为永久无限，旧链接继续可用。
+    con = sqlite3.connect(cfg.data["db_path"])
+    con.execute("INSERT INTO bootstrap_tokens "
+                "(token,spec,lang,name,created,exp,left,in_flight) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                ("legacy_probe_token", '{"name":"legacy"}', "cs", "legacy",
+                 1, 2, 1, 1))
+    con.commit()
+    con.close()
+    from yitian.server.store import Store  # noqa: E402
+    Store(cfg.data["db_path"])
+    leg = srv.store.bootstrap_get("legacy_probe_token")
+    chk("启动迁移把历史限时 token 改为永久无限并释放占用",
+        leg and leg["exp"] == 0 and leg["left"] == -1 and leg["in_flight"] == 0, leg)
 
     # 7) 直接构建与 /api/share 的一行命令均改为 /b/；旧 /dl 普通分享仍可用
     direct = dict(BASE_SPEC)
