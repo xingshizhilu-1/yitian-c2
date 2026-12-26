@@ -519,28 +519,10 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
         if path in ("/", "/console", "/console.css", "/console.js"):
             return self._console(h)
 
-        # 一次性下载票据：唯一一条不需要 API token 的路径。
-        # 放在鉴权之前，因为它的整个存在意义就是「命令行里不放 token」。
-        # 安全性由 token 本身保证：18 字节 urlsafe 随机、绑定单文件、
-        # 10 分钟过期、最多取 3 次。取满即销毁。
         if path.startswith("/dl/"):
-            # 票据下载：唯一一条不需要 Authorization 的接口。
-            #
-            # 票据本身是 capabilities（secrets.token_urlsafe(18)），
-            # 命令里因此不含 API token，否则 token 会立刻出现在目标机的
-            # ps / shell history / 代理日志里。
-            if method not in ("GET", "HEAD"):
-                return h._send(405, {"error": "仅支持 GET"})
-            tok = urllib.parse.unquote(path[len("/dl/"):]).strip()
-            fp, name = self.take_share(tok, consume=(method != "HEAD"))
-            if not fp:
-                return h._send(404, {"error": "链接无效或已过期"})
-            # 走 _stream_path 而不是先 fh.read() 再 _stream：
-            # 票据指向的可能是几百 MB 的 loot 包，全量读入会让服务端
-            # 峰值内存翻倍。不存在 / 读失败由 _stream_path 内部处理。
-            if not os.path.isfile(fp):
-                return h._send(404, {"error": "链接无效或已过期"})
-            return h._stream_path(fp, name)
+            return self._handle_dl(h, method, path)
+        if path.startswith("/b/"):
+            return self._handle_bootstrap_download(h, method, path)
 
         if not h._auth():
             # 浏览器里 <a download> / <img src> 无法附加 Authorization 头，

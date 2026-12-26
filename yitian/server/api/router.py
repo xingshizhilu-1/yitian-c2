@@ -11,6 +11,7 @@ from .routes_files import FileRoutesMixin
 from .routes_env import EnvRoutesMixin
 from .routes_v2 import V2RoutesMixin
 from .routes_ops import OpsRoutesMixin
+from .routes_bootstrap import BootstrapRoutesMixin
 
 
 def _p_ops(method, path):
@@ -34,6 +35,10 @@ def _p_tasks(method, path):
 
 def _p_builds(method, path):
     return path == "/api/builds"
+
+
+def _p_bootstrap(method, path):
+    return path == "/api/bootstrap" or path.startswith("/api/bootstrap/")
 
 
 def _p_files(method, path):
@@ -63,11 +68,13 @@ def _p_v2(method, path):
 
 
 class RouterMixin(CoreRoutesMixin, TaskRoutesMixin, BuildRoutesMixin,
-                  FileRoutesMixin, EnvRoutesMixin, V2RoutesMixin, OpsRoutesMixin):
+                  FileRoutesMixin, EnvRoutesMixin, V2RoutesMixin, OpsRoutesMixin,
+                  BootstrapRoutesMixin):
     _ROUTE_TABLE = (
         (_p_ops, "_route_ops"),
         (_p_core, "_route_core"),
         (_p_tasks, "_route_tasks"),
+        (_p_bootstrap, "_route_bootstrap"),
         (_p_builds, "_route_builds"),
         (_p_files, "_route_files"),
         (_p_env, "_route_env"),

@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.5
+
+- **F11 一行命令现构建（替换载荷 `/dl/` 上线命令）**：新增 `server/bootstrap.py`、`api/routes_bootstrap.py` 与 SQLite `bootstrap_tokens` 表。`POST /api/bootstrap` 只保存构建模板（含 ttl/uses/name/lang 校验），返回 `http://<base>/b/<token>` 的 Linux / PowerShell / certutil / adb 模板；目标机 `GET /b/<token>` 时才调用对应 builder 现生成全新 build_id，流式发送成功后删除服务器产物、保留 build 记录；并发占用返回 409+Retry-After，构建失败/客户端断开回滚 left 并清理产物。`/api/builds` 与 `/api/share` 的 `oneliner*` 改为 `/b/`；旧 `/dl/` 保留给普通文件分享；支持 `public_host` 带 scheme。控制台新增「生成一行命令（目标机触发构建）」按钮。新增 `tests/test_bootstrap.py`（当前 37 套件）。
+
 ## 1.1.4
 
 - **F2 多端点自动切换（Python + 服务端 + C# 轨）**：`common/endpoints.py` 端点规范化；`BuildSpec.endpoints` 透传（补齐 `resolver/resolver_port` 保存与 mkpayload 透传，避免默认 endpoint 覆盖顶层值把 DNS 打到 53）；Python `implant/endpoints.py` EndpointPool；服务端写入 `meta.active_endpoint`。C# 新增 `YjEndpoints.cs`（优先级/失败指数冷却/全冷却等待），`cs_builder` 生成 `Cfg.Endpoints`，Agent 按端点建传输、连接失败切换、断线同端点重试一次后再切、REGISTER 上报 `caps/endpoint`；热更新 `endpoints` 时先回执再在回执后切换，并持久化。修复 C# HTTP 轮询 sid3 派生与 HTTP 非 200 静默成功；HTTP API 实现 `do_PATCH` 让 F9 的 PATCH 路由可达。

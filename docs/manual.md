@@ -1,6 +1,6 @@
 # 倚天剑 · 完整使用手册
 
-> 当前版本：1.1.4 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
+> 当前版本：1.1.5 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
 
 ## 目录
 
@@ -1253,17 +1253,18 @@ yitian/
 ├── server/
 │   ├── core.py             TeamServer：消息分派 / 任务队列 / 发送封装
 │   ├── registry.py         Session / Registry（内存态 + 事件订阅）
-│   ├── store.py            SQLite（WAL）：builds / sessions / tasks / events
+│   ├── store.py            SQLite（WAL）：builds / bootstrap_tokens / sessions / tasks / events
 │   ├── listeners.py        Tcp / Http / Dns / Relay 四种监听器
 │   ├── api/                REST + WebSocket + SOCKS5（1.0.3 拆包）
 │   │   ├── operator.py     OperatorAPI：生命周期 / Handler / 鉴权分发 / WS 广播
 │   │   ├── access.py       请求级访问日志 + 管理面审计（AccessLogMixin，1.0.4）
 │   │   ├── router.py       _route：按路径分发给各领域路由组
-│   │   ├── routes_*.py     core / tasks / builds / files / env / v2 六组路由
-│   │   ├── shares.py       一次性下载票据 + 一行命令 + 延迟删除（ShareMixin）
+│   │   ├── routes_*.py     core / tasks / builds / bootstrap / files / env / v2 七组路由
+│   │   ├── shares.py       旧 /dl 普通下载票据 + 延迟删除（ShareMixin）
 │   │   ├── ratelimit.py    登录限速 + 真实客户端 IP（LoginRateLimitMixin）
 │   │   ├── socks.py        SOCKS5 跳板（SocksServer / SocksStream）
 │   │   └── common.py / websocket.py / httpd.py
+│   ├── bootstrap.py        F11 构建模板 / token 生命周期 / 现构建（新增）
 │   ├── cs_builder.py       C# 轨植入体生成（调 csc.exe / mcs）
 │   ├── cs_packer.py        C# 产物加壳（Deflate + ChaCha20 + 随机化 stub）
 │   ├── cs/                 C# 源码（编译进 exe；Generated/YjProtoGen.cs 为协议常量生成物）

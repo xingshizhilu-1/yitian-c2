@@ -8,6 +8,7 @@ self._share_lock / self._pending_del / self._pending_lock（在 OperatorAPI.__in
 import os
 import threading
 import time
+import urllib.parse
 
 from .common import _int, _local_ips
 
@@ -128,6 +129,16 @@ class ShareMixin:
             # 条目保留到 exp 到期，过期清理统一在 make_share 里做。
             return it["fp"], it.get("name") or os.path.basename(it["fp"])
 
+    def _handle_dl(self, h, method, path):
+        """旧 /dl/<ticket> 普通文件下载（F11 后不再用于载荷一行命令）。"""
+        if method not in ("GET", "HEAD"):
+            return h._send(405, {"error": "仅支持 GET"})
+        tok = urllib.parse.unquote(path[len("/dl/"):]).strip()
+        fp, name = self.take_share(tok, consume=(method != "HEAD"))
+        if not fp or not os.path.isfile(fp):
+            return h._send(404, {"error": "链接无效或已过期"})
+        return h._stream_path(fp, name)
+
     # --------------------------------------------------- 一行命令生成 ----
     def _public_base(self):
         """推断目标机视角下可访问的基地址。
@@ -136,7 +147,11 @@ class ShareMixin:
         否则取本机首个非回环 IPv4。不能用 127.0.0.1，一行命令是在
         目标机上执行的，127.0.0.1 指的是目标机自己。
         """
-        host = (self.cfg.get("public_host") or "").strip()
+        host = (self.cfg.get("public_host") or "").strip().rstrip("/")
+        if host and "://" in host:
+            return host
+        if host and ":" in host:
+            return "http://" + host
         if not host:
             for ip in _local_ips():
                 if not ip.startswith("127.") and not ip.startswith("169.254."):
@@ -146,73 +161,32 @@ class ShareMixin:
             host = "127.0.0.1"
         return "http://%s:%d" % (host, _int(self.cfg.get("api_port"), 5000, 1, 65535))
 
-    def _attach_oneliner(self, h, result, kind, ttl=600, uses=3):
-        """给构建结果补上「一行下载即运行」的命令与链接。
-
-        kind: "windows" | "linux" | "android"
-        返回本次写入的字段字典（同时就地写进 result）。
-        """
+    def _attach_oneliner(self, h, result, kind, ttl=1800, uses=1, spec=None):
+        """F11：给构建/分享结果补 /b/<token> 一行命令（目标机触发现构建）。"""
         fp = result.get("path") or ""
         if not fp or not os.path.isfile(fp):
             return {}
         name = os.path.basename(fp)
-        # 按真实后缀校正 kind。调用方传的 kind 按构建语言定，但一行命令
-        # 必须匹配后缀才能跑起来：Linux 轨的 .py 要 curl|python3，
-        # Windows 的 .exe 要 powershell，.apk 要 adb install。
         low = name.lower()
         if low.endswith(".apk"):
             kind = "android"
         elif low.endswith(".exe") or low.endswith(".dll"):
             kind = "windows"
-        tok, ttl = self.make_share(fp, ttl=ttl, uses=uses)
-        url = "%s/dl/%s" % (self._public_base(), tok)
-        result["download_url"] = url
+        from .. import bootstrap as yj_bootstrap
+        try:
+            token_spec = dict(spec) if spec is not None else \
+                yj_bootstrap.derive_share_spec(self.server, fp, kind)
+            token_spec["ttl"] = ttl
+            token_spec["uses"] = uses
+            resp = yj_bootstrap.create_token(self.server, token_spec, self._public_base())
+        except Exception:
+            return {}
+        result["download_url"] = resp["download_url"]
         result["download_name"] = name
-        result["share_ttl"] = ttl
-        result["share_uses"] = uses
-
-        if kind == "linux":
-            # 三种形态都给，按目标机情况挑：
-            #   1) 管道直跑：不留文件，stub 内部会自己落盘到 ~/.cache
-            #   2) 落盘再跑：便于人工核对
-            #   3) 无 python 时先装（debian/ubuntu）
-            py = "python3"
-            result["oneliner"] = "curl -fsSL %s | %s -" % (url, py)
-            result["oneliner_save"] = (
-                "curl -fsSL %s -o /tmp/.fcc.py && %s /tmp/.fcc.py" % (url, py))
-            result["oneliner_install"] = (
-                "curl -fsSL %s | %s -" % (url, py))
-            result["note"] = ("管道形态下 stub 会自动把 zipapp 落到 "
-                              "~/.cache/fontconfig/ 并用 execv 接管，"
-                              "因此 autohide / autopersist 依然生效。")
-        elif kind == "android":
-            # Android 没有一行命令下载即运行：APK 必须经系统安装器落地。
-            # 套 Windows 的 powershell 模板只会产出安卓上不存在的命令。
-            # 这里给两条真实路径：已 root 走 adb / 终端 pm，
-            # 未 root 走浏览器下载再点击安装。
-            result["oneliner"] = "adb install -r %s" % url
-            result["oneliner_save"] = (
-                "curl -fsSL %s -o /tmp/.sys.apk && adb install -r /tmp/.sys.apk"
-                % url)
-            result["note"] = ("Android 无法管道执行，必须安装。已 root 或有 "
-                              "adb 的机器用 adb install；否则把链接发到目标机"
-                              "浏览器打开并允许「安装未知来源应用」。")
-        else:
-            # Windows：powershell -w hidden 不弹窗；IWR 走系统代理与 TLS 栈，
-            # 比 certutil 更不容易被出口设备按 UA 拦。下载到 %TEMP% 后
-            # Start-Process 拉起，父进程立刻退出，不留 cmd 窗口。
-            ps = ("powershell -nop -w hidden -c \""
-                  "$u='%s';$p=Join-Path $env:TEMP '%s';"
-                  "iwr -UseBasicParsing $u -OutFile $p;"
-                  "Start-Process -FilePath $p\"" % (url, name))
-            result["oneliner"] = ps
-            # 备用：certutil 在部分受限 PowerShell 环境更稳（不走 IWR 的
-            # 进度条与 TLS 版本协商），但会留一条 certutil 进程记录。
-            result["oneliner_certutil"] = (
-                "certutil -urlcache -split -f %s \"%%TEMP%%\\%s\" "
-                "&& start \"\" \"%%TEMP%%\\%s\"" % (url, name, name))
-            result["note"] = ("PowerShell 形态在 Win10/11 默认可用；"
-                              "若目标禁用了 PowerShell，改用 certutil 备用行。")
+        for k in ("share_ttl", "share_uses", "oneliner", "oneliner_save",
+                  "oneliner_install", "oneliner_certutil", "oneliner_win", "note"):
+            if k in resp:
+                result[k] = resp[k]
         _keys = ("download_url", "download_name", "share_ttl", "share_uses",
                  "oneliner", "oneliner_save", "oneliner_install",
                  "oneliner_certutil", "oneliner_win", "note")

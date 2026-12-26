@@ -1,6 +1,6 @@
 # 倚天剑 · 架构与分层
 
-> 当前版本：1.1.4 · 分层决策状态：Accepted（见 §8、§9）
+> 当前版本：1.1.5 · 分层决策状态：Accepted（见 §8、§9）
 
 本文记录 1.1.2 分层解耦后的系统边界、模块职责、依赖方向与仍存债务。约束由
 `tools/arch_check.py` 在 CI `quality gates` 中自动校验；决策记录见
@@ -80,6 +80,7 @@
 | `server/registry.py` / `store.py` | L2 | 会话表/任务表/SQLite 存储 | 域层数据 |
 | `server/listeners/*` | L2 | TCP/HTTP/DNS/P2P 传输监听器 | 只通过 `TeamServer` 公共方法交互 |
 | `server/transfer.py` | L2 | 文件拉取/推送/收集 | 域服务 |
+| `server/bootstrap.py` | L2 | F11 构建模板 / token 现构建编排 | 只调用现有 builder，不改载荷协议 |
 | `server/delivery/*` | L2 | 19 种投递外壳生成（`KINDS/GROUPS/deliver`） | 包内按 common/iso/docs/scripts 分模块 |
 | `server/cs_toolchain.py` | L2 | 定位 csc/mcs 与官方引用程序集 | 无反向依赖（1.1.2 新增，拆环） |
 | `server/cs_builder.py` / `cs_packer.py` | L2 | C# 载荷生成 / 壳再编译 | 均依赖 cs_toolchain，互不 import |

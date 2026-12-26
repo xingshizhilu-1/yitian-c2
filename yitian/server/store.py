@@ -59,6 +59,16 @@ CREATE TABLE IF NOT EXISTS events (
     session_id  TEXT,
     message     TEXT
 );
+CREATE TABLE IF NOT EXISTS bootstrap_tokens (
+    token       TEXT PRIMARY KEY,
+    spec        TEXT NOT NULL,
+    lang        TEXT,
+    name        TEXT,
+    created     INTEGER,
+    exp         INTEGER,
+    left        INTEGER,
+    in_flight   INTEGER DEFAULT 0
+);
 CREATE INDEX IF NOT EXISTS idx_tasks_sess ON tasks(session_id, status);
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 """
@@ -178,6 +188,80 @@ class Store:
     def list_builds(self):
         return [dict(r) for r in self._conn().execute(
             "SELECT * FROM builds ORDER BY created DESC").fetchall()]
+
+    # --------------------------------------------------- bootstrap tokens --
+    def bootstrap_add(self, token, spec_json, lang, name, created, exp, left):
+        with self._lock:
+            c = self._conn()
+            c.execute("INSERT INTO bootstrap_tokens "
+                      "(token,spec,lang,name,created,exp,left,in_flight) "
+                      "VALUES (?,?,?,?,?,?,?,0)",
+                      (token, spec_json, lang, name, created, exp, left))
+            c.commit()
+
+    def bootstrap_list(self):
+        return [dict(r) for r in self._conn().execute(
+            "SELECT token,spec,lang,name,created,exp,left,in_flight "
+            "FROM bootstrap_tokens ORDER BY created DESC").fetchall()]
+
+    def bootstrap_get(self, token):
+        r = self._conn().execute(
+            "SELECT token,spec,lang,name,created,exp,left,in_flight "
+            "FROM bootstrap_tokens WHERE token=?", (token,)).fetchone()
+        return dict(r) if r else None
+
+    def bootstrap_claim(self, token, now):
+        """原子占用一次：返回 (状态, 行)。
+
+        状态: ok / missing / gone（过期或用尽）/ busy（另有请求在构建）。
+        占用时先暂扣 left，失败由 bootstrap_finish(False) 回滚。
+        """
+        with self._lock:
+            c = self._conn()
+            r = c.execute(
+                "SELECT token,spec,lang,name,created,exp,left,in_flight "
+                "FROM bootstrap_tokens WHERE token=?", (token,)).fetchone()
+            if not r:
+                return "missing", None
+            row = dict(r)
+            if row["exp"] <= now:
+                return "gone", row
+            if row["in_flight"]:
+                return "busy", row
+            if row["left"] <= 0:
+                return "gone", row
+            cur = c.execute(
+                "UPDATE bootstrap_tokens SET in_flight=1, left=left-1 "
+                "WHERE token=? AND in_flight=0 AND left>0 AND exp>?",
+                (token, now))
+            c.commit()
+            if cur.rowcount != 1:
+                return "busy", row
+            row["left"] -= 1
+            row["in_flight"] = 1
+            return "ok", row
+
+    def bootstrap_finish(self, token, success):
+        """结束占用：成功保留已扣次数，失败回滚 left 并允许重试。"""
+        with self._lock:
+            c = self._conn()
+            if success:
+                c.execute("UPDATE bootstrap_tokens SET in_flight=0 WHERE token=?",
+                          (token,))
+            else:
+                c.execute("UPDATE bootstrap_tokens SET in_flight=0, left=left+1 "
+                          "WHERE token=?", (token,))
+            c.commit()
+
+    def bootstrap_delete(self, token):
+        """撤销未在构建中的 token；返回是否删到行。"""
+        with self._lock:
+            c = self._conn()
+            cur = c.execute(
+                "DELETE FROM bootstrap_tokens WHERE token=? AND in_flight=0",
+                (token,))
+            c.commit()
+            return cur.rowcount > 0
 
     # ----------------------------------------------------------- sessions --
     def upsert_session(self, sid, **kw):

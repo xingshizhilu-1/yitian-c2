@@ -366,28 +366,10 @@ async function reloadSizes() {
   }
 }
 
-async function doBuild() {
+function buildFormBody() {
   const lang = $("b-lang").value;
   const port = parseInt($("b-port").value || "18443");
   const tr = $("b-tr").value;
-
-  // 构建前拦一道端口错配。端口填错时构建与运行都正常，但载荷连的是没人监听的
-  // 端口，握手被 RST，服务端不会有任何连接日志，而界面指标全都正常。
-  // 不阻断：可能确实要连另一台服务端。
-  if (S.envPorts) {
-    const want = S.envPorts[tr];
-    if (want && port !== want) {
-      const msg = "端口 " + port + " 与本服务端 " + tr + " 传输实际监听的 " +
-                  want + " 不一致。这样生成的载荷会连不上，" +
-                  "服务端不会留下任何连接日志。确定继续？";
-      if (!confirm(msg)) {
-        $("b-port").value = want;
-        toast("已把端口改回 " + want);
-        return;
-      }
-    }
-  }
-
   const body = {
     name: ($("b-name").value || "yj_01").trim(),
     host: $("b-host").value,
@@ -431,6 +413,92 @@ async function doBuild() {
   const hint = {cs: "生成中（csc 编译约 3~8 秒）…",
                 linux: "生成中（打包 zipapp 约 1~2 秒）…",
                 apk: "生成中（javac + d8 + aapt2 约 10~30 秒）…"};
+  return {lang: lang, port: port, tr: tr, body: body, hint: hint};
+}
+
+function confirmPortMatch(req) {
+  // 端口错配时构建与运行都正常，但载荷连的是没人监听的端口，握手被 RST，
+  // 服务端不会有任何连接日志，而界面指标全都正常。不阻断：可能确实要连另一台服务端。
+  if (!S.envPorts) return true;
+  const want = S.envPorts[req.tr];
+  if (want && req.port !== want) {
+    const msg = "端口 " + req.port + " 与本服务端 " + req.tr + " 传输实际监听的 " +
+                want + " 不一致。这样生成的载荷会连不上，" +
+                "服务端不会留下任何连接日志。确定继续？";
+    if (!confirm(msg)) {
+      $("b-port").value = want;
+      toast("已把端口改回 " + want);
+      return false;
+    }
+  }
+  return true;
+}
+
+function oneLinerHtml(j) {
+  if (!j.oneliner) return "";
+  const mins = j.share_ttl ? Math.round(j.share_ttl / 60) : 0;
+  return '<div style="margin-top:8px;padding:8px;border:1px solid var(--line);' +
+    'border-radius:6px;background:var(--bg2)">' +
+      '<div class="dim" style="font-size:11.5px;margin-bottom:4px">' +
+        "目标机一行命令（执行时服务端现构建，成功后自动删产物 · " +
+        (mins ? mins + " 分钟内有效" : "限时有效") +
+        " · 最多 " + (j.share_uses || 1) + " 次）</div>" +
+      '<code id="b-ol" style="display:block;word-break:break-all;' +
+      'font-size:11.5px;line-height:1.5">' + esc(j.oneliner) + "</code>" +
+      '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' +
+        '<button class="sm primary" id="b-olcopy">复制一行命令</button>' +
+        (j.oneliner_save
+          ? '<button class="sm" id="b-olsave" title="' +
+            esc(j.oneliner_save) + '">复制落盘版</button>' : "") +
+        (j.oneliner_certutil
+          ? '<button class="sm" id="b-olcert" title="' +
+            esc(j.oneliner_certutil) + '">复制 certutil 备用</button>' : "") +
+      "</div>" +
+      (j.note ? '<div class="dim" style="font-size:11px;margin-top:5px">' +
+                esc(j.note) + "</div>" : "") +
+    "</div>";
+}
+
+function bindOneLinerCopy(j) {
+  const cp = (txt, el) => {
+    navigator.clipboard.writeText(txt).then(
+      () => { el.textContent = "已复制"; },
+      () => { el.textContent = "复制失败，手动选中"; });
+  };
+  [["b-olcopy", j.oneliner], ["b-olsave", j.oneliner_save],
+   ["b-olcert", j.oneliner_certutil]].forEach(pair => {
+    const el = $(pair[0]);
+    if (el && pair[1]) el.onclick = () => cp(pair[1], el);
+  });
+}
+
+async function doBootstrap() {
+  const req = buildFormBody();
+  if (!confirmPortMatch(req)) return;
+  const btn = $("bootstrap");
+  btn.disabled = true;
+  btn.textContent = "登记中…";
+  $("build-out").textContent = "正在登记构建模板（尚未生成载荷）…";
+  try {
+    const j = await api("/api/bootstrap", {method: "POST", body: req.body});
+    $("build-out").innerHTML =
+      '<div class="okline">✓ 已生成一次性一行命令</div>' +
+      '<div class="dim">' + esc(j.name || "") + " · " + esc(j.lang || "") +
+        " · 目标机执行时现构建（新 build_id），发送成功后服务端删除产物</div>" +
+      oneLinerHtml(j);
+    bindOneLinerCopy(j);
+  } catch (e) {
+    $("build-out").innerHTML = '<div class="bad">失败: ' + esc(e.message) + "</div>";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "生成一行命令（目标机触发构建）";
+  }
+}
+
+async function doBuild() {
+  const req = buildFormBody();
+  const lang = req.lang, body = req.body, hint = req.hint;
+  if (!confirmPortMatch(req)) return;
   const btn = $("build");
   btn.disabled = true;
   btn.textContent = "生成中…";
@@ -455,30 +523,9 @@ async function doBuild() {
       autoLine = '<div class="dim" style="font-size:11.5px">运行后自动执行: ' +
                  parts.join(" + ") + "，无需下发命令</div>";
     }
-    // 一行命令：服务端为本次产物签一次性下载票据（默认 10 分钟 / 最多 3 次），
-    // 命令行因此不含 API token：否则 token 会出现在目标机的 ps、
-    // shell history、代理日志里。
-    let olLine = "";
-    if (j.oneliner) {
-      olLine =
-        '<div style="margin-top:8px;padding:8px;border:1px solid var(--line);' +
-        'border-radius:6px;background:var(--bg2)">' +
-          '<div class="dim" style="font-size:11.5px;margin-bottom:4px">' +
-            "目标机一行命令（下载即运行 · " +
-            (j.share_ttl ? Math.round(j.share_ttl / 60) + " 分钟内有效" : "限时有效") +
-            " · 最多 " + (j.share_uses || 3) + " 次）</div>" +
-          '<code id="b-ol" style="display:block;word-break:break-all;' +
-          'font-size:11.5px;line-height:1.5">' + esc(j.oneliner) + "</code>" +
-          '<div style="margin-top:6px;display:flex;gap:6px">' +
-            '<button class="sm" id="b-olcopy">复制一行命令</button>' +
-            (j.oneliner_save
-              ? '<button class="sm" id="b-olsave" title="' +
-                esc(j.oneliner_save) + '">复制落盘版</button>' : "") +
-          "</div>" +
-          (j.note ? '<div class="dim" style="font-size:11px;margin-top:5px">' +
-                    esc(j.note) + "</div>" : "") +
-        "</div>";
-    }
+    // F11：一行命令现在指向 /b/<token>（目标机触发现构建）；直接下载按钮
+    // 仍拿本次已构建产物，两条路径互不影响。
+    const olLine = oneLinerHtml(j);
     $("build-out").innerHTML =
       '<div class="okline">✓ 已生成</div>' +
       "<div>" + esc(name) + " · " + fmtSize(j.size) + "</div>" +
@@ -487,17 +534,7 @@ async function doBuild() {
         '<button class="sm primary" id="b-dl">下载到本机</button>' +
         '<button class="sm" id="b-again">再生成一个</button>' +
       "</div>";
-    if (j.oneliner) {
-      const cp = (txt, el) => {
-        navigator.clipboard.writeText(txt).then(
-          () => { el.textContent = "已复制"; },
-          () => { el.textContent = "复制失败，手动选中"; });
-      };
-      const oc = $("b-olcopy");
-      if (oc) oc.onclick = () => cp(j.oneliner, oc);
-      const os = $("b-olsave");
-      if (os) os.onclick = () => cp(j.oneliner_save, os);
-    }
+    bindOneLinerCopy(j);
     // 刚构建完，sizes.json 已经更新，把页面上的体积标签刷一遍。
     // 这里单独发一次 env 而不是复用 loadHosts()：后者会顺手把端口
     // 输入框重置成默认值，构建完一次就把操作员手填的端口冲掉。

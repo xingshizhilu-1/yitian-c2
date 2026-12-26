@@ -170,7 +170,7 @@ POST /api/v2/builds
 `default_payload_host`，不会静默落到 `127.0.0.1`（那样生成出来的载荷
 只有本机能连，构建成功、文件也能跑，就是永远不上线）。
 
-返回里有 `download_url` 和 `oneliner`。
+返回里有 `download_url` 和 `oneliner`；一行命令为 F11 的 `/b/<token>` 临时链接（目标机执行时现构建，成功后服务端删除产物）。
 
 ## 环境与载荷体积
 

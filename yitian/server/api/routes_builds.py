@@ -49,7 +49,7 @@ class BuildRoutesMixin:
                 # 之前漏了这一行：cs 分支直接 return，控制台拿到的响应里
                 # 没有 download_url / oneliner，Windows 轨的「一行命令」
                 # 永远不出现（Linux 轨有，Windows 没有，是个明显的不一致）。
-                self._attach_oneliner(h, result, "windows")
+                self._attach_oneliner(h, result, "windows", spec=body)
                 return h._send(200, _jsonable(result))
             if lang == "apk":
                 from ..android_builder import build_apk
@@ -57,7 +57,7 @@ class BuildRoutesMixin:
                 body.setdefault("label", "系统更新")
                 result = build_apk(srv, body)
                 self.cancel_pending_for(result.get("name") or body.get("name") or "")
-                self._attach_oneliner(h, result, "android")
+                self._attach_oneliner(h, result, "android", spec=body)
                 return h._send(200, _jsonable(result))
             if lang in ("linux", "sh", "elf"):
                 # Linux 轨：产出单 .py（内嵌 lzma zipapp + 自落盘 stub）。
@@ -66,7 +66,7 @@ class BuildRoutesMixin:
                 from ..linux_builder import build_linux
                 result = build_linux(srv, body)
                 self.cancel_pending_for(result.get("name") or body.get("name") or "")
-                self._attach_oneliner(h, result, "linux")
+                self._attach_oneliner(h, result, "linux", spec=body)
                 return h._send(200, _jsonable(result))
             # 曾经的兜底是 build_implant（Python 单文件/PyInstaller exe 轨）。
             # 那条轨要求目标机自带 python 或塞进 9MB 运行时，实战里没人选，

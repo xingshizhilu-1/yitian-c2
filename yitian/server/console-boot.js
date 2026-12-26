@@ -184,6 +184,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && $("palette").classList.contains("on")) closePalette();
 });
 $("build").onclick = doBuild;
+$("bootstrap").onclick = doBootstrap;
 
 document.querySelectorAll("#tabs button").forEach(b => {
   b.onclick = () => switchTab(b.dataset.tab);

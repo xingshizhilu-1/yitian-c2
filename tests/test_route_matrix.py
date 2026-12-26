@@ -66,6 +66,8 @@ ROUTES = [
     ("POST", "/api/pivot"), ("POST", "/api/pivot/test"),
     ("POST", "/api/extend"), ("POST", "/api/task"), ("GET", "/api/task/1"),
     ("GET", "/api/tasks"), ("GET", "/api/events"),
+    ("GET", "/api/bootstrap"), ("POST", "/api/bootstrap"),
+    ("DELETE", "/api/bootstrap/demo"),
     ("GET", "/api/builds"), ("POST", "/api/builds"),
     ("GET", "/api/loot"), ("GET", "/api/loot/x"), ("DELETE", "/api/loot/x"),
     ("POST", "/api/ls"), ("DELETE", "/api/bait/x"), ("GET", "/api/payloads/x"),
