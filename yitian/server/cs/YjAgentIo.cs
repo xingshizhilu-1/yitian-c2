@@ -83,6 +83,11 @@ namespace Yj
             if (action == "open")
             {
                 string kind = body.ContainsKey("kind") ? Convert.ToString(body["kind"]) : "";
+                if (kind == "term")
+                {
+                    OpenTerm(sid, body);
+                    return;
+                }
                 if (kind != "socks") return;
                 string host = body.ContainsKey("host") ? Convert.ToString(body["host"]) : "";
                 int port = 0;
@@ -98,6 +103,9 @@ namespace Yj
                 t.Start();
                 return;
             }
+
+            // F4：term 流优先于 SOCKS slot 分派（两者共享 MSG_STREAM 命名空间）。
+            if (HandleTermInput(sid, body)) return;
 
             // data / close：socket 可能还没建好（open 是异步的），
             // 此时把数据先压进 slot 的 early 队列，OpenStream 成功后一次性冲刷。

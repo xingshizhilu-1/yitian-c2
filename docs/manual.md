@@ -1,6 +1,6 @@
 # 倚天剑 · 完整使用手册
 
-> 当前版本：1.1.5 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
+> 当前版本：1.1.6 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
 
 ## 目录
 
@@ -1259,12 +1259,13 @@ yitian/
 │   │   ├── operator.py     OperatorAPI：生命周期 / Handler / 鉴权分发 / WS 广播
 │   │   ├── access.py       请求级访问日志 + 管理面审计（AccessLogMixin，1.0.4）
 │   │   ├── router.py       _route：按路径分发给各领域路由组
-│   │   ├── routes_*.py     core / tasks / builds / bootstrap / files / env / v2 七组路由
+│   │   ├── routes_*.py     core / tasks / builds / bootstrap / term / files / env / v2 八组路由
 │   │   ├── shares.py       旧 /dl 普通下载票据 + 延迟删除（ShareMixin）
 │   │   ├── ratelimit.py    登录限速 + 真实客户端 IP（LoginRateLimitMixin）
 │   │   ├── socks.py        SOCKS5 跳板（SocksServer / SocksStream）
 │   │   └── common.py / websocket.py / httpd.py
 │   ├── bootstrap.py        F11 构建模板 / token 生命周期 / 现构建（新增）
+│   ├── term.py             F4 交互式终端管理器 / 回放环 / 事件发布（新增）
 │   ├── cs_builder.py       C# 轨植入体生成（调 csc.exe / mcs）
 │   ├── cs_packer.py        C# 产物加壳（Deflate + ChaCha20 + 随机化 stub）
 │   ├── cs/                 C# 源码（编译进 exe；Generated/YjProtoGen.cs 为协议常量生成物）
@@ -1280,6 +1281,7 @@ yitian/
 │   ├── cli.py              命令行入口
 │   └── console.html        Web 控制台（单文件，无外部依赖）
 ├── implant/
+│   ├── term.py             F4 交互式终端（POSIX PTY / Windows 管道回退，新增）
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
 spec/                       协议单一事实来源 protocol.json + 黄金向量 test_vectors.json

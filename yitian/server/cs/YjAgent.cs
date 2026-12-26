@@ -310,6 +310,9 @@ namespace Yj
                 finally
                 {
                     try { if (Tr != null) Tr.Close(); } catch (Exception) { }
+                    // F4：连接生命周期结束即结束终端子进程树，避免重连后
+                    // 旧流继续往新通道写或遗留孤儿 shell。
+                    try { TerminateAllTerms(); } catch (Exception) { }
                     bool forced = ForceReconnect;
                     if (linked)
                     {

@@ -44,6 +44,8 @@ class TeamServer:
         self.cfg = (config or Config().load())
         self.store = Store(self.cfg.db_path)
         self.registry = Registry(self.cfg.max_sessions)
+        from .term import TermManager
+        self.terms = TermManager(self)
         self._key_lock = threading.Lock()
         self.server_priv, self.server_pub = self._load_or_create_keypair()
         self.server_p256_priv, self.server_p256_pub = load_or_create_p256_key(os.path.join(os.path.dirname(self.cfg.path), "server_p256.key"))
@@ -459,12 +461,14 @@ class TeamServer:
             # 植入体的 connect 结果：SOCKS 侧要等它才能回 REP
             if status is not None and hasattr(cb, "on_status"):
                 try:
-                    cb.on_status(status == "ok")
+                    cb.on_status(status == "ok", err=body.get("err", ""))
                 except Exception:
                     pass
                 if status != "ok":
                     sess.streams.pop(sid, None)
                 return
+            if close and hasattr(cb, "exit_code"):
+                cb.exit_code = body.get("code")
             try:
                 cb(data, close)
             except Exception:

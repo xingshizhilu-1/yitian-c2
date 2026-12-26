@@ -462,6 +462,7 @@ namespace Yj
             var caps = new List<object>();
             caps.Add("endpoints");
             caps.Add("hotcfg");
+            caps.Add("pty");
             caps.Add("rhythm");
             d["caps"] = caps;
             Rhythm r = CurrentRhythm;

@@ -30,7 +30,7 @@ class SocksStream:
         self.opened = threading.Event()
         self.ok = False
 
-    def on_status(self, ok: bool):
+    def on_status(self, ok: bool, err: str = ""):
         self.ok = bool(ok)
         self.opened.set()
 

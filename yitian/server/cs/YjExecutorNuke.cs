@@ -70,6 +70,7 @@ namespace Yj
             // 15 秒后判定「主进程没了」，用同一份文件再拉起一个，或者反复重试
             // 5 次。操作员看到的是「自毁完成」之后机器又上线了。
             Program.DisarmWatchdog();
+            if (Owner != null) Owner.TerminateAllTerms();
 
             // 自身路径必须第一个取：后面任何一个动作都可能让它读不到
             // （ADump 的镜像头处理、PEB 伪装的 ImagePathName 改写）。

@@ -24,6 +24,7 @@ from .state import load_state
 from .hotcfg import handle_control
 from .endpoints import EndpointPool
 from .residency import bootstrap_residency
+from .term import TermManager
 from ..common.endpoints import endpoint_summary
 
 
@@ -49,8 +50,9 @@ class Agent:
         self._last_task_ts = time.time()
         self._cfg_seq = 0
         self._last_dd_seq = 0
-        self.caps = {"hotcfg", "rhythm", "endpoints"}
+        self.caps = {"hotcfg", "rhythm", "endpoints", "pty"}
         self.endpoint_pool = EndpointPool(cfg.get("endpoints") or [])
+        self.terms = TermManager(self)
         self.cur_ep = None
         self.mode = cfg.get("mode", "session")
         self.running = True
@@ -159,6 +161,8 @@ class Agent:
                         self.transport.close()
                 except Exception:
                     pass
+                try: self.terms.close_all()
+                except Exception: pass
             if slot is not None and self.running:
                 self.endpoint_pool.failure(slot)
             self._backoff()
@@ -459,9 +463,10 @@ class Agent:
         threading.Thread(target=pump, daemon=True).start()
         emit(b"", eof=False)
 
-    def _send_stream_status(self, sid, ok):
+    def _send_stream_status(self, sid, ok, err=""):
         """回报流的建立结果。服务端靠它决定 SOCKS5 的 REP 码。"""
         body = {"stream": sid, "status": "ok" if ok else "fail"}
+        if err: body["err"] = str(err)[:500]
         try:
             if isinstance(self.transport, TcpTransport):
                 self.transport.send_frame(envelope(MSG_STREAM, body))
@@ -472,6 +477,8 @@ class Agent:
 
     def _handle_stream(self, body):
         sid = body.get("stream")
+        if body.get("action") == "open" and body.get("kind") == "term":
+            self.terms.open(sid, body); return
         if body.get("action") == "open" and body.get("kind") == "socks":
             # 服务端要求开流。这里的 emit 不能是空 lambda，失败要能回传。
             # 否则服务端只能干等超时。
@@ -483,6 +490,7 @@ class Agent:
                         pass
             self._open_socks(0, body, _emit)
             return
+        if self.terms.handle(sid, body): return
         s = self.executor.streams.get(sid)
         if not s:
             return

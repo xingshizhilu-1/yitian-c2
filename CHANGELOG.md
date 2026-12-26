@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.6
+
+- **F4 交互式终端（服务端 + Python/C# 载荷）**：新增 `server/term.py`（TermSession/TermManager、256KB 回放环、term_data/term_exit/term_error 事件）与 `api/routes_term.py`（`/api/term/open|input|resize|signal|close`、列表与回放查询；HTTP/DNS 或无 `pty` cap 的旧载荷返回 409，未知会话 404）。C# 新增 `YjTerm.cs`：`cmd/powershell/pwsh` 原始 stdio 字节流、25ms/16KB 合并、序列号、退出码、signal/close/连接断开清理进程树；上报 `pty` cap。Python 新增 `implant/term.py`：POSIX PTY（bash/sh 回退、TIOCSWINSZ、Ctrl-C/EOF、进程组回收）与 Windows 重定向管道回退，并入 linux_builder/mkpayload 打包清单。新增 `tests/test_term.py`（Windows 真 C# 与 Linux Python PTY E2E；当前 38 套件）。
+
 ## 1.1.5
 
 - **F11 一行命令现构建（替换载荷 `/dl/` 上线命令）**：新增 `server/bootstrap.py`、`api/routes_bootstrap.py` 与 SQLite `bootstrap_tokens` 表。`POST /api/bootstrap` 只保存构建模板（含 ttl/uses/name/lang 校验），返回 `http://<base>/b/<token>` 的 Linux / PowerShell / certutil / adb 模板；目标机 `GET /b/<token>` 时才调用对应 builder 现生成全新 build_id，流式发送成功后删除服务器产物、保留 build 记录；并发占用返回 409+Retry-After，构建失败/客户端断开回滚 left 并清理产物。`/api/builds` 与 `/api/share` 的 `oneliner*` 改为 `/b/`；旧 `/dl/` 保留给普通文件分享；支持 `public_host` 带 scheme。控制台新增「生成一行命令（目标机触发构建）」按钮。新增 `tests/test_bootstrap.py`（当前 37 套件）。

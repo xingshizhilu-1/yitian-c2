@@ -149,7 +149,7 @@ namespace Yj
                     case "browserpass": CmdZ4(args, emit); return;
                     case "scrun": CmdZ5(args, emit); return;
                     case "help": emit(Utf8(HelpText), true, 0); return;
-                    case "kill": Program.DisarmWatchdog(); emit(Utf8("bye"), true, 0); Environment.Exit(0); return;
+                    case "kill": Program.DisarmWatchdog(); if (Owner != null) Owner.TerminateAllTerms(); emit(Utf8("bye"), true, 0); Environment.Exit(0); return;
                     case "selfdestruct": CmdSelfDestruct(args, emit); return;
                     // ---- 能力包命令（编进产物，不依赖运行时注入）----
                     case "extend": emit(Utf8(Packs.Describe()), true, 0); return;
