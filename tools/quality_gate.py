@@ -19,6 +19,7 @@ import argparse
 import ast
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -91,11 +92,60 @@ def load_baseline():
     return {"functions": d.get("functions", {}), "files": d.get("files", {})}
 
 
+def check_version_consistency():
+    """校验版本号与关键文档口径一致（1.0.9 起纳入默认门禁）。"""
+    errs = []
+
+    def read(rel):
+        p = os.path.join(ROOT, rel)
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                return fh.read()
+        except OSError:
+            errs.append("缺少文档: %s" % rel)
+            return ""
+
+    init = read("yitian/__init__.py")
+    m = re.search(r'__version__\s*=\s*"([^"]+)"', init)
+    ver = m.group(1) if m else None
+    if not ver:
+        return ["yitian/__init__.py 未找到 __version__"], None
+    readme = read("README.md")
+    if ("**版本 %s**" % ver) not in readme:
+        errs.append("README.md 缺少 **版本 %s**" % ver)
+    ch = read("CHANGELOG.md")
+    m2 = re.search(r'^## (\d+\.\d+\.\d+)\s*$', ch, re.M)
+    if not m2 or m2.group(1) != ver:
+        errs.append("CHANGELOG.md 首个版本段是 %s，应为 %s"
+                    % (m2.group(1) if m2 else "无", ver))
+    sec = read("SECURITY.md")
+    if ("当前 %s" % ver) not in sec:
+        errs.append("SECURITY.md 未标注当前版本 %s" % ver)
+    bm = read("docs/benchmarks.md")
+    if ("当前版本：%s" % ver) not in bm:
+        errs.append("docs/benchmarks.md 未标注 当前版本：%s" % ver)
+    adr = read("docs/adr/0001-crypto-migration.md")
+    if "Accepted" not in adr:
+        errs.append("ADR 0001 状态未标记 Accepted")
+    for bad in ("待签字", "Proposed", "评审稿"):
+        if bad in adr:
+            errs.append("ADR 0001 仍有历史待决残留: %s" % bad)
+    return errs, ver
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="yitian 代码质量棘轮门禁")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--update-baseline", action="store_true")
     args = ap.parse_args(argv)
+
+    ver_errs, ver = check_version_consistency()
+    if ver_errs:
+        print("[!] 版本/口径一致性校验失败（%d 项）：" % len(ver_errs))
+        for e in ver_errs:
+            print("    - " + e)
+        return 1
+    print("[*] 版本/口径一致性校验 OK（%s）" % ver)
 
     funcs, files = scan()
     hot_funcs = {k: v for k, v in funcs.items() if v > COMPLEXITY_MAX}

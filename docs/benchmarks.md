@@ -1,5 +1,7 @@
 # 基准与长稳（P2-5）
 
+> 当前版本：1.0.9（本文件口径随版本对齐；最新实测基线为 1.0.8 120s，历史 1.0.5 留档保留）
+
 工具：[tools/bench.py](../tools/bench.py)。全程只连本机回环：临时目录起 team server
 （TCP + API），由 `tests/helpers/mkpayload.py` 生成真实 Python 会话载荷并启动子进程，
 循环打 `GET /api/v2/state` 与 `shell echo BENCH_OK` 任务 round-trip。
@@ -23,7 +25,7 @@ python tools\bench.py --duration 10 --tasks-per-sec 50            # 更密的任
 - `rss_mb.delta` 与 `handles.delta` 不应持续单调上升；短时抖动看 `peak` 与基线对比。
 - 记录每次运行的 JSON 到 Release 附件或 issue，作为后续版本对比基线。
 
-## 基准留档（1.0.5 开发机 · Windows · Python 3.12 · 本地回环）
+## 历史基准留档（1.0.5 开发机 · Windows · Python 3.12 · 本地回环）
 
 每次提交 CI 只跑 3 秒冒烟（`quality gates` job），2h/24h 由维护者按上表手工执行并留档。
 开发机 10 秒冒烟（`--duration 10`）实测：

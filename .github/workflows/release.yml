@@ -1,0 +1,43 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要打包并上传附件的已有 tag（如 v1.0.8）"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package-release:
+    name: package release + SHA256SUMS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build source archive and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          NAME="yitian-c2-${TAG}"
+          git archive --format=tar.gz --prefix="${NAME}/" -o "${NAME}.tar.gz" "${TAG}"
+          sha256sum "${NAME}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "NAME=${NAME}" >> "$GITHUB_ENV"
+      - name: Create release if missing and upload assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" --title "倚天剑 ${TAG#v}" --generate-notes
+          fi
+          gh release upload "${TAG}" "${NAME}.tar.gz" SHA256SUMS --clobber

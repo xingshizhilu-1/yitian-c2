@@ -21,6 +21,9 @@
 - [ ] 提交 `release: x.y.z ...` 并 push 到 `main`。
 - [ ] `git tag -a vX.Y.Z -m "..."` 并 push tag（网络受限用 GitHub API 创建 ref）。
 - [ ] 创建 GitHub Release（正文取自 CHANGELOG 对应段）；二进制/演示附件走 Release。
+- [ ] 确认 `release` workflow 已生成并上传 `yitian-c2-vX.Y.Z.tar.gz` 与 `SHA256SUMS`
+      （tag push 自动触发；历史 tag 可 `workflow_dispatch` 指定 tag 补传）。
+- [ ] 用 `gh release download vX.Y.Z` 后 `sha256sum -c SHA256SUMS` 验证附件。
 
 ## 部署（仅当 `yitian/` 代码变化）
 
@@ -35,3 +38,4 @@
 
 - [ ] 更新 GitHub Release 附件（如演示文稿/校验和）。
 - [ ] 若涉及安全修复：发布 Security Advisory 并在 CHANGELOG 标注。
+- [ ] 运行 `python tools/check_branch_protection.py`，确认输出 `branch protection OK`。

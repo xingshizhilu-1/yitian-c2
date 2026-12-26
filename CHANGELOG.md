@@ -5,6 +5,27 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.9
+
+「口径对齐与发布规范收口」批（第一批，洁净基线）。
+
+- **文档版本口径统一至 1.0.9**：README（版本/CHANGELOG 行/ADR 行/质量与治理标题）、
+  SECURITY（支持版本表 `1.1.x（当前 1.0.9）`）、`docs/benchmarks.md`（新增当前版本口径行；
+  历史 1.0.5 与 1.0.8 实测留档保留）、ADR 0001（清除「待签字 / Proposed / 评审稿」残留，
+  D1–D3 全部标记已采纳）、`docs/INDEX.md`、`docs/manual.md` 与 `docs/manual/` 11 章。
+- **`docs/manual.md`（1,623 行）拆分**：拆为 `docs/manual/01-quickstart.md` … `11-env.md`
+  共 11 章，`docs/manual.md` 变为 25 行目录（含阅读顺序）；章内相对链接已按新深度修正。
+- **`tools/quality_gate.py` 新增版本/口径一致性校验**：读取 `yitian/__init__.py` 的版本，
+  校验 README `**版本 X**`、CHANGELOG 首个版本段、SECURITY `当前 X`、benchmarks
+  `当前版本：X`、ADR 状态 Accepted 且无「待签字/Proposed/评审稿」残留；
+  `--report`/`--update-baseline` 同样执行；不一致直接使门禁失败。
+- **分支保护核实闭环**：新增 `tools/check_branch_protection.py`（读 `.env` 的 GitHub token，
+  调 API 校验 main 分支保护：5 个必需检查、≥1 approving review、禁止 force push/删除、
+  `enforce_admins=false` 与文档一致），实测通过并写入发布检查单。
+- **Release 自动打包与 SHA256SUMS**：新增 `.github/workflows/release.yml`（tag push `v*`
+  或 workflow_dispatch 指定 tag）：`git archive` 生成 `yitian-c2-<tag>.tar.gz`、计算
+  `SHA256SUMS`、自动创建/更新 GitHub Release 并上传两个附件；`RELEASE_CHECKLIST.md` 同步。
+
 ## 1.0.8
 
 ### P2-4 收尾：listeners 包拆分 + console 静态资源外链

@@ -3,7 +3,7 @@
 ## 项目入口
 
 - [README](../README.md)：项目概览、快速开始、质量与治理
-- [完整使用手册](manual.md)：原 README 全量内容（快速上手、界面、命令参考、进阶用法、部署、排障、原理、边界、配置、测试、依赖）
+- [完整使用手册目录](manual.md)：已按章节拆分到 `docs/manual/`（01-quickstart … 11-env，共 11 章）
 - [更新日志](../CHANGELOG.md)
 - [许可证（MIT）](../LICENSE)
 
@@ -12,7 +12,7 @@
 - [API v2 接入文档](api-v2.md)：`/api/v2/*` REST/WS 契约、认证、字段与最小客户端
 - [协议 SSOT](../spec/protocol.json)：MAGIC / 版本 / 长度 / 消息类型 / 任务状态 / 窗口常量的唯一来源
 - [协议黄金向量](../spec/test_vectors.json)：sid/sid2/sid3、PSK、frame 的跨端对拍数据
-- [ADR 0001 · 密码学迁移](adr/0001-crypto-migration.md)：2.0 终态路线、1.0.4 决策评审稿（D1–D3）
+- [ADR 0001 · 密码学迁移](adr/0001-crypto-migration.md)：2.0 终态路线、D1–D3 已采纳并落地（1.0.6）
 
 ## 工程治理
 
