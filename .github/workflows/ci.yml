@@ -22,8 +22,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install optional test dependencies
-        run: python -m pip install --upgrade pip cryptography pillow python-pptx coverage
+      - name: Install locked dependencies (requirements-dev.lock)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements-dev.lock
+      - name: Lockfile sanity
+        run: python tools/lock_deps.py --check
       - name: Byte-compile
         run: python -m compileall -q yitian tools tests
       - name: Secret / temp-path gate
@@ -43,7 +47,7 @@ jobs:
           PYTHONUTF8: "1"
           YJ_SKIP_TESTS: test_cs_build.py
           YJ_CRYPTO_BACKEND: standard
-        run: python tests/_runall.py
+        run: python tests/helpers/runall.py
       - name: Run Python test suites with coverage (3.12, standard backend)
         if: matrix.python-version == '3.12'
         env:
@@ -55,9 +59,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/covboot"
           printf 'import coverage\ncoverage.process_startup()\n' > "$RUNNER_TEMP/covboot/sitecustomize.py"
           export PYTHONPATH="$RUNNER_TEMP/covboot:$PYTHONPATH"
-          python -m coverage run --parallel-mode tests/_runall.py
+          python -m coverage run --parallel-mode tests/helpers/runall.py
           python -m coverage combine
-          python -m coverage report --fail-under=30
+          python -m coverage report --fail-under=33
           python -m coverage xml -o coverage.xml
       - name: Upload coverage report
         if: matrix.python-version == '3.12'
@@ -79,10 +83,37 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install optional test dependencies
-        run: python -m pip install --upgrade pip cryptography pillow python-pptx
+      - name: Install locked dependencies (requirements-dev.lock)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements-dev.lock
       - name: Run Python test suites (pure backend)
-        run: python tests/_runall.py
+        run: python tests/helpers/runall.py
+
+  quality-gates:
+    name: quality gates
+    runs-on: ubuntu-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies (requirements-dev.lock)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements-dev.lock
+      - name: Lockfile & secret gates
+        run: |
+          python tools/lock_deps.py --check
+          python tools/secret_scan.py --tracked
+      - name: Quality ratchet (complexity / big files)
+        run: python tools/quality_gate.py
+      - name: Protocol SSOT check
+        run: python tools/codegen/gen_protocol.py --check
+      - name: Byte-compile
+        run: python -m compileall -q yitian tools tests
 
   windows-cs-build:
     name: windows csc payload build
@@ -95,8 +126,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install test dependencies
-        run: python -m pip install cryptography pillow python-pptx
+      - name: Install locked dependencies (requirements-dev.lock)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements-dev.lock
       - name: Secret / temp-path gate
         run: python tools/secret_scan.py --tracked
       - name: Protocol SSOT check

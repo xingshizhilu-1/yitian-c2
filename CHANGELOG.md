@@ -5,6 +5,78 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.5
+
+「筑基收口」批（对应《yitian-c2 整体检查：还缺啥》第一批 + 新发现）：依赖锁与
+CI 统一、治理基线与分支保护、CORS/请求体上限残余收口、质量棘轮门禁、测试
+目录整理、README 拆分与二进制演示稿出库。协议线格式、API 语义与载荷大小不变；
+1.0.0+ 载荷继续可用。**未编码 P0-1**（ADR 仍为 Proposed，待签字）。
+
+### 安全边界收口（P0-2 / P0-3 残余）
+
+- **CORS 默认收紧**：`cors_origins` 默认空 → 不下发任何 `Access-Control-Allow-*`，
+  仅同源/同站；外部图形化分控需在 `server.json` 配逗号分隔 Origin 白名单（或显式
+  `"*"`，仅本地开发）。带 Origin 的响应加 `Vary: Origin`；`docs/api-v2.md` 与
+  `/api/v2` 自述同步更新。`config.validate_config` 校验 `cors_origins` 形态。
+- **管理面请求体上限**：`_MAX_BODY` 从硬编码 140MB 改为配置 `max_body_mb`（默认
+  **32MB**，1~256 可调）；超限立即 413 `ERR_BODY_TOO_LARGE` + `trace_id`，不读 body。
+- 新增 `tests/test_cors_body_limits.py`：默认拒绝跨域、白名单回显、显式 `*`、
+  413 立即拒绝（原始 socket 只发 headers）、限额内小请求正常、配置校验拒非法值。
+
+### 依赖锁定与 CI 统一（P2-1 + 新发现 #1）
+
+- 新增 `requirements.in`（运行期可选：pillow<13 / cryptography / paramiko / pycparser<3.12）
+  与 `requirements-dev.in`（+ coverage<7.17），生成带哈希的 `requirements.lock` 与
+  `requirements-dev.lock`；上界保证锁定版本同时支持 Python 3.10 与 3.12。
+- `requirements.txt` 改为指向 `requirements.lock` 的兼容入口；新增 `tools/lock_deps.py`
+  （生成 / `--check`）。CI 全部改为
+  `python -m pip install --require-hashes -r requirements-dev.lock`，不再硬编码包清单；
+  移除已不需要的 python-pptx 与未使用的 pytest。
+- 锁版本：pillow 12.3.0 / cryptography 51.0.1 / paramiko 5.1.0 / bcrypt 5.1.0 /
+  cffi 2.1.1 / pycparser 3.11 / pynacl 1.6.2 / invoke 3.0.3 / coverage 7.16.2。
+
+### 质量棘轮门禁（P2-6 起步）
+
+- 新增 `tools/quality_gate.py` + `tools/quality_baseline.json`（纯标准库）：
+  - 函数 McCabe 复杂度 ≤20；超过的 33 个存量函数冻结在基线，禁止新增或增长；
+  - 单文件 ≤500 行；超过的 11 个存量文件冻结行数，禁止继续变大；
+  - `--report` 查看热点，`--update-baseline` 仅维护者显式刷新（可审计）。
+- 新增 `tests/test_quality_gate.py`；CI 新增 `quality gates` job（lock/secret/
+  quality_gate/SSOT/compileall）。
+- CI 覆盖率门禁从 `--fail-under=30` 提升到 **33**（1.0.4 实测 CI 34.2%）。
+
+### 治理与文档（P2-2 / P2-3 + 新发现 #3/#4/#6）
+
+- 新增 `SECURITY.md`、`CONTRIBUTING.md`、`RELEASE_CHECKLIST.md`、`docs/INDEX.md`、
+  `.github/CODEOWNERS`、PR 模板与 Issue 模板（bug/feature）。
+- **README 拆分**：原 1596 行 → `README.md`（约 130 行门面 + 导航 + 快速开始 +
+  载荷形态表 + 质量治理摘要）+ `docs/manual.md`（完整手册，保留全部章节）；
+  `tests/test_sizes.py` 仍解析 README 体积表并已移除 PPT 检查。
+- 二进制演示稿 `docs/倚天剑-产品介绍.pptx` 上传到 v1.0.4 Release 附件
+  （`yitian-product-intro.pptx`）并从仓库删除；README 链接指向附件。
+- `tests/` 下划线文件归位：`_mkpayload.py` → `tests/helpers/mkpayload.py`、
+  `_runall.py` → `tests/helpers/runall.py`、`_reside_check.cs` →
+  `tests/helpers/reside_check.cs`；5 个测试的 import 与 CI/文档命令同步更新。
+- 分支保护补强：必需检查 5 个（python 3.10 / 3.12 / pure fallback / quality gates /
+  windows csc payload build）+ 至少 1 个 approving review，`strict=false`，
+  禁止 force push/删除，admin 可绕过（`enforce_admins=false`）。
+
+### 测试 / 版本
+
+- 测试套件 25 → **27**（+`test_cors_body_limits`、`test_quality_gate`）。
+- 版本 1.0.5；三端载荷上报 `1.0.5-cs / -py / -java`；参考体积不变
+  （157184 / 361472 / 81575 字节）。
+
+### 仍未做（下一批 1.1.0，见《整体检查》第二批）
+
+- P0-1 三端标准密码编码（ADR 仍 Proposed，待业主对 D1 .NET4.0+CNG / D2 P-256+AES-GCM /
+  D3 v4 字段与过渡窗口签字）；
+- P1-3 数字后缀清理、P1-1 `YjAgent.cs` 拆分、P1-2 `implant` 拆分；
+- P2-4 次级模块拆分（`cli` / `listeners` / `plugins` / `delivery` / `console.html`）、
+  P2-5 长稳压测基线。
+- P2-6 的 ruff / mypy / bandit 外部 linter 基线：本版先以纯标准库棘轮（复杂度/大文件）落地，
+  外部 linter 的存量 baseline 与 CI job 留待后续（避免一次性引入未验证规则把 CI 卡死）。
+
 ## 1.0.4
 
 「筑基与收口」批：**P0-4 工具分类治理**、**P1-6 CI 门禁与残余验证补齐**、

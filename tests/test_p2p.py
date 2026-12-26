@@ -16,11 +16,11 @@ import threading
 import subprocess
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "helpers"))
 
 from yitian.common.config import Config
 from yitian.server.core import TeamServer
-from _mkpayload import make_payload
+from mkpayload import make_payload
 from yitian.server.listeners import TcpListener
 
 HERE = os.path.dirname(os.path.abspath(__file__))

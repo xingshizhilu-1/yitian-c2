@@ -1,15 +1,14 @@
 """载荷体积一致性检查。
 
-为什么需要这个测试：控制台、README、PPT 上写的「加壳约 156 KB」这类
+为什么需要这个测试：控制台、README 上写的「加壳约 156 KB」这类
 数字，以前是手写死的。载荷每加一点功能就变大，但没人记得三处一起改，
 于是页面长期在报假数。这个测试把「文档里的数字」和「真实构建出来的
 字节数」绑在一起，对不上就红，逼着改的人当场同步。
 
-检查四件事：
+检查三件事：
   1. common.sizes 的读写往返正确，坏文件不炸。
   2. console.html 里没有写死的体积字面量（必须走 data-psize 占位）。
   3. README 声明的 C# / Linux 体积与实测一致（允许 ±3 KB 的取整误差）。
-  4. PPT 第 11 页的三个大号数字与实测一致（没装 python-pptx 就跳过）。
 """
 import os
 import re
@@ -123,41 +122,6 @@ if cs_kb is not None:
     real_raw = KNOWN["cs_raw"] / 1024.0
     chk("README 的裸编译体积与实测一致", abs(raw_kb - real_raw) <= TOL,
         "README 写 %d KB，实测 %.1f KB" % (raw_kb, real_raw))
-
-# --------------------------------------------------------- 4. PPT 与实测 --
-try:
-    from pptx import Presentation
-    p = os.path.join(ROOT, "docs", "倚天剑-产品介绍.pptx")
-    if os.path.exists(p):
-        prs = Presentation(p)
-        # 第 11 页三个大号数字。这些形状没有 name（PPT 里是空串），
-        # 只能按 shape_id 定位：27=CS 加壳、34=Linux、40=APK。
-        # 改了版面就要跟着改这三个 id，否则测试会报「形状不见了」。
-        slide = prs.slides[10]
-        # 期望值从 KNOWN 现算，不另写死一份 —— 两处都写死就变成
-        # 「PPT 和常量互相比」，改一处忘一处照样能过。
-        #
-        # 用截断不用四舍五入：文档里写的是「约 153 KB」，153.5 报成 154
-        # 反而比 153 更远（.5 是向上取整的边界），而且 round() 是银行家
-        # 舍入，153.5 得 154、152.5 得 152，同一份文档里两页会不一致。
-        want = {27: "cs", 34: "linux", 40: "apk"}
-        for sid, form in want.items():
-            expect = int(KNOWN[form] / 1024.0)
-            got = None
-            for sh in slide.shapes:
-                if sh.shape_id == sid and sh.has_text_frame:
-                    got = sh.text_frame.text.strip()
-            if got is None:
-                chk("PPT shape_id=%d 存在" % sid, False, "版面改了，这个 id 找不到了")
-                continue
-            chk("PPT shape_id=%d 数字与实测一致" % sid,
-                got == str(expect),
-                "PPT 写 %r，应为 %d（%s 实测 %.1f KB）"
-                % (got, expect, form, KNOWN[form] / 1024.0))
-    else:
-        print("[*] 没有 PPT 文件，跳过")
-except ImportError:
-    print("[*] 未安装 python-pptx，跳过 PPT 检查")
 
 print("\nRESULT:", "ALL PASS" if ok else "FAILURES")
 sys.exit(0 if ok else 1)

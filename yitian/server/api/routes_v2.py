@@ -272,7 +272,7 @@ class V2RoutesMixin:
             },
             "notes": [
                 "所有时间戳是毫秒",
-                "跨域已放开（Access-Control-Allow-Origin: *），"
+                "CORS 默认仅同源；跨域调用需在 server.json 配 cors_origins 白名单，"
                 "鉴权只认 Bearer token，不带 token 一律 401",
                 "任务 status: 0=排队 1=已下发 2=成功 3=失败",
             ],

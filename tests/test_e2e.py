@@ -12,7 +12,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "helpers"))
 
 # 用系统临时目录，不再在仓库里建 tests/_run 再 rmtree。
 # 原写法有两个问题：路径写死盘符导致换机即失败；rmtree 的目标在仓库内，
@@ -21,7 +21,7 @@ TMP = tempfile.mkdtemp(prefix="yj_e2e_")
 
 from yitian.common.config import Config
 from yitian.server.core import TeamServer
-from _mkpayload import make_payload
+from mkpayload import make_payload
 from yitian.server.api import OperatorAPI
 from yitian.server.listeners import HttpListener, TcpListener
 import asyncio

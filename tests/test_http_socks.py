@@ -12,14 +12,14 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "helpers"))
 
 # 同 test_e2e：用系统临时目录，别在仓库里建了再 rmtree。
 TMP = tempfile.mkdtemp(prefix="yj_hs_")
 
 from yitian.common.config import Config
 from yitian.server.core import TeamServer
-from _mkpayload import make_payload
+from mkpayload import make_payload
 from yitian.server.listeners import HttpListener, TcpListener
 from yitian.server.api import SocksServer
 

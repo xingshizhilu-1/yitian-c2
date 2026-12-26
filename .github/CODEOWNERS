@@ -1,0 +1,9 @@
+# 高风险路径强制由维护者审阅
+/yitian/                 @xingshizhilu-1
+/spec/                   @xingshizhilu-1
+/.github/                @xingshizhilu-1
+/tools/                  @xingshizhilu-1
+/requirements*.in        @xingshizhilu-1
+/requirements*.lock      @xingshizhilu-1
+/SECURITY.md             @xingshizhilu-1
+*                        @xingshizhilu-1

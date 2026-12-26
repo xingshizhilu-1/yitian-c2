@@ -68,6 +68,16 @@ def validate_config(cfg):
         if not is_int(v) or not (lo <= v <= hi):
             errs.append("%s 必须是 %d~%d 的整数（当前 %r）" % (k, lo, hi, v))
 
+    mb = d.get("max_body_mb", 32)
+    if not is_int(mb) or not (1 <= mb <= 256):
+        errs.append("max_body_mb 必须是 1~256 的整数（当前 %r）" % (mb,))
+    co = d.get("cors_origins", "")
+    co_list = [x.strip() for x in co.split(",") if x.strip()] if isinstance(co, str) else co
+    if not isinstance(co_list, list) or any(
+            not isinstance(x, str) or (x != "*" and not x.startswith(("http://", "https://")))
+            for x in co_list):
+        errs.append("cors_origins 必须是逗号分隔的 http(s):// Origin 列表或 \"*\"")
+
     token = d.get("api_token")
     if not isinstance(token, str) or len(token.strip()) < 16:
         errs.append("api_token 必须是不短于 16 字符的字符串（当前长度 %s）"
@@ -150,6 +160,10 @@ class Config:
             "default_sleep": 5,
             "default_jitter": 20,
             "max_sessions": 512,
+            # 管理面 API 单次请求体上限（MB）。默认 32；大文件请调大或走独立配额。
+            "max_body_mb": 32,
+            # CORS 白名单：空 = 仅同源；逗号分隔的 Origin 列表或 "*"（仅本地开发用）。
+            "cors_origins": "",
             # 构建面板「回连地址」的默认值。用域名而不是 IP：
             # 服务端换机器、换线路、加 CDN 时只改 DNS，已经发出去的载荷
             # 不用重新生成。填 IP 的话换一次就得全部重做。

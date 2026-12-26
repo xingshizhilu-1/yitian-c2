@@ -1,22 +1,4 @@
-# 倚天剑 Yitian —— 第三方依赖
-#
-# 服务端 / 植入体 / 协议栈 / 构建器 全部是纯标准库实现，
-# 这一份文件里的东西**只**服务于「可选增强」，不装也能完整运行核心链路。
-#
-# 安装：
-#   pip install -r requirements.txt
-#
-# 只想跑服务端、不打包 exe 的话，可以不装任何依赖。
-
-# ---- 图标处理（给 exe 换图标、伪造文档图标）----
-pillow>=10.0                # 读写 .ico / .png；不装则跳过换图标步骤
-
-# ---- 部署脚本（把服务端推到 Linux 主机）----
-paramiko>=3.0               # SFTP 上传 + SSH 执行；只在部署时需要
-
-# ---- 测试 ----
-pytest>=7.0                 # 可选，tests/ 下的脚本也能直接 python 运行
-# ---- 密码学标准后端（可选；装了服务端/ Linux 载荷自动启用 OpenSSL）----
-cryptography>=41.0        # X25519 / ChaCha20-Poly1305；不装则退回纯 Python 实现
-# ---- 测试覆盖率（可选，CI 门禁用）----
-coverage>=7.0               # coverage run / combine / report --fail-under
+# 兼容入口：依赖已锁定版本与哈希，见 requirements.lock（运行期可选）
+# 与 requirements-dev.lock（运行期可选 + coverage 测试工具）。
+# 统一安装（CI/本地）：python -m pip install --require-hashes -r requirements-dev.lock
+-r requirements.lock

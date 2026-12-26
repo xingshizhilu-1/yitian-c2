@@ -41,6 +41,20 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
         self.server = server
         self.cfg = server.cfg
         self.token = os.environ.get("YITIAN_API_TOKEN") or self.cfg.api_token
+        # 1.0.5：CORS 白名单 + 管理面请求体上限（默认 32MB）。
+        raw_cors = self.cfg.get("cors_origins") or ""
+        if isinstance(raw_cors, str):
+            self.cors_origins = [x.strip() for x in raw_cors.split(",") if x.strip()]
+        elif isinstance(raw_cors, (list, tuple)):
+            self.cors_origins = [str(x).strip() for x in raw_cors if str(x).strip()]
+        else:
+            self.cors_origins = []
+        try:
+            mb = int(self.cfg.get("max_body_mb") or 32)
+        except Exception:
+            mb = 32
+        self.max_body_mb = max(1, min(256, mb))
+        self.max_body_bytes = self.max_body_mb * 1024 * 1024
         self._httpd = None
         self._ws_clients = []
         self._ws_lock = threading.Lock()
@@ -123,9 +137,9 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
                     "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                     "connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'")
 
-            # 请求体上限。上传接口按 base64 收 96 MB 原文件，线上体积约
-            # 128 MB，这里留到 140 MB 的余量；再大的一律 413。
-            _MAX_BODY = 140 * 1024 * 1024
+            # 请求体上限由配置 `max_body_mb`（默认 32MB）决定；超过直接 413
+            # 并且不读 body。单文件上传若确需更大，在 server.json 调大该值。
+            _MAX_BODY = api.max_body_bytes
 
             # 单条连接的空闲超时。
             #
@@ -154,24 +168,26 @@ class OperatorAPI(AccessLogMixin, ShareMixin, LoginRateLimitMixin, RouterMixin):
 
             # ---------------------------------------------------- 工具 --
             def _cors_headers(self):
-                """给所有响应挂上跨域头，让浏览器里的图形界面能直接连。
+                """CORS 白名单（1.0.5 收紧）。
 
-                为什么放开到 *：这个 API 的唯一凭据是 Bearer token，而
-                token 走的是 Authorization 头，不是 Cookie。带 Cookie 的
-                跨站请求才会被浏览器自动附带凭据，这里没有 Cookie，
-                所以 `*` 不会让任何人「借」到别人的身份——没有 token
-                就是 401，跟从哪个页面发出来的无关。
-
-                反过来，如果卡一个 Origin 白名单，图形界面换个端口、
-                用 Electron 的 file:// 或者从内网另一台机器打开，
-                都会静默失败，而报错信息只有浏览器控制台里一句
-                「CORS policy」，排查成本极高。这个项目之前已经因为
-                「不问就加限制」被要求删过一次白名单，不再犯。
-
-                预检不允许带 Authorization，所以 do_OPTIONS 必须在
-                鉴权之前放行，见 dispatch。
+                默认只允许同源/同站调用（不下发任何 Access-Control-Allow-*）。
+                外部图形化分控跨域访问时，在 server.json 配 `cors_origins`
+                （逗号分隔，如 "https://gui.example,http://127.0.0.1:8081"），
+                或设为 "*" 显式放开（不推荐，仅本地开发用）。
+                鉴权仍是 Authorization: Bearer（无 Cookie），预检在 dispatch
+                鉴权之前放行。
                 """
-                self.send_header("Access-Control-Allow-Origin", "*")
+                origin = (self.headers.get("Origin") or "").strip()
+                allow = ""
+                if origin:
+                    if "*" in api.cors_origins:
+                        allow = "*"
+                    elif origin in api.cors_origins:
+                        allow = origin
+                    self.send_header("Vary", "Origin")
+                if not allow:
+                    return
+                self.send_header("Access-Control-Allow-Origin", allow)
                 self.send_header("Access-Control-Allow-Methods",
                                  "GET, POST, PUT, DELETE, HEAD, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers",

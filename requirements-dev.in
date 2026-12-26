@@ -1,0 +1,4 @@
+# 开发/测试依赖 = 运行期可选依赖 + 测试工具
+-r requirements.in
+# coverage 7.17+ 要求 Python >=3.11；锁文件需同时可装在 3.10/3.12。
+coverage>=7.0,<7.17

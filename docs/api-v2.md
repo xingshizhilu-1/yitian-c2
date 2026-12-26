@@ -16,9 +16,22 @@ token 在服务器 `/root/.yitian/server.json` 的 `api_token` 字段，也可�
 `POST /api/login` 拿（body `{"password": "..."}`，返回 `{"token": "..."}`）。
 没有 token 一律 401，跟从哪个页面发出来的请求无关。
 
-跨域已经放开了（`Access-Control-Allow-Origin: *`）。因为凭据走的是
-Authorization 头不是 Cookie，`*` 不会让第三方页面借到别人的身份——
-没 token 就是 401。预检 `OPTIONS` 不需要 token，回 204。
+跨域默认收紧（1.0.5）：`cors_origins` 为空时不下发任何 `Access-Control-Allow-*`，
+只允许同源/同站调用。外部图形化分控（不同 Origin）需要先在服务端
+`server.json` 配置白名单，例如：
+
+```json
+{"cors_origins": "https://gui.example,http://127.0.0.1:8081"}
+```
+
+只有白名单内的 `Origin` 会被回显到 `Access-Control-Allow-Origin`（带
+`Vary: Origin`）；设为 `"*"` 才通配（仅建议本地开发）。预检 `OPTIONS` 不需要 token，
+照常回 204，但未授权的 Origin 拿不到 CORS 放行头，浏览器会自行拦截。
+凭据始终走 `Authorization: Bearer`，不放 Cookie。
+
+管理面单次请求体默认上限 **32MB**（`max_body_mb` 可调）；超限返回
+`413 {"error": "...", "error_code": "ERR_BODY_TOO_LARGE", "trace_id": "..."}`。
+所有错误响应保留 `error` 字段并附带稳定 `error_code` 与 `trace_id`。
 
 ## 先读自述
 

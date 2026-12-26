@@ -1,0 +1,7 @@
+# 运行期可选依赖（服务端核心与植入体核心均为纯标准库，不装也能跑）
+# 锁文件由 tools/lock_deps.py 生成：requirements.lock / requirements-dev.lock
+# pillow 13 / pycparser 3.12 要求 Python >=3.11；CI 仍跑 3.10，故设上界。
+pillow>=10.0,<13
+cryptography>=41.0
+paramiko>=3.0
+pycparser<3.12

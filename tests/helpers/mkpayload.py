@@ -55,8 +55,8 @@ def _to_int(v, default, lo, hi):
 
 
 def _pkg_root():
-    here = os.path.dirname(os.path.abspath(__file__))          # .../tests
-    return os.path.dirname(here)                               # 项目根
+    here = os.path.dirname(os.path.abspath(__file__))          # .../tests/helpers
+    return os.path.dirname(os.path.dirname(here))              # 项目根
 
 
 def make_payload(server, spec_dict):

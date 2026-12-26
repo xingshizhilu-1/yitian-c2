@@ -63,3 +63,6 @@ tools/local/
 .coverage.*
 coverage.xml
 htmlcov/
+
+# 演示稿等二进制文档不入库（走 Release 附件）
+docs/*.pptx
