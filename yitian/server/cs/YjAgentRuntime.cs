@@ -480,6 +480,7 @@ namespace Yj
             var d = new Dictionary<string, object>();
             var caps = new List<object>();
             caps.Add("adaptive");
+            caps.Add("desktop");
             caps.Add("endpoints");
             caps.Add("hotcfg");
             caps.Add("pty");

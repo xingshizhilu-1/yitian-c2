@@ -293,7 +293,8 @@ def build_cs(server, spec_dict, spec_obj=None):
             os.path.join(CS_DIR, "YjUpdate.cs"),
             os.path.join(CS_DIR, "YjEnv.cs"),
             os.path.join(CS_DIR, "YjAdaptive.cs"),
-            os.path.join(CS_DIR, "YjMesh.cs")] + [
+            os.path.join(CS_DIR, "YjMesh.cs"),
+            os.path.join(CS_DIR, "YjDesk.cs")] + [
             os.path.join(CS_DIR, n) for n in (
                 "YjTransport.cs", "YjUtil.cs", "YjAgentIo.cs", "YjProgram.cs",
                 "YjExecutorCore.cs", "YjExecutorPersist.cs", "YjExecutorUsb.cs",
@@ -336,10 +337,12 @@ def build_cs(server, spec_dict, spec_obj=None):
                "-r:" + os.path.join(refs, "System.Core.dll"),
                "-r:" + os.path.join(refs, "System.Numerics.dll"),
                "-r:" + os.path.join(refs, "System.Drawing.dll"),
+               "-r:" + os.path.join(refs, "System.Windows.Forms.dll"),
                "-out:" + inner_path]
     else:
         cmd = [csc, "/nologo", "/target:" + target, "/optimize+", "/platform:x64",
-               "/r:System.Numerics.dll", "/r:System.Drawing.dll", "/out:" + inner_path]
+               "/r:System.Numerics.dll", "/r:System.Drawing.dll",
+               "/r:System.Windows.Forms.dll", "/out:" + inner_path]
     icon = (spec.icon or "").strip()
     if icon and os.path.exists(icon):
         # mcs 只认 -win32icon:，且需要 .ico 为合法格式；失败不应阻断构建，

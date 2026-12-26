@@ -51,6 +51,8 @@ class TeamServer:
         self.xfers = XferManager(self)
         from .updates import UpdateManager
         self.updates = UpdateManager(self)
+        from .desk import DeskManager
+        self.desks = DeskManager(self)
         self._key_lock = threading.Lock()
         self.server_priv, self.server_pub = self._load_or_create_keypair()
         self.server_p256_priv, self.server_p256_pub = load_or_create_p256_key(os.path.join(os.path.dirname(self.cfg.path), "server_p256.key"))

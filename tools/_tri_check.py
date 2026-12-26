@@ -99,6 +99,8 @@ FILES = [
     "yitian/server/updates.py",
     "yitian/server/adaptive.py",
     "yitian/common/secprod.py",
+    "yitian/server/desk.py",
+    "yitian/server/api/routes_desk.py",
     "yitian/server/delivery/__init__.py",
     "yitian/server/delivery/common.py",
     "yitian/server/delivery/iso.py",
