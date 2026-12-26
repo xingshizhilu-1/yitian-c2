@@ -288,6 +288,7 @@ function switchTab(name) {
   else if (name === "tasks") loadTasks();
   else if (name === "pivot") loadPivot();
   else if (name === "stress") loadStress();
+  if (typeof deskTabChange === "function") deskTabChange(name);
 }
 
 /* -------------------------------------------------------------- 跳板 -- */
@@ -781,6 +782,7 @@ function selectSession(id) {
   $("cmd").focus();
   if (S.tab === "files") loadFiles("");
   else if (S.tab === "tasks") loadTasks();
+  if (typeof deskSessionChange === "function") deskSessionChange(id);
 }
 
 async function refresh() {

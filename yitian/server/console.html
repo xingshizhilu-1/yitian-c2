@@ -82,6 +82,7 @@
       <button data-tab="tasks">任务</button>
       <button data-tab="pivot" title="把目标机当跳板：本机起 SOCKS5，流量经目标机转发">跳板</button>
       <button data-tab="stress" title="让所有在线机器同时向同一个目标发起压测流量">压测</button>
+      <button data-tab="desk" title="低帧率实时画面与远程鼠标键盘输入">桌面</button>
     </div>
 
     <!-- ---------- 终端 ---------- -->
@@ -106,6 +107,25 @@
         <input id="cmd" placeholder="直接输入命令，↑↓ 翻历史，Tab 补全，Ctrl+K 命令面板" autocomplete="off">
         <button class="primary" id="send">执行</button>
       </div>
+    </div>
+
+    <!-- ---------- 实时桌面 F8 ---------- -->
+    <div class="pane" id="p-desk">
+      <div class="bar" style="gap:6px;flex-wrap:wrap">
+        <button class="sm primary" id="dk-start">开始实时桌面</button>
+        <button class="sm" id="dk-stop">停止</button>
+        <label class="hint">fps <select id="dk-fps"><option>1</option><option selected>2</option><option>5</option><option>8</option></select></label>
+        <label class="hint">质量 <select id="dk-quality"><option>40</option><option selected>60</option><option>80</option></select></label>
+        <label class="hint">最大宽度 <select id="dk-width"><option>800</option><option selected>1280</option><option>1920</option></select></label>
+        <span class="hint" id="dk-state"></span>
+      </div>
+      <div id="dk-view" style="display:none;overflow:auto;border:1px solid #1d3030;border-radius:4px;background:#000">
+        <img id="dk-img" alt="实时桌面" draggable="false" style="display:block;max-width:100%;height:auto;outline:none;cursor:default;user-select:none">
+      </div>
+      <div class="bar" style="margin-top:8px">
+        <input id="dk-text" placeholder="Unicode 文本输入：输入内容后按 Enter 发送（中文/表情均可）" autocomplete="off">
+      </div>
+      <div class="hint" style="padding:6px 2px">点击画面后可用键盘方向键/修饰键；鼠标移动、左/右/中键、滚轮实时注入。仅 TCP/relay 且 cap 含 desktop 的 C# 载荷可用。</div>
     </div>
 
     <!-- ---------- 文件 ---------- -->
@@ -624,6 +644,7 @@
 <script src="/console-commands.js"></script>
 <script src="/console-files.js"></script>
 <script src="/console-build.js"></script>
+<script src="/console-desk.js"></script>
 <script src="/console-boot.js"></script>
 </body>
 </html>

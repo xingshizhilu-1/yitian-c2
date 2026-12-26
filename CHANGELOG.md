@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.2.9
+
+- **F8 控制台实时桌面前端**：新增 `console-desk.js` 与「桌面」标签页；WS `desk_frame` 以 `data:image/jpeg;base64` 实时刷新 `<img>`，显示流/分辨率/帧号状态；支持 fps/quality/max_width 下拉自动 `/api/desk/tune`；鼠标移动（45ms 节流）、左右中键按下/抬起、滚轮和键盘 keydown/keyup（Ctrl/Alt/Shift/Win 修饰）归一化坐标经 `/api/desk/input` 注入，Unicode 文本输入框 Enter 发送；离开桌面标签或切换会话自动关闭旧流；开始/停止按钮与错误提示。`console_assets.py` 白名单加入新脚本，`console-core.js`/`console-boot.js` 接入标签、会话与 WS 事件。至此 F8 规格的服务端、C# 载荷与前端闭环完成。
+
 ## 1.2.8
 
 - **F8 实时桌面 / 远程输入（服务端 + C#）**：新增 `server/desk.py`（DeskSession 注册 `sess.streams`、接收 JPEG 帧、保留最新帧、`desk_frame/desk_info/desk_status/desk_error/desk_close` 广播）与 `api/routes_desk.py`（`POST /api/desk/open|tune|input|close`、`GET /api/desk/<stream>`），仅允许 TCP/relay 且 cap 含 `desktop`。C# 新增 `YjDesk.cs`：WinForms `Screen/SystemInformation.VirtualScreen` 抓屏，`Graphics.CopyFromScreen` + 高质量缩放 + JPEG 编码质量30–90、max_width320–3840、fps0.2–10；后台线程按节拍发 `frame`，支持 `tune` 动态改 fps/quality/max_width、`close` 停止；`SendInput` 实现鼠标移动/按键/滚轮与键盘/Unicode 输入（`mouse_move/mouse_button/mouse_click/mouse_wheel/key/key_press/text`）；C# 上报 `desktop` cap，断线清理桌面线程；新增 `tests/test_desk.py` 验证 Windows 真 C# 连续 JPEG 帧、info、tune 缩放、close 清理与旧载荷/HTTP 409。**未做**：控制台 Web 实时 `<img>`/输入前端、Python 轨桌面流（按规格为可选/仅 C# 声明）。当前 43 套件。

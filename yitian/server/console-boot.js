@@ -37,6 +37,7 @@ function connectWs() {
       if (S.tab === "tasks") loadTasks();
     }
     pushEvent(k, d);
+    if (typeof deskOnEvent === "function") deskOnEvent(k, d);
   };
 }
 
