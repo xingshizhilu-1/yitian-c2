@@ -260,125 +260,113 @@ def repair_missing(marks=None):
 
 
 # ========================================================== 持久化清除 ====
-def unpersist():
-    """按 _PERSIST_MARKS 精确回滚所有已安装的持久化。
 
-    返回 (已清除项列表, 失败项列表)。
 
-    关键设计：只有真正删成功的条目才从痕迹文件里抹掉。
-    早期实现是无条件把所有条目（除 hide 外）全部清空，于是只要
-    某一条删除失败（注册表被权限挡住、启动目录文件被占用、
-    schtasks 被策略禁用），这条持久化就永久失去了回滚记录，
-    之后再执行 unpersist / selfdestruct 也永远不会再尝试它，
-    机器上留下一个谁都清不掉的自启动项。而且返回的还是「无痕迹」，
-    操作员会以为已经干净了。
-    """
-    marks = _load_marks()
-    done = []
-    failed = []
+def _u_registry(m, done, failed):
+    try:
+        import winreg
+        root = winreg.HKEY_LOCAL_MACHINE if m.get("hive") == "HKLM" else winreg.HKEY_CURRENT_USER
+        with winreg.OpenKey(root, r"Software\Microsoft\Windows\CurrentVersion\Run",
+                            0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, m.get("name", ""))
+        done.append("registry")
+    except FileNotFoundError:
+        done.append("registry(已不存在)")
+    except Exception as exc:
+        failed.append("registry: %s" % exc)
 
-    if "run" in marks:
-        m = marks["run"]
+
+def _u_startup(m, done, failed):
+    for f in m.get("files", []):
         try:
-            import winreg
-            root = winreg.HKEY_LOCAL_MACHINE if m.get("hive") == "HKLM" else winreg.HKEY_CURRENT_USER
-            with winreg.OpenKey(root, r"Software\Microsoft\Windows\CurrentVersion\Run",
-                                0, winreg.KEY_SET_VALUE) as key:
-                winreg.DeleteValue(key, m.get("name", ""))
-            done.append("registry")
+            os.remove(f)
+            done.append("startup:" + os.path.basename(f))
         except FileNotFoundError:
-            # 值本来就不在了（可能被别的清理工具删过），视为成功
-            done.append("registry(已不存在)")
+            done.append("startup(已不存在):" + os.path.basename(f))
         except Exception as exc:
-            failed.append("registry: %s" % exc)
+            failed.append("startup %s: %s" % (os.path.basename(f), exc))
 
-    if "startup" in marks:
-        for f in marks["startup"].get("files", []):
-            try:
-                os.remove(f)
-                done.append("startup:" + os.path.basename(f))
-            except FileNotFoundError:
-                done.append("startup(已不存在):" + os.path.basename(f))
-            except Exception as exc:
-                failed.append("startup %s: %s" % (os.path.basename(f), exc))
 
-    if "schtask" in marks:
-        name = marks["schtask"].get("name", "")
-        rc, out = _run(["schtasks", "/delete", "/tn", name, "/f"])
-        # schtasks 删除不存在的任务返回非 0，错误文本含「找不到」/「cannot find」
-        low = (out or "").lower()
-        if rc == 0 or "找不到" in low or "cannot find" in low or "不存在" in low:
-            done.append("schtask")
-        else:
-            failed.append("schtask %s: rc=%s %s" % (name, rc, (out or "").strip()[:120]))
+def _u_schtask(m, done, failed):
+    name = m.get("name", "")
+    rc, out = _run(["schtasks", "/delete", "/tn", name, "/f"])
+    low = (out or "").lower()
+    if rc == 0 or "找不到" in low or "cannot find" in low or "不存在" in low:
+        done.append("schtask")
+    else:
+        failed.append("schtask %s: rc=%s %s" % (name, rc, (out or "").strip()[:120]))
 
-    if "service" in marks:
-        n = marks["service"].get("name", "")
-        _run(["sc", "stop", n])
-        rc, out = _run(["sc", "delete", n])
-        low = (out or "").lower()
-        if rc == 0 or "1060" in low or "does not exist" in low or "不存在" in low:
-            done.append("service")
-        else:
-            failed.append("service %s: rc=%s %s" % (n, rc, (out or "").strip()[:120]))
 
-    if "cron" in marks:
-        line = marks["cron"].get("line", "")
+def _u_service(m, done, failed):
+    n = m.get("name", "")
+    _run(["sc", "stop", n])
+    rc, out = _run(["sc", "delete", n])
+    low = (out or "").lower()
+    if rc == 0 or "1060" in low or "does not exist" in low or "不存在" in low:
+        done.append("service")
+    else:
+        failed.append("service %s: rc=%s %s" % (n, rc, (out or "").strip()[:120]))
+
+
+def _u_cron(m, done, failed):
+    line = m.get("line", "")
+    try:
+        cur = subprocess.check_output(["crontab", "-l"], stderr=subprocess.DEVNULL).decode()
+        new = "\n".join(l for l in cur.splitlines() if l.strip() != line.strip())
+        p = subprocess.Popen(["crontab", "-"], stdin=subprocess.PIPE)
+        p.communicate((new + "\n").encode())
+        done.append("cron")
+    except Exception as exc:
+        failed.append("cron: %s" % exc)
+
+
+def _u_systemd(m, done, failed):
+    _run(["systemctl", "--user", "disable", "--now", "dbus-broker-helper"])
+    try:
+        os.remove(m.get("unit", ""))
+        done.append("systemd")
+    except FileNotFoundError:
+        done.append("systemd(已不存在)")
+    except Exception as exc:
+        failed.append("systemd: %s" % exc)
+
+
+def _u_shellrc(m, done, failed):
+    line = (m.get("line", "") or "").strip()
+    files = m.get("files", []) or []
+    hit = 0
+    for p in files:
         try:
-            cur = subprocess.check_output(["crontab", "-l"], stderr=subprocess.DEVNULL).decode()
-            new = "\n".join(l for l in cur.splitlines() if l.strip() != line.strip())
-            p = subprocess.Popen(["crontab", "-"], stdin=subprocess.PIPE)
-            p.communicate((new + "\n").encode())
-            done.append("cron")
-        except Exception as exc:
-            failed.append("cron: %s" % exc)
-
-    if "systemd" in marks:
-        _run(["systemctl", "--user", "disable", "--now", "dbus-broker-helper"])
-        try:
-            os.remove(marks["systemd"].get("unit", ""))
-            done.append("systemd")
+            with open(p, "r", errors="replace") as fh:
+                cur = fh.read()
+            if line and line in cur:
+                new = "\n".join(l for l in cur.splitlines()
+                                if l.strip() != line.strip()
+                                and l.strip() != "# fontconfig cache refresh")
+                with open(p, "w") as fh:
+                    fh.write(new)
+            hit += 1
         except FileNotFoundError:
-            done.append("systemd(已不存在)")
+            hit += 1
         except Exception as exc:
-            failed.append("systemd: %s" % exc)
+            failed.append("shellrc %s: %s" % (p, exc))
+    if hit:
+        done.append("shellrc")
 
-    if "shellrc" in marks:
-        m = marks["shellrc"] or {}
-        line = (m.get("line", "") or "").strip()
-        files = m.get("files", []) or []
-        hit = 0
-        for p in files:
-            try:
-                with open(p, "r", errors="replace") as fh:
-                    cur = fh.read()
-                if line and line in cur:
-                    new = "\n".join(l for l in cur.splitlines()
-                                    if l.strip() != line.strip()
-                                    and l.strip() != "# fontconfig cache refresh")
-                    with open(p, "w") as fh:
-                        fh.write(new)
-                hit += 1
-            except FileNotFoundError:
-                hit += 1
-            except Exception as exc:
-                failed.append("shellrc %s: %s" % (p, exc))
-        if hit:
-            done.append("shellrc")
 
-    if "launchagent" in marks:
-        p = marks["launchagent"].get("plist", "")
-        _run(["launchctl", "unload", p])
-        try:
-            os.remove(p)
-            done.append("launchagent")
-        except FileNotFoundError:
-            done.append("launchagent(已不存在)")
-        except Exception as exc:
-            failed.append("launchagent: %s" % exc)
+def _u_launchagent(m, done, failed):
+    p = m.get("plist", "")
+    _run(["launchctl", "unload", p])
+    try:
+        os.remove(p)
+        done.append("launchagent")
+    except FileNotFoundError:
+        done.append("launchagent(已不存在)")
+    except Exception as exc:
+        failed.append("launchagent: %s" % exc)
 
-    # 只把「删成功的条目」从痕迹里抹掉，失败的留着下次重试。
-    # hide 永远保留，selfdestruct 还要靠它找隐藏副本。
+
+def _unpersist_ok_keys(done):
     ok_keys = set()
     for item in done:
         base = item.split("(")[0]
@@ -388,13 +376,15 @@ def unpersist():
                 ok_keys.add("run" if k == "registry" else k)
         if base.startswith("startup"):
             ok_keys.add("startup")
+    return ok_keys
 
+
+def _unpersist_remaining(marks, ok_keys, done):
     left = {}
     for k, v in marks.items():
         if k == "hide":
             left[k] = v
         elif k in ok_keys:
-            # startup 是按文件逐条删的，只移除已成功的那几个
             if k == "startup":
                 removed = {x.split(":", 1)[1] for x in done if x.startswith("startup")}
                 keep = [f for f in v.get("files", [])
@@ -404,7 +394,10 @@ def unpersist():
             continue
         else:
             left[k] = v
+    return left
 
+
+def _unpersist_save(left):
     if left:
         try:
             with open(_PERSIST_MARKS, "w", encoding="utf-8") as fh:
@@ -417,6 +410,22 @@ def unpersist():
         except Exception:
             pass
 
+
+def unpersist():
+    """按 _PERSIST_MARKS 精确回滚所有已安装的持久化；返回 (已清除项列表, 失败项列表)。"""
+    marks = _load_marks()
+    done = []
+    failed = []
+    handlers = (("run", _u_registry), ("startup", _u_startup), ("schtask", _u_schtask),
+                ("service", _u_service), ("cron", _u_cron), ("systemd", _u_systemd),
+                ("shellrc", _u_shellrc), ("launchagent", _u_launchagent))
+    for key, fn in handlers:
+        if key in marks:
+            fn(marks[key], done, failed)
+    ok_keys = _unpersist_ok_keys(done)
+    left = _unpersist_remaining(marks, ok_keys, done)
+    _unpersist_save(left)
     if not done and not failed:
         return ["无痕迹"], []
     return (done or ["无成功项"]), failed
+

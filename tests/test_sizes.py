@@ -67,9 +67,11 @@ with open(os.path.join(ROOT, "yitian", "server", "console.html"), "r",
     html = fh.read()
 # 1.0.8 起控制台的 JS 外链到 console.js（同源静态资源）；体积占位符/函数在 JS 里，
 # 这里把两份拼起来做同一套门禁。
-with open(os.path.join(ROOT, "yitian", "server", "console.js"), "r",
-          encoding="utf-8") as fh:
-    html += "\n" + fh.read()
+# 控制台 JS 自 1.1.1 拆成 console-*.js 多段（按加载顺序由 HTML 引用），全部合并校验。
+import glob as _glob
+for _js in sorted(_glob.glob(os.path.join(ROOT, "yitian", "server", "console-*.js"))):
+    with open(_js, "r", encoding="utf-8") as fh:
+        html += "\n" + fh.read()
 
 # 先把 JS/CSS 注释剥掉：注释里提到历史数字是允许的，那不是用户看到的文案
 nocomm = re.sub(r"/\*.*?\*/", "", html, flags=re.S)

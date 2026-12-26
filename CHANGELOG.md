@@ -5,6 +5,43 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.1
+
+「复杂度清偿与遗留巨石拆分」批（第三批）。
+
+### 高复杂度函数清偿（quality_gate 存量 33 → 31）
+- `yitian/implant/ops_lifecycle.py::unpersist`（62）→ 拆为 8 个 `_u_*` 持久化回滚辅助 +
+  `_unpersist_ok_keys/_unpersist_remaining/_unpersist_save`，`unpersist` 仅做编排（所有新函数 ≤20）；
+- `yitian/server/listeners/dns.py::DnsListener._handle`（61）→ 拆为 `_lookup_session`、
+  `_dns_fetch_page`、`_dns_collect`、`_dns_handshake`、`_dns_find_or_create`、
+  `_dns_lookup_existing`、`_dns_create_session`、`_dns_data`（全部 ≤20）；
+- `yitian/server/api/routes_files.py::FileRoutesMixin._route_files`（87）→ 路由分发器 +
+  `_route_loot_list/_route_loot_item/_route_bait_delete/_route_payload_item/_route_payload_list/
+  _route_deliver_kinds/_route_bait_list/_route_share/_route_transfer` 辅助；
+  `_ls/_upload` 移至 `routes_files_upload.py`（`FileUploadMixin`），`routes_files.py` 555 → 425 行。
+- 剩余存量热点（`_route_v2` 52、`build_iso` 52、`OperatorAPI.start` 51、`validate_config` 49、
+  `_route_core` 47、`HttpListener.handle_request` 47、`persist_alive` 46 等，共 31 个）仍冻结在
+  `tools/quality_baseline.json`，待后续按优先级继续清偿。
+
+### console.js 拆分 + JS 静态门禁
+- `console.js`（2,965 行）→ 5 个按加载顺序外链的经典脚本：`console-core.js`（807）、
+  `console-commands.js`（683）、`console-files.js`（488）、`console-build.js`（552）、
+  `console-boot.js`（436）；`console.html` 改为 5 个 `<script src>`；`console_assets.py` 资源表同步；
+  删除旧 `console.js`。
+- 新增 `tools/js_lint.py`：`node --check` 每个 JS 文件 + 校验资源表与 HTML 引用一致、无内联脚本正文；
+  已接入 CI `quality gates`；本地 `node --check` 5 个文件全通过。
+- `tests/test_sizes.py` 改为合并读取全部 `console-*.js`；`tools/_tri_check.py` 文件清单同步。
+
+### C# 千行文件拆分（partial class）
+- `YjEvasionMemory.cs` 1,875 → `YjEvasionMemory.cs`（907）+ `YjEvasionMemoryPart2.cs`（984）；
+- `YjEvasionDeep.cs` 1,395 → `YjEvasionDeep.cs`（551）+ `YjEvasionDeepPart2.cs`（859）；
+- `YjEvasionCred.cs` 1,231 → `YjEvasionCred.cs`（573）+ `YjEvasionCredPart2.cs`（673）；
+- 三个类均改 `public static partial class`，成员边界处拆分，`cs_builder.py` 编译清单加入新文件；
+  真 csc.exe 编译 + 加壳构建通过。
+
+### 版本
+- 本批工作期间保持 1.1.0 未动，全部代码/文档/测试完成后一次性升至 1.1.1。
+
 ## 1.1.0
 
 「质量门禁加严与测试扩面」批（第二批）。

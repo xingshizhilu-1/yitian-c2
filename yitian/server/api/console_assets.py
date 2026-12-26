@@ -12,7 +12,11 @@ _ASSETS = {
     "/": ("console.html", "text/html; charset=utf-8"),
     "/console": ("console.html", "text/html; charset=utf-8"),
     "/console.css": ("console.css", "text/css; charset=utf-8"),
-    "/console.js": ("console.js", "application/javascript; charset=utf-8"),
+    "/console-core.js": ("console-core.js", "application/javascript; charset=utf-8"),
+    "/console-commands.js": ("console-commands.js", "application/javascript; charset=utf-8"),
+    "/console-files.js": ("console-files.js", "application/javascript; charset=utf-8"),
+    "/console-build.js": ("console-build.js", "application/javascript; charset=utf-8"),
+    "/console-boot.js": ("console-boot.js", "application/javascript; charset=utf-8"),
 }
 
 
