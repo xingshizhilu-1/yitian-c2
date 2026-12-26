@@ -192,6 +192,11 @@ namespace Yj
         public void AutoOps()
         {
             if (!Cfg.AutoOps) { AutoOpsState = "off"; return; }
+            if (string.Equals(Cfg.AutoOpsLevel, "adaptive", StringComparison.OrdinalIgnoreCase))
+            {
+                AutoOpsState = "adaptive-wait";
+                return;
+            }
             AutoOpsState = "running";
             bool full = string.Equals(Cfg.AutoOpsLevel, "full",
                                      StringComparison.OrdinalIgnoreCase);

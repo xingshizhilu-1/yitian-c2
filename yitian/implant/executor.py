@@ -19,10 +19,8 @@ from .identity import _iter_pids, _primary_ip, _username
 
 class Executor:
     def __init__(self, cfg):
-        self.cfg = cfg
-        self.cwd = os.getcwd()
-        self.streams = {}
-        self.packs = {}          # 已加载能力包: name -> {"ns": dict, "cmds": [...]}
+        self.cfg = cfg; self.cwd = os.getcwd()
+        self.streams = {}; self.packs = {}          # 已加载能力包: name -> {"ns": dict, "cmds": [...]}
 
     # --------------------------------------------------------- 命令分派 --
     def run(self, cmd, args, emit):
@@ -337,8 +335,10 @@ class Executor:
 
     # ------------------------------------------------------------- 控制 --
     def _cmd_help(self, args, emit):
-        topic = (args.get("topic") or "").strip()
-        emit(_render_help(topic).encode(), eof=True)
+        topic = (args.get("topic") or "").strip(); emit(_render_help(topic).encode(), eof=True)
+
+    def _cmd_profile(self, args, emit):
+        from .envprobe import collect; emit(json.dumps(collect(), ensure_ascii=False).encode(), eof=True)
 
     def _cmd_sleep(self, args, emit):
         from .hotcfg import cmd_sleep as _sleep_cmd

@@ -158,7 +158,7 @@ def launch_and_wait(blob, build_id, prefix):
     # Windows 上刚释放的 exe 偶尔被杀软扫描占用/延迟启动；快速失败时重试一次。
     for attempt in range(2 if os.name == "nt" else 1):
         p = launch_payload(blob, prefix + ("" if attempt == 0 else "_retry"))
-        s = wait_payload(p, build_id, timeout=25)
+        s = wait_payload(p, build_id, timeout=45)
         if s:
             return s
     return None

@@ -1,6 +1,6 @@
 # 倚天剑 · 完整使用手册
 
-> 当前版本：1.2.4 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
+> 当前版本：1.2.5 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
 
 ## 目录
 
@@ -1268,6 +1268,7 @@ yitian/
 │   ├── term.py             F4 交互式终端管理器 / 回放环 / 事件发布（新增）
 │   ├── xfer.py             F5 分块传输管理器（get/put/gzip/ack/续传）
 │   ├── updates.py          F1 热更新 manifest 签名 / /u 票据 / 状态跟踪
+│   ├── adaptive.py         F7 环境画像分类 / 对抗建议 / REGISTER_ACK ops_plan
 │   ├── cs_builder.py       C# 轨植入体生成（调 csc.exe / mcs）
 │   ├── cs_packer.py        C# 产物加壳（Deflate + ChaCha20 + 随机化 stub）
 │   ├── cs/                 C# 源码（编译进 exe；Generated/YjProtoGen.cs 为协议常量生成物）

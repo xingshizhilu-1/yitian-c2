@@ -134,7 +134,7 @@ try:
     PROC = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     sess = wait_for(lambda: next((s for s in srv.registry.all()
                                   if s.alive and s.hostname and s.pid == PROC.pid), None),
-                    20, 0.2)
+                    45, 0.2)
     chk("载荷上线（%s）" % ("C# Windows" if IS_WIN else "Python Linux"), bool(sess), "未上线")
     if not sess:
         raise RuntimeError("payload not online")

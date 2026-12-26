@@ -21,7 +21,7 @@ def _p_ops(method, path):
     if not path.startswith("/api/sessions/"):
         return False
     parts = path.split("/")
-    return len(parts) == 5 and parts[4] in ("config", "wake")
+    return len(parts) == 5 and parts[4] in ("config", "wake", "profile")
 
 
 def _p_core(method, path):

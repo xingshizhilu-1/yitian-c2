@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.2.5
+
+- **F7 环境自适应对抗（服务端 + Python/C# 画像）**：新增 `common/secprod.py`（安全产品进程名表，大小写不敏感）、`implant/envprobe.py`（Linux `/proc`、Windows Python ctypes/tasklist，上报 OS/权限/域/硬件/电池/空闲/VM/调试器/进程/安全产品）、`server/adaptive.py`（`classify` 标签、`advise` 风险/ops_plan/persistence/notes 启发式建议）。REGISTER 接受 `env`/`env_json`，写入 `meta.env/tags/advice`，新增 `GET /api/sessions/<id>/profile`；`REGISTER_ACK` 对 caps 含 `adaptive` 的载荷返回 `ops_plan/persist_plan`。C# 新增 `YjEnv.cs`（收集画像、`profile` 命令）与 `YjAdaptive.cs`（adaptive 级别跳过全量 AutoOps、按 ops_plan 调既有 `unhook/amsi/etw/pebmask/mask/syscall` 等函数并回执 `ops_plan_report`）。Python 新增 `profile` 命令。新增 `tests/test_adaptive.py`（规则单测 + Python/C# 真载荷注册画像与 profile 命令）。`auto_ops_level` 默认仍 `full`；Phase2 持久化计划目前仅建议并回执 `persist_plan`，未自动改写驻留。当前 41 套件。
+
 ## 1.2.4
 
 - **修复 F11 固定命令指向服务器 IP 而非域名**：`_public_base(h)` 在未显式配置 `public_host` 时读取浏览器请求的 `Host` 与 `X-Forwarded-Proto`（缺失时参考 `Origin`），因此经 Caddy/反代访问 `https://c2.x5m.pro/console` 时固定命令使用 `https://c2.x5m.pro/b/<token>`，不再落到内网/公网 IP；显式配置 `public_host` 仍最高优先级。

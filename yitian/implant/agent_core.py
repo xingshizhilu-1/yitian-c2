@@ -51,11 +51,10 @@ class Agent:
         self._last_task_ts = time.time()
         self._cfg_seq = 0
         self._last_dd_seq = 0
-        self.caps = {"hotcfg", "rhythm", "endpoints", "pty", "xfer"}
+        self.caps = {"hotcfg", "rhythm", "endpoints", "pty", "xfer", "adaptive"}
         self.endpoint_pool = EndpointPool(cfg.get("endpoints") or [])
         self.terms = TermManager(self); self.xfers = XferManager(self)
-        self.cur_ep = None
-        self.mode = cfg.get("mode", "session")
+        self.cur_ep = None; self.mode = cfg.get("mode", "session")
         self.running = True
         self.transport = None
         self.registered = False
@@ -119,6 +118,7 @@ class Agent:
             "rhythm": self.rhythm.snapshot(),
             "next": round(max(1.0, self.rhythm.delay(idle_count=self._idle)), 3),
             "endpoint": endpoint_summary(self.cur_ep["cfg"] if self.cur_ep else None),
+            "env": __import__("yitian.implant.envprobe", fromlist=["collect"]).collect(),
         }
 
     # ------------------------------------------------------------- 运行 --

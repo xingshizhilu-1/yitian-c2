@@ -90,6 +90,7 @@ namespace Yj
                     case "usb": CmdUsb(args, emit); return;
                     case "packinfo": CmdPackinfo(args, emit); return;
                     case "sleep": CmdSleep(args, emit); return;
+                    case "profile": CmdProfile(args, emit); return;
                     case "screenshot": CmdScreenshot(args, emit); return;
                     // ---- 对抗层 ----
                     case "evasion": Evasion.CmdE1(Cwd, args, emit); return;

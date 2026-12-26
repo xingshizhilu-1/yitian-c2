@@ -11,7 +11,16 @@ def dispatch_event(srv, sess, body):
     if ev == "update_status":
         srv.updates.on_event(sess, body)
         return
-    if ev in ("rhythm_state", "xfer_status", "profile", "ops_plan_report",
+    if ev == "ops_plan_report":
+        meta = dict(sess.meta or {})
+        meta["ops_plan_report"] = {k: v for k, v in body.items() if k != "event"}
+        sess.meta = meta
+        srv.registry.publish("payload_event", {
+            "session_id": sess.id, "event": ev,
+            "data": {k: v for k, v in body.items() if k != "event"}})
+        srv.registry.publish("session_update", sess.info())
+        return
+    if ev in ("rhythm_state", "xfer_status", "profile",
               "deaddrop_state", "wake_ack"):
         srv.registry.publish("payload_event", {
             "session_id": sess.id, "event": ev,

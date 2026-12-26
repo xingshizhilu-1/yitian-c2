@@ -371,6 +371,7 @@ namespace Yj
                 }
             }
             if (changed) { try { SleepGate.Set(); } catch (Exception) { } }
+            TryAdaptivePlan(body);
         }
 
         /// <summary>命令 sleep 回写运行实例（不持久化，语义同 Python cmd_sleep）。</summary>
@@ -465,6 +466,7 @@ namespace Yj
         {
             var d = new Dictionary<string, object>();
             var caps = new List<object>();
+            caps.Add("adaptive");
             caps.Add("endpoints");
             caps.Add("hotcfg");
             caps.Add("pty");
@@ -486,6 +488,8 @@ namespace Yj
                 es["port"] = (long)ep.Port;
             }
             d["endpoint"] = es;
+            d["env"] = EnvProbe.Collect();
+            d["auto_ops_level"] = Cfg.AutoOpsLevel;
             if (!string.IsNullOrEmpty(Program.UpdatedFrom)) d["updated_from"] = Program.UpdatedFrom;
             return d;
         }

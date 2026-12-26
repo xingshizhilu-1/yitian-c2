@@ -20,6 +20,7 @@ from .store import Store
 from .meta import dump_meta, load_meta, parse_caps, update_register_meta
 from .events import dispatch_event
 from .relay_route import handle_relay_msg
+from . import adaptive
 
 def _clamp_int(v, default, lo, hi):
     """把任意输入转成 [lo, hi] 内的整数，转不了就返回 default。
@@ -247,12 +248,14 @@ class TeamServer:
 
         if mtype == MSG_REGISTER:
             self._on_register(sess, body)
-            out.append(envelope(MSG_REGISTER_ACK, {
+            ack_body = {
                 "session_id": sess.id,
                 "sleep": sess.sleep,
                 "jitter": sess.jitter,
                 "server_time": now_ms(),
-            }))
+            }
+            adaptive.augment_register_ack(sess, ack_body)
+            out.append(envelope(MSG_REGISTER_ACK, ack_body))
             # 断线期间排队的任务必须在这里补投。
             #
             # TCP 会话是推模式，只有 MSG_POLL 分支会取队列，而 C# 植入体在
@@ -383,6 +386,7 @@ class TeamServer:
         if body.get("parent") and sess.transport != "relay":
             sess.parent_id = str(body["parent"])
         update_register_meta(sess, body)
+        adaptive.apply_register(sess, body)
         sess.last_seen = now_ms()
         self.store.upsert_session(
             sess.id, build_id=sess.build_id, hostname=sess.hostname,

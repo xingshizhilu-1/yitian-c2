@@ -264,7 +264,9 @@ def build_cs(server, spec_dict, spec_obj=None):
             os.path.join(CS_DIR, "YjAgentRuntime.cs"),
             os.path.join(CS_DIR, "YjTerm.cs"),
             os.path.join(CS_DIR, "YjXfer.cs"),
-            os.path.join(CS_DIR, "YjUpdate.cs")] + [
+            os.path.join(CS_DIR, "YjUpdate.cs"),
+            os.path.join(CS_DIR, "YjEnv.cs"),
+            os.path.join(CS_DIR, "YjAdaptive.cs")] + [
             os.path.join(CS_DIR, n) for n in (
                 "YjTransport.cs", "YjUtil.cs", "YjAgentIo.cs", "YjProgram.cs",
                 "YjExecutorCore.cs", "YjExecutorPersist.cs", "YjExecutorUsb.cs",

@@ -8,15 +8,27 @@ class OpsRoutesMixin:
         if not path.startswith("/api/sessions/"):
             return None
         parts = path.split("/")
-        if len(parts) != 5 or parts[4] not in ("config", "wake"):
+        if len(parts) != 5 or parts[4] not in ("config", "wake", "profile"):
             return None
         sess = self.server.registry.get(parts[3])
         if sess is None:
             return h._send(404, {"error": "会话不存在"})
         caps = parse_caps((sess.meta or {}).get("caps"))
+        if parts[4] == "profile":
+            return self._profile_route(h, method, sess, caps, parts[3])
         if parts[4] == "config":
             return self._hotcfg_route(h, method, sess, caps, parts[3])
         return self._wake_route(h, method, sess, caps)
+
+    def _profile_route(self, h, method, sess, caps, sid):
+        if method != "GET":
+            return h._send(405, {"error": "method"})
+        meta = sess.meta or {}
+        return h._send(200, {"session": sid, "caps": caps,
+                             "env": meta.get("env") or {},
+                             "tags": meta.get("tags") or [],
+                             "advice": meta.get("advice") or {},
+                             "ops_plan_report": meta.get("ops_plan_report") or {}})
 
     def _hotcfg_route(self, h, method, sess, caps, sid):
         if method == "GET":
