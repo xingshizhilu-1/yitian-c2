@@ -5,6 +5,61 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.6
+
+「P0-1 标准密码套件 v4 + 余项收口」：三端（Python 服务端/植入体、C#、Java）落地
+协议 v4（suite 0x02 = P-256 ECDH + HKDF-SHA256 + AES-256-GCM），旧 v2/v3 保留可用；
+另含能力包源码拆分、质量门禁、基准/长稳框架与一处真实缺陷修复。
+
+### P0-1 协议 v4（ADR 0001 D1–D3 已采纳并落地）
+
+- **线格式**：HELLO v4 = MAGIC(2)‖0x04‖0x02‖c_eph_pub P-256 未压缩点(65)‖c_nonce(16)‖
+  build_id(16)‖host_uid(16) = 117 字节；ACK v4 = MAGIC‖0x04‖0x02‖s_eph_pub(65)‖
+  s_nonce(16)‖proof(32) = 117 字节。transcript 绑定版本+套件；proof=HMAC-SHA256(psk,transcript)；
+  psk 派生保持 `yitian-psk-v1` 不变（旧 build 注册/PSK 逻辑不变）。
+- **密钥**：e1=ECDH(c_eph,s_eph)、e2=ECDH(c_eph,s_static_p256)（服务端对称计算）；
+  IKM=e1‖e2‖psk；salt=SHA256(c_nonce‖s_nonce)；HKDF-SHA256(info=`yitian-v4-session`,72B)
+  →k1(32)‖k2(32)‖iv1(4)‖iv2(4)；服务端 tx=k2/iv2、rx=k1/iv1，客户端相反。
+- **AEAD**：AES-256-GCM；nonce=iv(4)‖seq(8 大端)；AAD=MAGIC‖方向('C'/'S')‖0x04‖0x02；
+  密文 ct‖tag(16)；seq/重放/窗口语义与旧通道一致。
+- **服务端**：首次启动生成并持久化 `server_p256.key`（32 字节标量，600）；`TeamServer.server_p256_pub/priv`；
+  `core.accept_hello` 对 v4 签发 117 字节 ACK；`listeners.read_hello`/HTTP 握手、`Handshake.*` 支持按版本长度；
+  旧 v2/v3 继续可用。
+- **Python 植入体**：新增 `yitian/common/protocol_v4.py`（cryptography 的 P-256/ECDH/AESGCM，
+  懒加载）；agent.py 握手按配置 `server_p256_pub` 走 v4；三个 builder + mkpayload 注入
+  `server_p256_pub` 并打包新模块。
+- **C# 植入体**：新增 `YjCryptoV4.cs`（P/Invoke bcrypt.dll：BCrypt ECDH P-256 + CNG AES-GCM，
+  CNG RAW_SECRET 小端输出已翻转对齐；保持 .NET Framework 4.0/C# 5 与 csc.exe 可编）；
+  `YjProto.cs` 增 v4 常量/ClientHelloV4/ClientFinishV4/V4SecureChannel；`YjAgent.cs` 握手与 ACK 长度
+  适配；`cs_builder.py` 注入 `ServerP256PubB64` 并加入编译清单。
+- **Java/Android**：新增 `CryptoV4.java`（JCA：EC secp256r1 KeyAgreement + AES/GCM/NoPadding +
+  GCMParameterSpec）；`Proto.java` 的 Channel 支持双套件、新增 v4 握手/派生/ACK 长度；
+  TcpTransport/HttpTransport 优先 v4；android_builder 注入 `SERVER_P256_PUB_HEX`。
+- **测试**：新增 `tests/test_protocol_v4.py`（Python 原语 KAT/握手/通道篡改+重放/Python 载荷 v4 TCP E2E；
+  Java 与 C# 的 P-256 ECDH + AES-GCM 跨语言对拍均通过）；实测 C# 载荷本地 E2E 通道为
+  `V4SecureChannel version=4 suite=2` 并成功执行命令；协议 SSOT/向量/CS 构建/API E2E 全部通过。
+- **SSOT**：`spec/protocol.json` 新增 v4 常量；`gen_protocol.py` 生成三端常量（`--check` 通过）。
+
+### 其他收口
+
+- **能力包源码拆分（P2-4 之一）**：`plugins.py` 由 850 行降至约 113 行，7 个包源码字符串移入
+  `yitian/server/pack_defs/{net,cred,av,ui,spread,reg,collect}.py`（每个 <300 行），
+  `plugins.py` 经 `pack_defs/__init__.py` 导入；`_PACKS/listing/packed/unpack_to_source` 行为不变。
+- **P2-5 基准/长稳框架**：新增 `tools/bench.py`（临时目录起本地回环 team server + API + 真实 Python
+  会话载荷；测 API 延迟分位、任务 round-trip、RSS、句柄/FD、错误计数；`--duration 7200/86400`
+  即 2h/24h 运行，`--out` 落 JSON）、`tests/bench/soak_smoke.py`（3 秒冒烟，已接入 quality gates）
+  与 `docs/benchmarks.md`。开发机 3 秒冒烟：API p50≈14ms、任务 p50≈78ms、28 任务零错误。
+- **P2-6 外部静态门禁**：新增 `pyproject.toml`；`requirements-dev` 锁入 ruff 0.17.8 / bandit 1.9.4
+  （stevedore 固定 5.8.0 以兼容 Python 3.10）；CI quality gates 增加 `ruff check`（E9/F63/F7/F82）、
+  `bandit -ll`（中高危 + 逐条有据 skips）、bench 冒烟。
+- **真实缺陷修复**：ruff F821 发现 `listeners.py` HTTP 会话名冲突兜底引用了未导入的
+  `session_id_for_ip`，已补齐模块导入（此前只在同名冲突时 NameError）。
+
+### 测试 / 版本
+
+- 测试套件 27 → **28**（+`test_protocol_v4`）；版本 **1.0.6**；三端上报 `1.0.6-cs / -py / -java`。
+- 旧 v2/v3 载荷在 1.0.6 服务端仍可用（双栈）；新生成载荷默认 v4。
+
 ## 1.0.5
 
 「筑基收口」批（对应《yitian-c2 整体检查：还缺啥》第一批 + 新发现）：依赖锁与
@@ -67,7 +122,7 @@ CI 统一、治理基线与分支保护、CORS/请求体上限残余收口、质
 - 版本 1.0.5；三端载荷上报 `1.0.5-cs / -py / -java`；参考体积不变
   （157184 / 361472 / 81575 字节）。
 
-### 仍未做（下一批 1.1.0，见《整体检查》第二批）
+### 仍未做（下一批 1.0.6，见《整体检查》第二批）
 
 - P0-1 三端标准密码编码（ADR 仍 Proposed，待业主对 D1 .NET4.0+CNG / D2 P-256+AES-GCM /
   D3 v4 字段与过渡窗口签字）；

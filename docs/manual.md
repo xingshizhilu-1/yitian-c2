@@ -1260,7 +1260,7 @@ yitian/
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
 spec/                       协议单一事实来源 protocol.json + 黄金向量 test_vectors.json
-tests/                      27 个测试套件
+tests/                      28 个测试套件
 tools/                      运维与调试脚本
 tools/codegen/              gen_protocol.py：读 spec 生成三端协议常量（--check 给 CI）
 tools/lock_deps.py          依赖锁文件生成（requirements*.lock，--check 校验）
@@ -1364,6 +1364,18 @@ GitHub Actions，手改生成文件或漏跑生成器会直接拦下。
 CI 门禁（1.0.5）：Ubuntu 3.10 / 3.12（`standard`，3.12 带覆盖率门禁 `--fail-under=33` 并上传 `coverage.xml`）、独立 `pure fallback` job（`YJ_CRYPTO_BACKEND=pure` 全量套件）、`quality gates` job（lock/secret/quality_gate/SSOT/compileall）、Windows `csc.exe` 构建 + C# 向量对拍；依赖统一从 `requirements-dev.lock` 以 `--require-hashes` 安装。
 
 ---
+
+## 7.11 协议 v4 标准密码套件（1.0.6）
+
+- 新生成载荷默认走 **v4**（suite 0x02）：P-256 ECDH（临时+静态两重）+ PSK → HKDF-SHA256
+  （info=`yitian-v4-session`，72 字节）→ AES-256-GCM；HELLO/ACK 各 117 字节，前 4 字节
+  `YJ\x04\x02`。旧 v2/v3 载荷继续可用（服务端双栈），psk/会话 ID/信封/分帧不变。
+- 服务端首次启动生成 `server_p256.key`（32 字节标量，权限 600，位于数据目录），公钥注入
+  C#（`ServerP256PubB64`）、Python（`server_p256_pub`）、Java（`SERVER_P256_PUB_HEX`）三端。
+- Python 端 v4 需要 `cryptography`（懒加载；仅旧协议时仍可纯标准库运行）；C# 用 Windows
+  CNG BCrypt P/Invoke（.NET Framework 4.0 可编）；Java 用 JCA（P-256 + AES/GCM/NoPadding）。
+- 测试：`tests/test_protocol_v4.py` 覆盖原语 KAT、握手、通道重放/篡改、Python 载荷 v4 TCP E2E
+  与 Java/C# 跨语言 ECDH/AES-GCM 对拍；`spec/protocol.json` 为常量唯一来源。
 
 ## 7.10 管理面安全边界（1.0.5）
 
@@ -1531,7 +1543,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 }
 ```
 
-27 个套件：
+28 个套件：
 
 | 套件 | 覆盖 |
 |---|---|
@@ -1562,6 +1574,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 | `test_logging_audit` | JSON 行日志、审计字段、trace_id 串联、token/口令/SOCKS 密码脱敏、错误码、600 权限 |
 | `test_cors_body_limits` | CORS 默认同源/白名单回显/显式 `*`；请求体上限 413 + ERR_BODY_TOO_LARGE；配置校验 |
 | `test_quality_gate` | 质量棘轮门禁当前通过、基线存在、超复杂函数可被识别 |
+| `test_protocol_v4` | 协议 v4：P-256/HKDF/AES-GCM 原语、v4 握手与通道（重放/篡改）、Python 载荷 v4 E2E、Java/C# 跨语言向量对拍 |
 
 `test_multi_session` 值得单独说一句：它盖的是「同一份载荷投多台机器」
 这条主用法。同 NAT 双机、同机换 build、重连换 IP 三种场景都会让

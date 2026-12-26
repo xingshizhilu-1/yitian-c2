@@ -40,6 +40,7 @@ jobs:
           javac -encoding UTF-8 -d /tmp/yjjava \
             yitian/android/java/yj/ProtoGen.java \
             yitian/android/java/yj/Crypto.java \
+            yitian/android/java/yj/CryptoV4.java \
             yitian/android/java/yj/Proto.java
       - name: Run Python test suites (3.10, standard backend)
         if: matrix.python-version == '3.10'
@@ -110,6 +111,12 @@ jobs:
           python tools/secret_scan.py --tracked
       - name: Quality ratchet (complexity / big files)
         run: python tools/quality_gate.py
+      - name: Ruff (syntax / undefined-name ratchet)
+        run: python -m ruff check yitian tests tools --exclude tools/local
+      - name: Bandit SAST (medium+ with documented skips in pyproject.toml)
+        run: python -m bandit -q -r yitian -ll -c pyproject.toml
+      - name: Bench smoke (3s loopback end-to-end)
+        run: python tests/bench/soak_smoke.py
       - name: Protocol SSOT check
         run: python tools/codegen/gen_protocol.py --check
       - name: Byte-compile

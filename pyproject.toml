@@ -1,0 +1,17 @@
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+exclude = ["tools/local", "_out", "tests/_run*", "tests/_run", ".git"]
+
+[tool.ruff.lint]
+# 存量代码不做全量风格清洗：棘轮先卡「语法错误 / 未定义名 / 未使用变量」级问题。
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.bandit]
+exclude_dirs = ["tests", "tools/local", "yitian/server/cs", "yitian/android"]
+# 以下为 C2 业务固有行为或已由其他手段约束（详见 docs/benchmarks.md 与 CHANGELOG）：
+# B102 exec（植入体执行内存代码）、B104 全接口绑定（默认配置，由防火墙收敛）、
+# B108 临时目录（固定路径仅用于演示）、B304/B413 凭据解密所需的旧算法（DES/RC4）、
+# B310 urlopen（本地 API 客户端）、B324 SHA1（WebSocket 握手，非安全用途）、
+# B608 SQL 字符串（表名/列名常量拼接，值均走参数绑定）。
+skips = ["B102", "B104", "B108", "B304", "B310", "B324", "B413", "B608"]

@@ -45,12 +45,16 @@ public final class HttpTransport implements Agent.Transport {
         base = scheme + "://" + Cfg.HOST + ":" + Cfg.PORT;
 
         byte[] hostUid = Recon.hostUid();
-        Proto.Hello hello = Proto.clientHello(serverPub, buildId, hostUid);
+        byte[] p256 = (Cfg.SERVER_P256_PUB_HEX != null && Cfg.SERVER_P256_PUB_HEX.length() > 0)
+                ? Crypto.unhex(Cfg.SERVER_P256_PUB_HEX) : null;
+        Proto.Hello hello = (p256 != null)
+                ? Proto.clientHelloV4(p256, buildId, hostUid)
+                : Proto.clientHello(serverPub, buildId, hostUid);
         byte[] ack = post("/__yj_hs", hello.packet, null);
-        if (ack == null || ack.length != Proto.ACK_LEN) {
+        if (ack == null || ack.length != Proto.ackLenFor(hello.ver)) {
             throw new java.io.IOException("HTTP 握手失败");
         }
-        ch = Proto.clientFinish(serverPub, hello, ack, psk);
+        ch = (p256 != null) ? Proto.clientFinishV4(p256, hello, ack, psk) : Proto.clientFinish(serverPub, hello, ack, psk);
         sessionId = Proto.sessionIdFor(buildId, hostUid);
     }
 

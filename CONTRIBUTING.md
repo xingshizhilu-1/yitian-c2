@@ -26,6 +26,9 @@ python tests\helpers\runall.py                 # 全部测试套件（脚本式�
 python tools\codegen\gen_protocol.py --check   # 协议 SSOT 同步
 python tools\secret_scan.py --tracked          # 敏感串/临时路径门禁
 python tools\quality_gate.py                   # 圈复杂度/大文件棘轮门禁
+python -m ruff check yitian tests tools --exclude tools/local   # 语法/未定义名级静态检查
+python -m bandit -q -r yitian -ll -c pyproject.toml             # SAST（中高危，跳过项见配置）
+python tests\bench\soak_smoke.py               # 3 秒回环基准冒烟
 python -m compileall -q yitian tools tests
 ```
 

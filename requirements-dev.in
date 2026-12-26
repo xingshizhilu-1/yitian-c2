@@ -2,3 +2,8 @@
 -r requirements.in
 # coverage 7.17+ 要求 Python >=3.11；锁文件需同时可装在 3.10/3.12。
 coverage>=7.0,<7.17
+# 静态门禁（P2-6）：ruff 卡语法/未定义名级规则，bandit 高/中危基线见 pyproject.toml
+ruff>=0.6
+bandit>=1.7
+# stevedore 5.10+ 要求 Python >=3.11；CI 仍有 3.10
+stevedore<=5.8.0

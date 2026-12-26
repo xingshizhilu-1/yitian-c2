@@ -154,7 +154,7 @@ public final class Cfg {
     public static final int CONNECT_TIMEOUT_MS = %(conn_timeout)d;
     public static final int READ_TIMEOUT_MS = %(read_timeout)d;
 
-    public static final String SERVER_PUB_HEX = %(server_pub)s;
+    public static final String SERVER_PUB_HEX = %(server_pub)s; public static final String SERVER_P256_PUB_HEX = %(server_p256_pub)s;
     public static final String BUILD_ID_HEX = %(build_id)s;
     public static final String BUILD_TOKEN_HEX = %(build_token)s;
 
@@ -451,7 +451,7 @@ def build_apk(server, spec_dict, spec_obj=None):
             "reconnect": 15000,
             "conn_timeout": 20000,
             "read_timeout": 25000,
-            "server_pub": _q(spec.server_pub.hex()),
+            "server_pub": _q(spec.server_pub.hex()), "server_p256_pub": _q(getattr(server, "server_p256_pub", b"").hex()),
             "build_id": _q(spec.build_id.hex()),
             "build_token": _q(spec.build_token.hex()),
             "uri_poll": _q(spec.uri_poll),

@@ -47,12 +47,16 @@ public final class TcpTransport implements Agent.Transport {
         out = sock.getOutputStream();
 
         byte[] hostUid = Recon.hostUid();
-        Proto.Hello hello = Proto.clientHello(serverPub, buildId, hostUid);
+        byte[] p256 = (Cfg.SERVER_P256_PUB_HEX != null && Cfg.SERVER_P256_PUB_HEX.length() > 0)
+                ? Crypto.unhex(Cfg.SERVER_P256_PUB_HEX) : null;
+        Proto.Hello hello = (p256 != null)
+                ? Proto.clientHelloV4(p256, buildId, hostUid)
+                : Proto.clientHello(serverPub, buildId, hostUid);
         out.write(hello.packet);
         out.flush();
 
-        byte[] ack = readExact(Proto.ACK_LEN);
-        ch = Proto.clientFinish(serverPub, hello, ack, psk);
+        byte[] ack = readExact(Proto.ackLenFor(hello.ver));
+        ch = (p256 != null) ? Proto.clientFinishV4(p256, hello, ack, psk) : Proto.clientFinish(serverPub, hello, ack, psk);
     }
 
     private byte[] readExact(int n) throws Exception {

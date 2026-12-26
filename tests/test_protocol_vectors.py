@@ -68,7 +68,7 @@ public class VecCheck {
         [javac, "-encoding", "UTF-8", "-d", out,
          os.path.join(pkg, "VecCheck.java"),
          os.path.join(jdir, "ProtoGen.java"), os.path.join(jdir, "Crypto.java"),
-         os.path.join(jdir, "Proto.java")],
+         os.path.join(jdir, "CryptoV4.java"), os.path.join(jdir, "Proto.java")],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     if cp.returncode != 0:
         chk("Java 向量程序编译", False, (cp.stdout + cp.stderr)[-400:])
@@ -138,7 +138,8 @@ namespace Yj {
     cp = subprocess.run(
         [csc, "/nologo", "/r:System.Numerics.dll", "/out:" + exe, src,
          os.path.join(cs, "Generated", "YjProtoGen.cs"),
-         os.path.join(cs, "YjCrypto.cs"), os.path.join(cs, "YjProto.cs")],
+                         os.path.join(cs, "YjCrypto.cs"), os.path.join(cs, "YjCryptoV4.cs"),
+                         os.path.join(cs, "YjProto.cs")],
         capture_output=True, text=True, encoding="mbcs", errors="replace", timeout=180)
     if cp.returncode != 0 or not os.path.exists(exe):
         chk("C# 向量程序编译", False, (cp.stdout + cp.stderr)[-400:])

@@ -29,14 +29,16 @@ HEADER = "DO NOT EDIT - GENERATED FROM spec/protocol.json by tools/codegen/gen_p
 
 INT_KEYS = [
     "schema_version", "protocol_version", "protocol_version_host",
+    "protocol_version_suite", "crypto_suite_legacy", "crypto_suite_standard",
     "host_uid_len", "build_id_len", "build_token_len", "eph_pub_len",
+    "suite_id_len", "p256_pub_len",
     "client_nonce_len", "server_nonce_len", "proof_len",
-    "hello_len_v2", "hello_len_v3", "ack_len", "max_frame",
+    "hello_len_v2", "hello_len_v3", "hello_len_v4", "ack_len", "ack_len_v4", "max_frame",
     "key_len", "iv_len", "nonce_len", "tag_len",
     "replay_window", "reorder_window",
 ]
 STR_KEYS = [
-    "magic", "hkdf_info", "psk_info", "sid_prefix", "sid2_prefix",
+    "magic", "hkdf_info", "hkdf_info_v4", "psk_info", "sid_prefix", "sid2_prefix",
     "sid3_prefix", "host_uid_prefix", "aad_server", "aad_client",
 ]
 
@@ -66,6 +68,22 @@ def validate_spec(spec):
     want_ack = 2 + 1 + spec["eph_pub_len"] + spec["server_nonce_len"] + spec["proof_len"]
     if spec["ack_len"] != want_ack:
         raise ValueError("ack_len=%d 与字段长度合计 %d 不一致" % (spec["ack_len"], want_ack))
+    if spec["suite_id_len"] != 1 or spec["p256_pub_len"] != 65:
+        raise ValueError("v4 套件只支持 1 字节 suite_id 与 65 字节未压缩 P-256 公钥")
+    want_hello_v4 = (2 + 1 + spec["suite_id_len"] + spec["p256_pub_len"]
+                     + spec["client_nonce_len"] + spec["build_id_len"] + spec["host_uid_len"])
+    if spec["hello_len_v4"] != want_hello_v4:
+        raise ValueError("hello_len_v4=%d 与字段长度合计 %d 不一致"
+                         % (spec["hello_len_v4"], want_hello_v4))
+    want_ack_v4 = (2 + 1 + spec["suite_id_len"] + spec["p256_pub_len"]
+                   + spec["server_nonce_len"] + spec["proof_len"])
+    if spec["ack_len_v4"] != want_ack_v4:
+        raise ValueError("ack_len_v4=%d 与字段长度合计 %d 不一致"
+                         % (spec["ack_len_v4"], want_ack_v4))
+    if spec["protocol_version_suite"] <= spec["protocol_version_host"]:
+        raise ValueError("protocol_version_suite 必须大于 protocol_version_host")
+    if spec["crypto_suite_legacy"] == spec["crypto_suite_standard"]:
+        raise ValueError("legacy 与 standard suite id 不能相同")
     if spec["protocol_version_host"] <= spec["protocol_version"]:
         raise ValueError("protocol_version_host 必须大于 protocol_version")
     for group in ("message_types", "task_status"):
@@ -92,6 +110,7 @@ def gen_python(spec):
             continue
         out.append("%s = %d" % (k.upper(), spec[k]))
     out.append('HKDF_INFO = %r' % spec["hkdf_info"].encode("ascii"))
+    out.append('HKDF_INFO_V4 = %r' % spec["hkdf_info_v4"].encode("ascii"))
     out.append('PSK_INFO = %r' % spec["psk_info"].encode("ascii"))
     out.append('SID_PREFIX = %r' % spec["sid_prefix"].encode("ascii"))
     out.append('SID2_PREFIX = %r' % spec["sid2_prefix"].encode("ascii"))
@@ -125,16 +144,23 @@ def gen_csharp(spec):
         "        public const int SCHEMA_VERSION = %d;" % spec["schema_version"],
         "        public const int PROTOCOL_VERSION = %d;" % spec["protocol_version"],
         "        public const int PROTOCOL_VERSION_HOST = %d;" % spec["protocol_version_host"],
+        "        public const int PROTOCOL_VERSION_SUITE = %d;" % spec["protocol_version_suite"],
+        "        public const int CRYPTO_SUITE_LEGACY = %d;" % spec["crypto_suite_legacy"],
+        "        public const int CRYPTO_SUITE_STANDARD = %d;" % spec["crypto_suite_standard"],
         "        public const int HOST_UID_LEN = %d;" % spec["host_uid_len"],
         "        public const int BUILD_ID_LEN = %d;" % spec["build_id_len"],
         "        public const int BUILD_TOKEN_LEN = %d;" % spec["build_token_len"],
         "        public const int EPH_PUB_LEN = %d;" % spec["eph_pub_len"],
+        "        public const int SUITE_ID_LEN = %d;" % spec["suite_id_len"],
+        "        public const int P256_PUB_LEN = %d;" % spec["p256_pub_len"],
         "        public const int CLIENT_NONCE_LEN = %d;" % spec["client_nonce_len"],
         "        public const int SERVER_NONCE_LEN = %d;" % spec["server_nonce_len"],
         "        public const int PROOF_LEN = %d;" % spec["proof_len"],
         "        public const int HELLO_LEN_V2 = %d;" % spec["hello_len_v2"],
         "        public const int HELLO_LEN_V3 = %d;" % spec["hello_len_v3"],
+        "        public const int HELLO_LEN_V4 = %d;" % spec["hello_len_v4"],
         "        public const int ACK_LEN = %d;" % spec["ack_len"],
+        "        public const int ACK_LEN_V4 = %d;" % spec["ack_len_v4"],
         "        public const int MAX_FRAME = %d;" % spec["max_frame"],
         "        public const int KEY_LEN = %d;" % spec["key_len"],
         "        public const int IV_LEN = %d;" % spec["iv_len"],
@@ -145,6 +171,8 @@ def gen_csharp(spec):
         "        public static readonly byte[] MAGIC = %s;" % _c_bytes(spec["magic"]),
         "        public static readonly byte[] HKDF_INFO = Encoding.ASCII.GetBytes(%s);"
         % json.dumps(spec["hkdf_info"]),
+        "        public static readonly byte[] HKDF_INFO_V4 = Encoding.ASCII.GetBytes(%s);"
+        % json.dumps(spec["hkdf_info_v4"]),
         "        public static readonly byte[] PSK_INFO = Encoding.ASCII.GetBytes(%s);"
         % json.dumps(spec["psk_info"]),
         "        public static readonly byte[] SID_PREFIX = Encoding.ASCII.GetBytes(%s);"
@@ -178,16 +206,23 @@ def gen_java(spec):
         "    public static final int SCHEMA_VERSION = %d;" % spec["schema_version"],
         "    public static final int PROTOCOL_VERSION = %d;" % spec["protocol_version"],
         "    public static final int PROTOCOL_VERSION_HOST = %d;" % spec["protocol_version_host"],
+        "    public static final int PROTOCOL_VERSION_SUITE = %d;" % spec["protocol_version_suite"],
+        "    public static final int CRYPTO_SUITE_LEGACY = %d;" % spec["crypto_suite_legacy"],
+        "    public static final int CRYPTO_SUITE_STANDARD = %d;" % spec["crypto_suite_standard"],
         "    public static final int HOST_UID_LEN = %d;" % spec["host_uid_len"],
         "    public static final int BUILD_ID_LEN = %d;" % spec["build_id_len"],
         "    public static final int BUILD_TOKEN_LEN = %d;" % spec["build_token_len"],
         "    public static final int EPH_PUB_LEN = %d;" % spec["eph_pub_len"],
+        "    public static final int SUITE_ID_LEN = %d;" % spec["suite_id_len"],
+        "    public static final int P256_PUB_LEN = %d;" % spec["p256_pub_len"],
         "    public static final int CLIENT_NONCE_LEN = %d;" % spec["client_nonce_len"],
         "    public static final int SERVER_NONCE_LEN = %d;" % spec["server_nonce_len"],
         "    public static final int PROOF_LEN = %d;" % spec["proof_len"],
         "    public static final int HELLO_LEN_V2 = %d;" % spec["hello_len_v2"],
         "    public static final int HELLO_LEN_V3 = %d;" % spec["hello_len_v3"],
+        "    public static final int HELLO_LEN_V4 = %d;" % spec["hello_len_v4"],
         "    public static final int ACK_LEN = %d;" % spec["ack_len"],
+        "    public static final int ACK_LEN_V4 = %d;" % spec["ack_len_v4"],
         "    public static final int MAX_FRAME = %d;" % spec["max_frame"],
         "    public static final int KEY_LEN = %d;" % spec["key_len"],
         "    public static final int IV_LEN = %d;" % spec["iv_len"],
@@ -198,7 +233,8 @@ def gen_java(spec):
         "    public static final byte[] MAGIC = { %s };"
         % ", ".join("'%s'" % ch for ch in spec["magic"]),
     ]
-    for field, key in (("HKDF_INFO", "hkdf_info"), ("PSK_INFO", "psk_info"),
+    for field, key in (("HKDF_INFO", "hkdf_info"), ("HKDF_INFO_V4", "hkdf_info_v4"),
+                       ("PSK_INFO", "psk_info"),
                        ("SID_PREFIX", "sid_prefix"), ("SID2_PREFIX", "sid2_prefix"),
                        ("SID3_PREFIX", "sid3_prefix"), ("HOST_UID_PREFIX", "host_uid_prefix")):
         out.append("    public static final byte[] %s = utf8(%s);" % (field, json.dumps(spec[key])))
@@ -263,7 +299,8 @@ def gen_vectors(spec):
             },
             "frames": frames,
             "hello_lens": {"v2": spec["hello_len_v2"], "v3": spec["hello_len_v3"],
-                           "ack": spec["ack_len"]},
+                           "v4": spec["hello_len_v4"], "ack": spec["ack_len"],
+                           "ack_v4": spec["ack_len_v4"]},
             "magic_hex": spec["magic"].encode("ascii").hex(),
         },
     }

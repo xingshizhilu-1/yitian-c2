@@ -123,6 +123,7 @@ if javac:
     cp = subprocess.run([javac, "-encoding", "UTF-8", "-d", tmp,
                          os.path.join(jdir, "ProtoGen.java"),
                          os.path.join(jdir, "Crypto.java"),
+                         os.path.join(jdir, "CryptoV4.java"),
                          os.path.join(jdir, "Proto.java")],
                         capture_output=True, text=True, encoding="utf-8", errors="replace",
                         timeout=120)

@@ -14,9 +14,9 @@ from ..common.protocol import (MSG_CONTROL, MSG_ERROR, MSG_PING, MSG_POLL,
                                Handshake, ProtocolError,
                                derive_psk, envelope, now_ms, parse_envelope)
 from ..common.purecrypto import x25519_keypair
+from ..common.protocol_v4 import load_or_create_p256_key
 from .registry import KEEP_DEAD, Registry, Session
 from .store import Store
-
 
 def _clamp_int(v, default, lo, hi):
     """把任意输入转成 [lo, hi] 内的整数，转不了就返回 default。
@@ -43,15 +43,14 @@ class TeamServer:
         self.registry = Registry(self.cfg.max_sessions)
         self._key_lock = threading.Lock()
         self.server_priv, self.server_pub = self._load_or_create_keypair()
+        self.server_p256_priv, self.server_p256_pub = load_or_create_p256_key(os.path.join(os.path.dirname(self.cfg.path), "server_p256.key"))
         self._builds = {}          # build_id(hex) -> psk bytes
         self._reload_builds()
         self._restore_sessions()
         os.makedirs(self.cfg.loot_dir, exist_ok=True)
-
     # ------------------------------------------------------------- 密钥管理 --
     def _key_path(self):
         return os.path.join(os.path.dirname(self.cfg.path), "server.key")
-
     def _load_or_create_keypair(self):
         path = self._key_path()
         if os.path.exists(path):
@@ -203,7 +202,8 @@ class TeamServer:
         的 IP 完全一样，握手阶段只有这个字段能分开它们。
         """
         ack, ch, build_id, host_uid = Handshake.server_ack(
-            hello, self.server_priv, self.server_pub, self.psk_of)
+            hello, self.server_priv, self.server_pub, self.psk_of,
+            self.server_p256_priv)
         return ack, ch, build_id.hex(), host_uid.hex()
 
     # -------------------------------------------------------- 信封分派主逻辑 --

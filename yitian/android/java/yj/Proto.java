@@ -53,6 +53,11 @@ public final class Proto {
     public static final int HELLO_LEN = ProtoGen.HELLO_LEN_V2;
     public static final int HELLO_LEN_V3 = ProtoGen.HELLO_LEN_V3;
     public static final int ACK_LEN = ProtoGen.ACK_LEN;
+    public static final int PROTO_VERSION_SUITE = ProtoGen.PROTOCOL_VERSION_SUITE;
+    public static final int CRYPTO_SUITE_STANDARD = ProtoGen.CRYPTO_SUITE_STANDARD;
+    public static final int HELLO_LEN_V4 = ProtoGen.HELLO_LEN_V4;
+    public static final int ACK_LEN_V4 = ProtoGen.ACK_LEN_V4;
+    public static final int P256_PUB_LEN = ProtoGen.P256_PUB_LEN;
 
     // ---------------------------------------------------------- 编解码 --
     static void wv(ByteArrayOutputStream out, long n) {
@@ -281,13 +286,22 @@ public final class Proto {
         final byte[] txKey, rxKey, txIv, rxIv;
         long txSeq = 0, rxSeq = 0, rxSeen = 0, rxWindow = 0;
         final boolean isServer;
+        final int version;
+        final int suite;
 
         public Channel(byte[] txKey, byte[] rxKey, byte[] txIv, byte[] rxIv, boolean isServer) {
+            this(txKey, rxKey, txIv, rxIv, isServer, 0, 0);
+        }
+
+        public Channel(byte[] txKey, byte[] rxKey, byte[] txIv, byte[] rxIv, boolean isServer,
+                       int version, int suite) {
             this.txKey = txKey;
             this.rxKey = rxKey;
             this.txIv = txIv;
             this.rxIv = rxIv;
             this.isServer = isServer;
+            this.version = version;
+            this.suite = suite;
         }
 
         byte[] nonce(byte[] iv, long seq) {
@@ -298,44 +312,64 @@ public final class Proto {
         }
 
         byte[] aad(boolean tx) {
-            // 服务端发送用 "S"，客户端发送用 "C"；接收反之
             boolean useServer = tx ? isServer : !isServer;
+            byte dir = (byte) (useServer ? 'S' : 'C');
+            if (suite == CRYPTO_SUITE_STANDARD && version == PROTO_VERSION_SUITE) {
+                byte[] r4 = new byte[5];
+                r4[0] = MAGIC[0]; r4[1] = MAGIC[1]; r4[2] = dir;
+                r4[3] = (byte) PROTO_VERSION_SUITE; r4[4] = (byte) CRYPTO_SUITE_STANDARD;
+                return r4;
+            }
             byte[] r = new byte[3];
-            r[0] = MAGIC[0];
-            r[1] = MAGIC[1];
-            r[2] = (byte) (useServer ? 'S' : 'C');
+            r[0] = MAGIC[0]; r[1] = MAGIC[1]; r[2] = dir;
             return r;
         }
 
-        public byte[] seal(byte[] payload) {
-            byte[] ct = Crypto.aeadSeal(txKey, nonce(txIv, txSeq), payload, aad(true));
+        public synchronized byte[] seal(byte[] payload) {
+            byte[] ct;
+            if (version == PROTO_VERSION_SUITE) {
+                if (payload.length + 16 > MAX_FRAME) throw new CodecException("帧过大");
+                ct = CryptoV4.aesGcmSeal(txKey, nonce(txIv, txSeq), payload, aad(true));
+            } else {
+                ct = Crypto.aeadSeal(txKey, nonce(txIv, txSeq), payload, aad(true));
+            }
             txSeq++;
             return frame(ct);
         }
 
-        public byte[] open(byte[] sealed) {
+        public synchronized byte[] open(byte[] sealed) {
             if (sealed.length < 16) throw new CodecException("密文过短");
             byte[] ad = aad(false);
             try {
-                byte[] pt = Crypto.aeadOpen(rxKey, nonce(rxIv, rxSeq), sealed, ad);
+                byte[] pt = openWith(rxKey, nonce(rxIv, rxSeq), sealed, ad);
                 advance(rxSeq);
                 return pt;
             } catch (Crypto.AeadException e) {
-                // 乱序容忍：HTTP 并发轮询时服务端可能先发后到
+                // 乱序容忍
+            } catch (RuntimeException e) {
+                if (!(e.getCause() instanceof Crypto.AeadException)) throw e;
             }
-            for (int back = 1; back < 65; back++) {
+            int win = (version == PROTO_VERSION_SUITE) ? 16 : 64;
+            for (int back = 1; back <= win; back++) {
                 long cand = rxSeq - back;
                 if (cand < 0) break;
                 if (alreadySeen(cand)) continue;
                 try {
-                    byte[] pt = Crypto.aeadOpen(rxKey, nonce(rxIv, cand), sealed, ad);
+                    byte[] pt = openWith(rxKey, nonce(rxIv, cand), sealed, ad);
                     markSeen(cand);
                     return pt;
                 } catch (Crypto.AeadException e) {
                     // 继续试
+                } catch (RuntimeException e) {
+                    if (!(e.getCause() instanceof Crypto.AeadException)) throw e;
                 }
             }
             throw new CodecException("解密失败：密钥不匹配或重放");
+        }
+
+        byte[] openWith(byte[] key, byte[] nonce, byte[] sealed, byte[] ad) {
+            if (version == PROTO_VERSION_SUITE) return CryptoV4.aesGcmOpen(key, nonce, sealed, ad);
+            return Crypto.aeadOpen(key, nonce, sealed, ad);
         }
 
         boolean alreadySeen(long seq) {
@@ -435,6 +469,69 @@ public final class Proto {
         byte[] iv2 = Crypto.slice(okm, 68, 72);
         if (isServer) return new Channel(k2, k1, iv2, iv1, true);
         return new Channel(k1, k2, iv1, iv2, false);
+    }
+
+    public static int ackLenFor(int ver) {
+        return ver == PROTO_VERSION_SUITE ? ACK_LEN_V4 : ACK_LEN;
+    }
+
+    public static Hello clientHelloV4(byte[] serverP256Pub, byte[] buildId, byte[] hostUid) {
+        if (serverP256Pub == null || serverP256Pub.length != P256_PUB_LEN || serverP256Pub[0] != 4)
+            throw new CodecException("P-256 服务端公钥必须是 65 字节未压缩点");
+        Hello h = new Hello();
+        h.ver = PROTO_VERSION_SUITE;
+        java.security.KeyPair kp = CryptoV4.generateKeyPair();
+        h.ephPriv = CryptoV4.privateScalar(kp.getPrivate());
+        h.ephPub = CryptoV4.publicPoint(kp.getPublic());
+        h.nonce = Crypto.rand(16);
+        byte[] uid = (hostUid != null && hostUid.length == HOST_UID_LEN) ? hostUid : new byte[HOST_UID_LEN];
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(MAGIC, 0, 2);
+        out.write(PROTO_VERSION_SUITE);
+        out.write(CRYPTO_SUITE_STANDARD);
+        out.write(h.ephPub, 0, P256_PUB_LEN);
+        out.write(h.nonce, 0, 16);
+        out.write(buildId, 0, 16);
+        out.write(uid, 0, HOST_UID_LEN);
+        h.packet = out.toByteArray();
+        return h;
+    }
+
+    public static Channel clientFinishV4(byte[] serverP256Pub, Hello h, byte[] ack, byte[] psk) {
+        if (ack == null || ack.length != ACK_LEN_V4 || ack[0] != MAGIC[0] || ack[1] != MAGIC[1])
+            throw new CodecException("v4 握手应答格式错误");
+        if ((ack[2] & 0xFF) != PROTO_VERSION_SUITE || (ack[3] & 0xFF) != CRYPTO_SUITE_STANDARD)
+            throw new CodecException("v4 握手应答版本或套件不匹配");
+        byte[] sPub = Crypto.slice(ack, 4, 69);
+        byte[] sNonce = Crypto.slice(ack, 69, 85);
+        byte[] proof = Crypto.slice(ack, 85, 117);
+        ByteArrayOutputStream tr = new ByteArrayOutputStream();
+        tr.write(MAGIC, 0, 2);
+        tr.write(PROTO_VERSION_SUITE);
+        tr.write(CRYPTO_SUITE_STANDARD);
+        tr.write(h.ephPub, 0, P256_PUB_LEN);
+        tr.write(h.nonce, 0, 16);
+        tr.write(sPub, 0, P256_PUB_LEN);
+        tr.write(sNonce, 0, 16);
+        byte[] expect = Crypto.hmacSha256(psk, tr.toByteArray());
+        if (!java.security.MessageDigest.isEqual(expect, proof))
+            throw new CodecException("服务端身份校验失败");
+        byte[] e1 = CryptoV4.ecdh(h.ephPriv, sPub);
+        byte[] e2 = CryptoV4.ecdh(h.ephPriv, serverP256Pub);
+        return deriveV4(e1, e2, h.nonce, sNonce, psk, false);
+    }
+
+    public static Channel deriveV4(byte[] e1, byte[] e2, byte[] cNonce, byte[] sNonce,
+                                   byte[] psk, boolean isServer) {
+        byte[] ikm = Crypto.concat(e1, e2, psk);
+        byte[] salt = Crypto.sha256(Crypto.concat(cNonce, sNonce));
+        byte[] okm = Crypto.hkdfSha256(ikm, salt, ProtoGen.HKDF_INFO_V4, 72);
+        byte[] k1 = Crypto.slice(okm, 0, 32);
+        byte[] k2 = Crypto.slice(okm, 32, 64);
+        byte[] iv1 = Crypto.slice(okm, 64, 68);
+        byte[] iv2 = Crypto.slice(okm, 68, 72);
+        if (isServer) return new Channel(k2, k1, iv2, iv1, true, PROTO_VERSION_SUITE, CRYPTO_SUITE_STANDARD);
+        return new Channel(k1, k2, iv1, iv2, false, PROTO_VERSION_SUITE, CRYPTO_SUITE_STANDARD);
     }
 
     public static byte[] derivePsk(byte[] serverPub, byte[] buildToken) {

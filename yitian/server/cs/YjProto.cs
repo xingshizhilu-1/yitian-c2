@@ -271,7 +271,7 @@ namespace Yj
         static byte[] Aad(bool server) { return Crypt.Cat(MAGIC, new byte[] { server ? (byte)'S' : (byte)'C' }); }
 
         /// <summary>加密并加分帧头（uint32 大端长度）。</summary>
-        public byte[] Seal(byte[] payload)
+        public virtual byte[] Seal(byte[] payload)
         {
             // 判的是「密文长度」而不是明文长度。AEAD 尾巴固定 16 字节，
             // 所以明文落在 (MAX_FRAME-16, MAX_FRAME] 这一小段的帧，
@@ -298,7 +298,7 @@ namespace Yj
         }
 
         /// <summary>解密单个已去帧头的密文块。失败返回 null。</summary>
-        public byte[] Open(byte[] sealed_)
+        public virtual byte[] Open(byte[] sealed_)
         {
             if (sealed_.Length < 16) return null;
             byte[] aad = Aad(!IsServer);
@@ -365,9 +365,13 @@ namespace Yj
         // 决策发生在握手之后、REGISTER 之前。同一个 NAT 后面的两台机器
         // IP 完全相同，只靠 IP 分不开，第二条连接会把第一台的通道顶掉。
         public const int PROTO_VERSION_HOST = ProtoGen.PROTOCOL_VERSION_HOST;
+        public const int PROTO_VERSION_SUITE = ProtoGen.PROTOCOL_VERSION_SUITE;
+        public const int CRYPTO_SUITE_STANDARD = ProtoGen.CRYPTO_SUITE_STANDARD;
         public const int HELLO_LEN = ProtoGen.HELLO_LEN_V2;       // v2
         public const int HELLO_LEN_V3 = ProtoGen.HELLO_LEN_V3;    // v3 = 67 + 16
+        public const int HELLO_LEN_V4 = ProtoGen.HELLO_LEN_V4;
         public const int ACK_LEN = ProtoGen.ACK_LEN;
+        public const int ACK_LEN_V4 = ProtoGen.ACK_LEN_V4;
         static readonly byte[] MAGIC = ProtoGen.MAGIC;
         static readonly byte[] INFO = ProtoGen.HKDF_INFO;
 
@@ -478,6 +482,62 @@ namespace Yj
             byte[] e1 = Crypt.X25519(cPriv, sPub);        // 临时-临时
             byte[] e2 = Crypt.X25519(cPriv, serverPub);   // 临时-服务端静态
             return FinishDerive(e1, e2, cNonce, sNonce, psk, false);
+        }
+
+        public static int AckLenFor(int ver)
+        {
+            return ver == PROTO_VERSION_SUITE ? ACK_LEN_V4 : ACK_LEN;
+        }
+
+        /// <summary>v4 客户端握手第一步，返回 (hello, ephemeral, cNonce, cPub)。</summary>
+        public static object[] ClientHelloV4(byte[] serverP256Pub, byte[] buildId, byte[] hostUid)
+        {
+            if (serverP256Pub == null || serverP256Pub.Length != ProtoGen.P256_PUB_LEN
+                || serverP256Pub[0] != 4)
+                throw new ProtocolException("P-256 服务端公钥必须是 65 字节未压缩点");
+            if (buildId == null || buildId.Length != ProtoGen.BUILD_ID_LEN)
+                throw new ProtocolException("build_id 长度非法");
+            if (hostUid == null || hostUid.Length != ProtoGen.HOST_UID_LEN)
+                throw new ProtocolException("v4 host_uid 长度非法");
+            V4Crypto.P256KeyPair eph = V4Crypto.GenerateP256KeyPair();
+            byte[] cNonce = Crypt.Rand(ProtoGen.CLIENT_NONCE_LEN);
+            byte[] cPub = (byte[])eph.PublicKey.Clone();
+            byte[] pkt = new byte[HELLO_LEN_V4];
+            pkt[0] = MAGIC[0]; pkt[1] = MAGIC[1];
+            pkt[2] = (byte)PROTO_VERSION_SUITE;
+            pkt[3] = (byte)CRYPTO_SUITE_STANDARD;
+            Buffer.BlockCopy(cPub, 0, pkt, 4, 65);
+            Buffer.BlockCopy(cNonce, 0, pkt, 69, 16);
+            Buffer.BlockCopy(buildId, 0, pkt, 85, 16);
+            Buffer.BlockCopy(hostUid, 0, pkt, 101, 16);
+            return new object[] { pkt, eph, cNonce, cPub };
+        }
+
+        /// <summary>v4 客户端握手第二步：校验 proof 并派生 AES-GCM 通道。</summary>
+        public static SecureChannel ClientFinishV4(byte[] serverP256Pub, V4Crypto.P256KeyPair eph,
+                                                   byte[] cNonce, byte[] cPub, byte[] ack, byte[] psk)
+        {
+            try
+            {
+                if (ack == null || ack.Length != ACK_LEN_V4 || ack[0] != MAGIC[0] || ack[1] != MAGIC[1])
+                    throw new ProtocolException("v4 握手应答格式错误");
+                if (ack[2] != PROTO_VERSION_SUITE || ack[3] != CRYPTO_SUITE_STANDARD)
+                    throw new ProtocolException("v4 握手应答版本或套件不匹配");
+                byte[] sPub = new byte[65]; Buffer.BlockCopy(ack, 4, sPub, 0, 65);
+                byte[] sNonce = new byte[16]; Buffer.BlockCopy(ack, 69, sNonce, 0, 16);
+                byte[] proof = new byte[32]; Buffer.BlockCopy(ack, 85, proof, 0, 32);
+                byte[] transcript = Crypt.Cat(MAGIC, new byte[] { (byte)PROTO_VERSION_SUITE,
+                    (byte)CRYPTO_SUITE_STANDARD }, cPub, cNonce, sPub, sNonce);
+                if (!Crypt.Eq(Crypt.HmacSha256(psk, transcript), proof))
+                    throw new ProtocolException("服务端身份校验失败");
+                byte[] e1 = eph.Derive(sPub);
+                byte[] e2 = eph.Derive(serverP256Pub);
+                return V4Crypto.DeriveChannel(e1, e2, cNonce, sNonce, psk, false);
+            }
+            finally
+            {
+                if (eph != null) eph.Dispose();
+            }
         }
 
         // psk 必须进 KDF。build_id 在 HELLO 里是明文，抓到一次 HELLO 就拿到

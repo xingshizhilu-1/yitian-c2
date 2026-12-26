@@ -55,6 +55,7 @@ namespace Yj
         public static int Sleep = %(sleep)d;
         public static int Jitter = %(jitter)d;
         public const string ServerPubB64 = %(server_pub)s;
+        public const string ServerP256PubB64 = %(server_p256_pub)s;
         public const string BuildIdB64 = %(build_id)s;
         public const string BuildTokenB64 = %(build_token)s;
         public const string UriPoll = %(uri_poll)s;
@@ -153,6 +154,37 @@ def _q(s):
     return '"' + "".join(out) + '"'
 
 
+def _pick_server_pub(server, spec_dict):
+    """解析 X25519 服务端公钥 override；返回 (override 原值, 采用的公钥)。"""
+    pub_override = spec_dict.get("server_pub_b64") if isinstance(spec_dict, dict) else None
+    if not pub_override:
+        return None, server.server_pub
+    try:
+        pub = base64.b64decode(pub_override)
+    except Exception:
+        raise RuntimeError("server_pub_b64 不是合法的 base64")
+    if len(pub) != 32:
+        raise RuntimeError("server_pub_b64 解出 %d 字节，X25519 公钥必须 32 字节" % len(pub))
+    return pub_override, pub
+
+
+def _resolve_p256_pub(server, spec_dict, pub_override):
+    """解析 v4 服务端 P-256 公钥：显式 override 优先，其次取 server 当前公钥。"""
+    p256_override = spec_dict.get("server_p256_pub_b64") if isinstance(spec_dict, dict) else None
+    if p256_override:
+        try:
+            p256_pub = base64.b64decode(p256_override)
+        except Exception:
+            raise RuntimeError("server_p256_pub_b64 不是合法的 base64")
+        if len(p256_pub) != 65 or p256_pub[0] != 4:
+            raise RuntimeError("server_p256_pub_b64 解出 %d 字节，P-256 公钥必须为 65 字节未压缩点"
+                               % len(p256_pub))
+        return p256_pub
+    if not pub_override:
+        return getattr(server, "server_p256_pub", None)
+    return None
+
+
 def build_cs(server, spec_dict, spec_obj=None):
     """编译一个 C# 植入体，返回与 linux_builder.build_linux 同构的结果字典。
 
@@ -183,27 +215,19 @@ def build_cs(server, spec_dict, spec_obj=None):
 
     # 复用 BuildSpec 做默认值与校验，保证两条轨的参数语义完全一致
     from ..common.config import BuildSpec
+    pub_override, default_pub = _pick_server_pub(server, spec_dict)
     if isinstance(spec_obj, BuildSpec):
         spec = spec_obj
     else:
-        pub_override = spec_dict.get("server_pub_b64")
-        if pub_override:
-            try:
-                pub = base64.b64decode(pub_override)
-            except Exception:
-                raise RuntimeError("server_pub_b64 不是合法的 base64")
-            if len(pub) != 32:
-                raise RuntimeError("server_pub_b64 解出 %d 字节，X25519 公钥必须 32 字节" % len(pub))
-        else:
-            pub = server.server_pub
-
-        spec = BuildSpec(server_pub=pub, **{
+        spec = BuildSpec(server_pub=default_pub, **{
             k: v for k, v in spec_dict.items()
             if k in ("name", "host", "port", "transport", "mode", "sleep", "jitter",
                      "uri_poll", "uri_result", "user_agent", "kill_date", "debug",
                      "build_token", "autopersist", "autohide", "persist_method",
                      "icon", "console", "evasion", "evasion_strict", "pack",
                      "auto_ops", "auto_ops_level")})
+
+    p256_pub = _resolve_p256_pub(server, spec_dict, pub_override)
 
     if spec.transport == "dns":
         raise RuntimeError("C# 轨暂不支持 DNS 传输，请用 tcp / http / https")
@@ -220,6 +244,7 @@ def build_cs(server, spec_dict, spec_obj=None):
         "sleep": int(spec.sleep),
         "jitter": int(spec.jitter),
         "server_pub": _q(base64.b64encode(spec.server_pub).decode()),
+        "server_p256_pub": _q(base64.b64encode(p256_pub).decode()) if p256_pub else '""',
         "build_id": _q(base64.b64encode(spec.build_id).decode()),
         "build_token": _q(base64.b64encode(spec.build_token).decode()),
         "uri_poll": _q(spec.uri_poll),
@@ -243,6 +268,7 @@ def build_cs(server, spec_dict, spec_obj=None):
 
     srcs = [os.path.join(CS_DIR, "Generated", "YjProtoGen.cs"),
             os.path.join(CS_DIR, "YjCrypto.cs"),
+            os.path.join(CS_DIR, "YjCryptoV4.cs"),
             os.path.join(CS_DIR, "YjProto.cs"),
             os.path.join(CS_DIR, "YjCollect.cs"),
             os.path.join(CS_DIR, "YjPacks.cs"),

@@ -1,6 +1,6 @@
 # 倚天剑 · Yitian
 
-**版本 1.0.5** · [完整使用手册](docs/manual.md) · [更新日志](CHANGELOG.md) · [文档索引](docs/INDEX.md) · [MIT](LICENSE)
+**版本 1.0.6** · [完整使用手册](docs/manual.md) · [更新日志](CHANGELOG.md) · [文档索引](docs/INDEX.md) · [MIT](LICENSE)
 
 自研 C2（Command & Control）框架：一套 team server + 多传输植入体 + Web 控制台。
 服务端是**纯标准库 Python**（不装任何第三方包也能跑），植入体可编成 C# 原生 exe、
@@ -61,7 +61,7 @@ docs/             手册、API、ADR、工具清单
 
 ## 质量与治理（1.0.5）
 
-- **测试**：`python tests/helpers/runall.py` 跑全部脚本式套件（`standard` 与 `pure`
+- **测试**：`python tests/helpers/runall.py` 跑全部 28 个脚本式套件（`standard` 与 `pure`
   两种加密后端均验证）；Windows 上额外由 CI 真实 `csc.exe` 构建 C# 载荷并做
   C#/Java 黄金向量对拍。
 - **CI**：GitHub Actions 4+1 个 job——`python 3.10`、`python 3.12`（含覆盖率）、
@@ -72,7 +72,9 @@ docs/             手册、API、ADR、工具清单
   CI 用 `pip install --require-hashes -r requirements-dev.lock`）。
 - **门禁**：`tools/secret_scan.py`（敏感串/临时路径）、`tools/quality_gate.py`
   （圈复杂度 ≤20 与大文件 ≤500 行的棘轮基线 `tools/quality_baseline.json`）、
-  `tools/codegen/gen_protocol.py --check`（协议 SSOT）。
+  `ruff`（语法/未定义名级规则）、`bandit`（中高危 SAST，跳过项见 `pyproject.toml`）、
+  `tests/bench/soak_smoke.py`（3 秒回环基准）、`tools/codegen/gen_protocol.py --check`（协议 SSOT）。
+- **协议 v4**：新生成载荷默认走标准套件 0x02（P-256 ECDH + HKDF-SHA256 + AES-256-GCM，HELLO/ACK 117 字节），三端已实现；旧 v2/v3 载荷继续可用（详见 [CHANGELOG](CHANGELOG.md) 1.0.6）。
 - **安全边界**：CORS 默认仅同源（外部 GUI 需配 `cors_origins`）；管理面请求体默认
   32MB 上限（`max_body_mb`）；登录限速、Bearer 恒定时间比较、安全响应头与 CSP；
   运行期 JSON 日志 + 独立审计日志，敏感字段统一脱敏、文件 600。

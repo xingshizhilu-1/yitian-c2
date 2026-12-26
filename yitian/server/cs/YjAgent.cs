@@ -54,6 +54,23 @@ namespace Yj
             // 带上主机指纹走 v3。服务端拿它区分同一个 NAT 后面的两台机器——
             // 握手阶段还没有任何别的信息可用（IP 撞、build_id 共用、
             // hostname 要等 REGISTER 才报）。
+            byte[] p256 = null;
+            if (!string.IsNullOrEmpty(Cfg.ServerP256PubB64))
+                p256 = Convert.FromBase64String(Cfg.ServerP256PubB64);
+            if (p256 != null)
+            {
+                object[] hs4 = Proto.ClientHelloV4(p256, BuildId, Util.HostUid());
+                byte[] ack4;
+                try { ack4 = exchange((byte[])hs4[0]); }
+                catch { ((V4Crypto.P256KeyPair)hs4[1]).Dispose(); throw; }
+                if (ack4 == null)
+                {
+                    ((V4Crypto.P256KeyPair)hs4[1]).Dispose();
+                    throw new ProtocolException("握手无应答");
+                }
+                return Proto.ClientFinishV4(p256, (V4Crypto.P256KeyPair)hs4[1],
+                                            (byte[])hs4[2], (byte[])hs4[3], ack4, Psk);
+            }
             object[] hs = Proto.ClientHello(serverPub, BuildId, Util.HostUid());
             byte[] hello = (byte[])hs[0];
             byte[] ack = exchange(hello);
@@ -128,7 +145,7 @@ namespace Yj
             {
                 Stream.Write(hello, 0, hello.Length);
                 Stream.Flush();
-                return ReadExact(Proto.ACK_LEN);
+                return ReadExact(Proto.AckLenFor(hello[2]));
             });
         }
 

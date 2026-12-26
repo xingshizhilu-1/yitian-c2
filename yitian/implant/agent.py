@@ -52,6 +52,7 @@ from ..common.protocol import (Handshake, MSG_ERROR, MSG_PING,
                                MSG_RELAY, MSG_RESULT, MSG_STREAM, MSG_TASK, FrameReader,
                                ProtocolError, derive_host_uid, derive_psk, envelope,
                                parse_envelope, session_id_for, session_id_for_host)
+from ..common.protocol_v4 import prepare_client_handshake
 from ..common.purecrypto import AEADError
 from . import ops
 
@@ -290,15 +291,10 @@ class TcpTransport(Transport):
         self.do_handshake()
 
     def do_handshake(self):
-        from ..common.purecrypto import x25519_base
-        server_pub = base64.b64decode(self.cfg["server_pub"])
-        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(
-            server_pub, self.build_id, _host_uid())
+        hello, finish = prepare_client_handshake(self.cfg, self.build_id, _host_uid())
         self.sock.sendall(hello)
-        ack = self._recv_exact(Handshake.ACK_LEN)
-        self.channel = Handshake.client_finish(
-            server_pub, c_priv, c_nonce, c_pub, ack, self.psk,
-            ver=Handshake.peek_version(hello))
+        ack = self._recv_exact(Handshake.ack_len_for(Handshake.peek_version(hello)))
+        self.channel = finish(ack, self.psk)
         self.session_id = _client_sid(self.build_id)
 
     def _recv_exact(self, n):
@@ -408,15 +404,11 @@ class HttpTransport(Transport):
         return status, data
 
     def do_handshake(self):
-        server_pub = base64.b64decode(self.cfg["server_pub"])
-        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(
-            server_pub, self.build_id, _host_uid())
+        hello, finish = prepare_client_handshake(self.cfg, self.build_id, _host_uid())
         status, ack = self._request("/__yj_hs", hello)
         if status != 200:
             raise ConnectionError("握手 HTTP %d" % status)
-        self.channel = Handshake.client_finish(
-            server_pub, c_priv, c_nonce, c_pub, ack, self.psk,
-            ver=Handshake.peek_version(hello))
+        self.channel = finish(ack, self.psk)
         self.session_id = _client_sid(self.build_id)
 
     def roundtrip(self, payload: bytes) -> list:
@@ -550,17 +542,13 @@ class DnsTransport(Transport):
 
     # ------------------------------------------------------------ 公共接口 --
     def connect(self):
-        server_pub = base64.b64decode(self.cfg["server_pub"])
-        hello, c_priv, c_nonce, c_pub = Handshake.client_hello(
-            server_pub, self.build_id, _host_uid())
+        hello, finish = prepare_client_handshake(self.cfg, self.build_id, _host_uid())
         self.session_id = self.sid
         recs = self._send_blob(hello)
         ack = self._fetch_pages(recs)
-        if len(ack) != Handshake.ACK_LEN:
+        if len(ack) != Handshake.ack_len_for(Handshake.peek_version(hello)):
             raise ConnectionError("DNS 握手失败（ACK %d 字节）" % len(ack))
-        self.channel = Handshake.client_finish(
-            server_pub, c_priv, c_nonce, c_pub, ack, self.psk,
-            ver=Handshake.peek_version(hello))
+        self.channel = finish(ack, self.psk)
 
     def roundtrip(self, payload: bytes) -> list:
         with self._lock:

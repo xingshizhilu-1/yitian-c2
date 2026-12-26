@@ -375,6 +375,7 @@ def _zipapp(cfg):
         for rel in ("yitian/__init__.py", "yitian/common/__init__.py",
                     "yitian/common/purecrypto.py", "yitian/common/codec.py",
                     "yitian/common/protocol.py", "yitian/common/protocol_gen.py",
+                    "yitian/common/protocol_v4.py",
                     "yitian/implant/__init__.py", "yitian/implant/agent.py",
                     "yitian/implant/ops.py"):
             src = os.path.join(pkg_root, rel.replace("/", os.sep))
@@ -405,6 +406,7 @@ def build_linux(server, spec_dict):
         "sleep": spec.sleep,
         "jitter": spec.jitter,
         "server_pub": base64.b64encode(spec.server_pub).decode(),
+        "server_p256_pub": base64.b64encode(server.server_p256_pub).decode(),
         "build_id": base64.b64encode(spec.build_id).decode(),
         "build_token": base64.b64encode(spec.build_token).decode(),
         "uri_poll": spec.uri_poll,

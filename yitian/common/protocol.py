@@ -33,6 +33,7 @@ import time
 
 from . import codec
 from . import protocol_gen as _gen
+from . import protocol_v4 as _v4
 from .purecrypto import (AEADError, aead_open, aead_seal, hkdf_sha256,
                          hmac_sha256, sha256, x25519, x25519_keypair)
 
@@ -54,6 +55,9 @@ PROTO_VERSION = _gen.PROTOCOL_VERSION
 # 就升级为正式通道），第一台此后每帧都解不开、静默失联。等 REGISTER 报上
 # 来 host_uid 时通道已经被抢走了，救不回来。
 PROTO_VERSION_HOST = _gen.PROTOCOL_VERSION_HOST
+PROTO_VERSION_SUITE = _gen.PROTOCOL_VERSION_SUITE
+CRYPTO_SUITE_LEGACY = _gen.CRYPTO_SUITE_LEGACY
+CRYPTO_SUITE_STANDARD = _gen.CRYPTO_SUITE_STANDARD
 MAGIC = _gen.MAGIC                 # 倚天剑
 MAX_FRAME = _gen.MAX_FRAME         # 单帧上限 32MB，防内存炸弹
 INFO = _gen.HKDF_INFO
@@ -259,12 +263,13 @@ class Handshake:
     # v3：v2 之后追加 host_uid，老载荷不受影响（长度不同即分流）
     HOST_UID_LEN = _gen.HOST_UID_LEN
     HELLO_LEN_V3 = _gen.HELLO_LEN_V3
+    HELLO_LEN_V4 = _gen.HELLO_LEN_V4
     # 「当前版本」的长度。注意服务端读流时不能直接用这个值：
     # 版本号在 HELLO 第 3 字节，读满 3 字节就能算出该收多少（hello_len_for）。
     # 保留这个名字是因为协议测试和生成器还在引用它，含义是「最新版 HELLO 多长」。
     HELLO_LEN = HELLO_LEN_V3
     ACK_LEN = _gen.ACK_LEN
-
+    ACK_LEN_V4 = _gen.ACK_LEN_V4
     @staticmethod
     def hello_len_for(ver: int) -> int:
         """该协议版本的 HELLO 总长；未知版本返回 0。
@@ -277,8 +282,13 @@ class Handshake:
             return Handshake.HELLO_LEN_V2
         if ver == PROTO_VERSION_HOST:
             return Handshake.HELLO_LEN_V3
+        if ver == PROTO_VERSION_SUITE:
+            return Handshake.HELLO_LEN_V4
         return 0
 
+    @staticmethod
+    def ack_len_for(ver: int) -> int:
+        return Handshake.ACK_LEN_V4 if ver == PROTO_VERSION_SUITE else Handshake.ACK_LEN
     @staticmethod
     def peek_version(head: bytes) -> int:
         """从流的前 3 字节里取协议版本，不足 3 字节返回 -1。"""
@@ -302,13 +312,18 @@ class Handshake:
         if len(hello) != need:
             raise ProtocolError("握手请求长度不符: 版本 %d 应为 %d 字节，实收 %d"
                                 % (ver, need, len(hello)))
+        if ver == PROTO_VERSION_SUITE:
+            return _v4.parse_hello(hello)
         host_uid = b""
         if need == Handshake.HELLO_LEN_V3:
             host_uid = hello[Handshake.HELLO_LEN_V2:need]
         return ver, hello[3:35], hello[35:51], hello[51:67], host_uid
 
     @staticmethod
-    def client_hello(server_pub: bytes, build_id: bytes, host_uid: bytes = b""):
+    def client_hello(server_pub: bytes, build_id: bytes, host_uid: bytes = b"",
+                     server_p256_pub: bytes = None):
+        if server_p256_pub is not None:
+            return _v4.client_hello(server_p256_pub, build_id, host_uid)
         c_priv, c_pub = x25519_keypair()
         c_nonce = os.urandom(16)
         if host_uid:
@@ -325,7 +340,12 @@ class Handshake:
 
     @staticmethod
     def client_finish(server_pub: bytes, c_priv: bytes, c_nonce: bytes,
-                      c_pub: bytes, ack: bytes, psk: bytes, ver: int = PROTO_VERSION):
+                      c_pub: bytes, ack: bytes, psk: bytes, ver: int = PROTO_VERSION,
+                      server_p256_pub: bytes = None):
+        if ver == PROTO_VERSION_SUITE:
+            if server_p256_pub is None:
+                raise ProtocolError("v4 握手缺少服务端 P-256 公钥")
+            return _v4.client_finish(server_p256_pub, c_priv, c_nonce, c_pub, ack, psk)
         if len(ack) != Handshake.ACK_LEN or ack[:2] != MAGIC:
             raise ProtocolError("握手应答格式错误")
         if ack[2] != ver:
@@ -347,11 +367,18 @@ class Handshake:
 
     @staticmethod
     def server_ack(hello: bytes, server_priv: bytes, server_pub: bytes,
-                   psk_of_build):
+                   psk_of_build, server_p256_priv: bytes = None):
         """返回 (ack_bytes, SecureChannel, build_id, host_uid)。
 
         psk_of_build(build_id) -> psk|None。host_uid 在 v2 载荷上是空串。
         """
+        if Handshake.peek_version(hello) == PROTO_VERSION_SUITE:
+            if server_p256_priv is None:
+                raise ProtocolError("v4 握手缺少服务端 P-256 私钥")
+            try:
+                return _v4.server_ack(hello, server_p256_priv, psk_of_build)
+            except _v4.V4CryptoError as exc:
+                raise ProtocolError(str(exc))
         ver, c_pub, c_nonce, build_id, host_uid = Handshake.parse_hello(hello)
         psk = psk_of_build(build_id)
         if psk is None:

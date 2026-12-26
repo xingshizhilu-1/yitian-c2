@@ -38,6 +38,8 @@ FILES = [
     "yitian/common/config.py",
     "yitian/implant/agent.py",
     "yitian/implant/ops.py",
+    "yitian/common/protocol_v4.py",
+    "yitian/server/cs/YjCryptoV4.cs",
     "yitian/server/api/__init__.py",
     "yitian/server/api/common.py",
     "yitian/server/api/operator.py",
