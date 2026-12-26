@@ -436,13 +436,13 @@ function confirmPortMatch(req) {
 
 function oneLinerHtml(j) {
   if (!j.oneliner) return "";
-  const mins = j.share_ttl ? Math.round(j.share_ttl / 60) : 0;
+  const validity = j.share_ttl ? Math.round(j.share_ttl / 60) + " 分钟内有效" : "长期有效、不过期";
+  const times = j.share_uses ? "最多 " + j.share_uses + " 次" : "不限使用次数";
   return '<div style="margin-top:8px;padding:8px;border:1px solid var(--line);' +
     'border-radius:6px;background:var(--bg2)">' +
       '<div class="dim" style="font-size:11.5px;margin-bottom:4px">' +
         "目标机一行命令（执行时服务端现构建，成功后自动删产物 · " +
-        (mins ? mins + " 分钟内有效" : "限时有效") +
-        " · 最多 " + (j.share_uses || 1) + " 次）</div>" +
+        validity + " · " + times + "）</div>" +
       '<code id="b-ol" style="display:block;word-break:break-all;' +
       'font-size:11.5px;line-height:1.5">' + esc(j.oneliner) + "</code>" +
       '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' +
@@ -482,7 +482,7 @@ async function doBootstrap() {
   try {
     const j = await api("/api/bootstrap", {method: "POST", body: req.body});
     $("build-out").innerHTML =
-      '<div class="okline">✓ 已生成一次性一行命令</div>' +
+      '<div class="okline">✓ 已生成长期可用一行命令</div>' +
       '<div class="dim">' + esc(j.name || "") + " · " + esc(j.lang || "") +
         " · 目标机执行时现构建（新 build_id），发送成功后服务端删除产物</div>" +
       oneLinerHtml(j);

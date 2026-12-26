@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F11 一行命令现构建：模板校验、token 生命周期、一次性构建与上传命令模板。
+"""F11 一行命令现构建：模板校验、token 生命周期、长期可用模板与上传命令模板。
 
 流程：POST /api/bootstrap 只保存构建模板；目标机 GET /b/<token> 时才调用
 现有 builder 生成全新 build_id 的产物，响应流发送成功后删除服务器产物，
@@ -14,23 +14,13 @@ import time
 from ..common.config import BuildSpec
 from . import logs as yj_logs
 
-DEFAULT_TTL = 1800
-MAX_TTL = 604800
-DEFAULT_USES = 1
+# 用户要求 F11 一行命令长期可用：不设过期时间、不限使用次数。
+# DB 里 exp=0 表示永不过期，left=-1 表示无限次；旧有限 token 仍兼容。
+PERMANENT_TTL = 0
+UNLIMITED_USES = -1
 LANGS = {"cs": "cs", "linux": "linux", "sh": "linux", "elf": "linux", "apk": "apk"}
 _EXT = {"cs": ".exe", "linux": ".py", "apk": ".apk"}
 _BUILD_SEM = threading.BoundedSemaphore(2)
-
-
-def _clamp_int(v, default, lo, hi):
-    if v is None or v == "":
-        n = default
-    else:
-        try:
-            n = int(v)
-        except (TypeError, ValueError):
-            n = default
-    return max(lo, min(hi, n))
 
 
 def prepare_spec(srv, raw):
@@ -105,23 +95,21 @@ def payload_commands(url, lang, local_name, name):
 
 
 def create_token(srv, raw, base_url):
-    """保存构建模板并返回一行命令响应；此阶段不调用任何 builder。"""
+    """保存长期构建模板；此阶段不调用任何 builder，过期/次数参数不再生效。"""
     spec, lang, name = prepare_spec(srv, raw)
-    ttl = _clamp_int(raw.get("ttl"), DEFAULT_TTL, 60, MAX_TTL)
-    uses = _clamp_int(raw.get("uses"), DEFAULT_USES, 1, 50)
     token = secrets.token_urlsafe(24)
     now = int(time.time())
-    exp = now + ttl
     srv.store.bootstrap_add(token, json.dumps(spec, ensure_ascii=False),
-                            lang, name, now, exp, uses)
+                            lang, name, now, PERMANENT_TTL, UNLIMITED_USES)
     base = (base_url or "").rstrip("/")
     url = base + "/b/" + token
     local_name = _local_name(name, lang)
     resp = {
-        "token": token, "url": url, "expires_at": exp, "expires_in": ttl,
-        "ttl": ttl, "uses": uses, "lang": lang, "name": name,
+        "token": token, "url": url, "expires_at": 0, "expires_in": 0,
+        "ttl": 0, "uses": 0, "permanent": True, "unlimited": True,
+        "lang": lang, "name": name,
         "download_url": url, "download_name": local_name,
-        "share_ttl": ttl, "share_uses": uses,
+        "share_ttl": 0, "share_uses": 0,
     }
     resp.update(payload_commands(url, lang, local_name, name))
     return resp
@@ -130,10 +118,15 @@ def create_token(srv, raw, base_url):
 def list_tokens(srv):
     out = []
     for r in srv.store.bootstrap_list():
+        left = r.get("left")
+        exp = r.get("exp") or 0
         out.append({
             "token": r.get("token"), "lang": r.get("lang"), "name": r.get("name"),
-            "created": r.get("created"), "expires_at": r.get("exp"),
-            "left": r.get("left"), "in_flight": bool(r.get("in_flight")),
+            "created": r.get("created"), "expires_at": exp,
+            "left": None if left is not None and left < 0 else left,
+            "permanent": exp == 0,
+            "unlimited": left is not None and left < 0,
+            "in_flight": bool(r.get("in_flight")),
         })
     return out
 

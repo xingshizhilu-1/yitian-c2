@@ -161,7 +161,7 @@ class ShareMixin:
             host = "127.0.0.1"
         return "http://%s:%d" % (host, _int(self.cfg.get("api_port"), 5000, 1, 65535))
 
-    def _attach_oneliner(self, h, result, kind, ttl=1800, uses=1, spec=None):
+    def _attach_oneliner(self, h, result, kind, spec=None):
         """F11：给构建/分享结果补 /b/<token> 一行命令（目标机触发现构建）。"""
         fp = result.get("path") or ""
         if not fp or not os.path.isfile(fp):
@@ -176,8 +176,6 @@ class ShareMixin:
         try:
             token_spec = dict(spec) if spec is not None else \
                 yj_bootstrap.derive_share_spec(self.server, fp, kind)
-            token_spec["ttl"] = ttl
-            token_spec["uses"] = uses
             resp = yj_bootstrap.create_token(self.server, token_spec, self._public_base())
         except Exception:
             return {}

@@ -135,21 +135,33 @@ def launch_payload(blob, name):
     return p
 
 
-def wait_payload(p, build_id=None, timeout=18):
-    def hit():
+def wait_payload(p, build_id=None, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        if os.name == "nt" and p.poll() is not None:
+            return None
         for s in srv.registry.all():
             if not (s.alive and s.hostname):
                 continue
             if build_id:
                 if s.build_id == build_id:
+                    SPAWNED_PIDS.append(s.pid)
                     return s
             elif s.pid == p.pid:
+                SPAWNED_PIDS.append(s.pid)
                 return s
-        return None
-    s = wait_for(hit, timeout, 0.2)
-    if s:
-        SPAWNED_PIDS.append(s.pid)
-    return s
+        time.sleep(0.2)
+    return None
+
+
+def launch_and_wait(blob, build_id, prefix):
+    # Windows 上刚释放的 exe 偶尔被杀软扫描占用/延迟启动；快速失败时重试一次。
+    for attempt in range(2 if os.name == "nt" else 1):
+        p = launch_payload(blob, prefix + ("" if attempt == 0 else "_retry"))
+        s = wait_payload(p, build_id, timeout=25)
+        if s:
+            return s
+    return None
 
 
 BASE_SPEC = {
@@ -177,8 +189,8 @@ try:
     chk("POST /api/bootstrap 返回 200", st == 200, j)
     tok1 = j.get("token", "")
     url1 = j.get("url", "")
-    chk("url 指向 /b/ 且默认 uses=1", url1 == BASE + "/b/" + tok1 and j.get("uses") == 1, j)
-    chk("默认 TTL 1800s", j.get("share_ttl") == 1800 and 1790 <= j.get("expires_at", 0) - time.time() <= 1810, j)
+    chk("url 指向 /b/ 且默认不限次数", url1 == BASE + "/b/" + tok1 and j.get("uses") == 0 and j.get("share_uses") == 0, j)
+    chk("默认长期有效不过期", j.get("ttl") == 0 and j.get("share_ttl") == 0 and j.get("expires_at") == 0 and j.get("permanent") is True, j)
     chk("Linux 一行命令模板", j.get("oneliner") == "curl -fsSL %s | python3 -" % url1, j.get("oneliner"))
     chk("落盘版命令模板", "/tmp/.fcc.py" in (j.get("oneliner_save") or ""), j.get("oneliner_save"))
     pdir = os.path.join(TMP, "payloads")
@@ -201,6 +213,15 @@ try:
     shares_dir = os.path.join(TMP, "shares")
     chk("新流程不产生 shares 副本", not os.path.isdir(shares_dir) or not os.listdir(shares_dir))
     chk("注册的 build_id 为新随机值", len(builds[0]["id"]) == 32, builds[0]["id"] if builds else "")
+    # 新语义：同一个 token 可一直重复使用，每次都是全新 build_id 且产物同样删除。
+    ids_before_reuse = {b["id"] for b in builds}
+    st2, _, blob_again = get_url(url1)
+    builds_after_reuse = srv.store.list_builds()
+    new_reuse = [b for b in builds_after_reuse if b["id"] not in ids_before_reuse]
+    chk("长期 token 可再次使用（同一链接 200）", st2 == 200 and len(blob_again) > 10240, (st2, len(blob_again)))
+    chk("再次使用生成新 build_id 且删除新产物",
+        len(new_reuse) == 1 and not os.path.exists(os.path.join(pdir, new_reuse[0]["name"] + ".py")),
+        new_reuse)
 
     # 真正跑上线：Windows 用现构建 C# exe，Linux 用现构建 .py（CI 两平台都覆盖）。
     st, _, live = jreq("POST", "/api/bootstrap", live_spec("live1"), timeout=30)
@@ -211,8 +232,7 @@ try:
     live_bid = new_ids[0] if new_ids else ""
     if live_bid:
         CREATED_BUILD_IDS.append(live_bid)
-    p1 = launch_payload(live_blob, "recv1")
-    s1 = wait_payload(p1, live_bid)
+    s1 = launch_and_wait(live_blob, live_bid, "recv1")
     chk("现构建载荷可上线（%s）" % ("C#" if os.name == "nt" else "Linux"), bool(s1), "未上线")
     if s1:
         tid = srv.task(s1.id, "shell", {"cmd": "echo F11_BOOTSTRAP_OK"})
@@ -224,11 +244,14 @@ try:
         if isinstance(out, bytes):
             out = out.decode("utf-8", "replace")
         chk("现构建载荷执行 shell", "F11_BOOTSTRAP_OK" in out, out[:160])
-    st, _, body = get_url(url1)
-    chk("同 token 再次 GET -> 410", st == 410, (st, body[:80]))
+    row1 = srv.store.bootstrap_get(tok1)
+    chk("长期 token 计数为无限且占用已释放",
+        row1 and row1["left"] == -1 and row1["exp"] == 0 and row1["in_flight"] == 0, row1)
 
     # 3) 并发两个 GET 同 token：一个 200，一个 409，只构建一次
     con_spec = live_spec("boot2")
+    con_spec["ttl"] = 60
+    con_spec["uses"] = 1
     st, _, con = jreq("POST", "/api/bootstrap", con_spec)
     tok2 = con.get("token", "")
     started = threading.Event()
@@ -259,11 +282,12 @@ try:
     bid2 = new_ids2[0] if new_ids2 else ""
     if bid2:
         CREATED_BUILD_IDS.append(bid2)
-    st, _, _ = get_url(con["url"])
-    chk("并发 token 用尽后 410", st == 410, st)
+    row2 = wait_for(lambda: (lambda r: r if r and r["left"] == -1 and r["in_flight"] == 0 else None)(
+        srv.store.bootstrap_get(tok2)), 5, 0.05)
+    chk("旧客户端传 ttl/uses 也不限制（永久+无限）",
+        row2 and row2["exp"] == 0 and row2["left"] == -1 and row2["in_flight"] == 0, row2)
     if blob2:
-        p2 = launch_payload(blob2, "recv2")
-        chk("第二份独立构建也可上线", bool(wait_payload(p2, bid2)), "未上线")
+        chk("第二份独立构建也可上线", bool(launch_and_wait(blob2, bid2, "recv2")), "未上线")
 
     # 4) 构建失败：5xx、次数回滚、可修好重试；输出不泄露异常路径
     fail_spec = dict(BASE_SPEC)
@@ -276,9 +300,9 @@ try:
     st, _, txt = get_url(fail["url"])
     yj_bootstrap.build_once = orig_build_once
     chk("构建失败返回 5xx 纯文本", 500 <= st < 600 and "simulated" not in txt.decode("utf-8", "replace") and "secret" not in txt.decode("utf-8", "replace"), (st, txt[:120]))
-    row = wait_for(lambda: (lambda r: r if r and r["left"] == 1 and r["in_flight"] == 0 else None)(
+    row = wait_for(lambda: (lambda r: r if r and r["left"] == -1 and r["in_flight"] == 0 else None)(
         srv.store.bootstrap_get(tok3)), 5, 0.05)
-    chk("构建失败回滚 left/in_flight", row and row["left"] == 1 and row["in_flight"] == 0, row)
+    chk("构建失败后长期 token 仍可重试", row and row["left"] == -1 and row["in_flight"] == 0, row)
     st, _, blob3 = get_url(fail["url"])
     chk("失败后同 token 可重试成功", st == 200 and len(blob3) > 10240, (st, len(blob3)))
 
@@ -305,7 +329,7 @@ try:
     row4 = wait_for(lambda: (lambda r: r if r and r["in_flight"] == 0 else None)(srv.store.bootstrap_get(tok4)), 8, 0.1)
     yj_bootstrap.build_once = orig_build_once
     chk("客户端断开后删除产物", bool(deleted), fake_path)
-    chk("客户端断开后次数回滚", bool(row4) and row4["left"] == 1, row4)
+    chk("客户端断开后长期 token 仍可用", bool(row4) and row4["left"] == -1 and row4["in_flight"] == 0, row4)
     if deleted:
         st, _, blob4 = get_url(drop["url"])
         chk("断连后同 token 可重试成功", st == 200 and len(blob4) > 10240, (st, len(blob4)))
@@ -317,7 +341,7 @@ try:
     exp_spec["name"] = "boot5"
     st, _, expj = jreq("POST", "/api/bootstrap", exp_spec)
     con = sqlite3.connect(cfg.data["db_path"])
-    con.execute("UPDATE bootstrap_tokens SET exp=0 WHERE token=?", (expj["token"],))
+    con.execute("UPDATE bootstrap_tokens SET exp=1 WHERE token=?", (expj["token"],))
     con.commit()
     con.close()
     st, _, _ = get_url(expj["url"])
@@ -345,9 +369,14 @@ try:
     st, _, built = jreq("POST", "/api/builds", direct, timeout=60)
     chk("POST /api/builds 仍可直接构建", st == 200 and os.path.isfile(built.get("path", "")), (st, str(built)[:120]))
     one = built.get("oneliner", "")
-    chk("构建结果 oneliner 指向 /b/ 而非 /dl/", "/b/" in one and "/dl/" not in one and built.get("share_uses") == 1, one)
+    chk("构建结果 oneliner 指向 /b/ 而非 /dl/ 且长期无限",
+        "/b/" in one and "/dl/" not in one and built.get("share_uses") == 0
+        and built.get("share_ttl") == 0, one)
     st, _, shared = jreq("POST", "/api/share", {"name": "direct1", "ttl": 300, "uses": 2})
-    chk("/api/share 一行命令也指向 /b/", st == 200 and "/b/" in shared.get("oneliner", "") and "/dl/" not in shared.get("oneliner", "") and shared.get("share_uses") == 2, (st, shared.get("oneliner")))
+    chk("/api/share 一行命令也指向 /b/ 且忽略旧次数参数",
+        st == 200 and "/b/" in shared.get("oneliner", "") and "/dl/" not in shared.get("oneliner", "")
+        and shared.get("share_uses") == 0 and shared.get("share_ttl") == 0,
+        (st, shared.get("oneliner"), shared.get("share_uses")))
     st, _, shareblob = get_url(shared.get("download_url", ""))
     chk("/api/share 生成的 /b/ 链接可现构建下载", st == 200 and len(shareblob) > 10240, (st, len(shareblob)))
     fp_direct = built.get("path", "")

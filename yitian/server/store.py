@@ -224,12 +224,23 @@ class Store:
             if not r:
                 return "missing", None
             row = dict(r)
-            if row["exp"] <= now:
+            if row["exp"] > 0 and row["exp"] <= now:
                 return "gone", row
             if row["in_flight"]:
                 return "busy", row
-            if row["left"] <= 0:
+            if row["left"] < -1:
                 return "gone", row
+            if row["left"] == 0:
+                return "gone", row
+            if row["left"] < 0:
+                cur = c.execute(
+                    "UPDATE bootstrap_tokens SET in_flight=1 "
+                    "WHERE token=? AND in_flight=0", (token,))
+                c.commit()
+                if cur.rowcount != 1:
+                    return "busy", row
+                row["in_flight"] = 1
+                return "ok", row
             cur = c.execute(
                 "UPDATE bootstrap_tokens SET in_flight=1, left=left-1 "
                 "WHERE token=? AND in_flight=0 AND left>0 AND exp>?",
@@ -249,7 +260,8 @@ class Store:
                 c.execute("UPDATE bootstrap_tokens SET in_flight=0 WHERE token=?",
                           (token,))
             else:
-                c.execute("UPDATE bootstrap_tokens SET in_flight=0, left=left+1 "
+                c.execute("UPDATE bootstrap_tokens SET in_flight=0, "
+                          "left=CASE WHEN left<0 THEN left ELSE left+1 END "
                           "WHERE token=?", (token,))
             c.commit()
 

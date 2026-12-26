@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.8
+
+- **F11 一行命令改为长期有效、不限次数**：按用户要求移除默认 30 分钟/1 次限制。`bootstrap_tokens` 新记录使用 `exp=0`（永不过期）与 `left=-1`（无限次）；`bootstrap_claim/finish` 支持无限 token 且保留旧有限 token 的兼容判定；并发占用、构建失败/断连回滚语义不变。`/api/bootstrap`、`/api/builds`、`/api/share` 返回的 `ttl/uses/share_ttl/share_uses/expires_at` 统一为 0 并带 `permanent/unlimited=true`，旧调用方传入的 ttl/uses 不再生效。控制台文案改为「长期有效、不过期 / 不限使用次数」。`tests/test_bootstrap.py` 增加同 token 重复使用、传旧限制参数仍永久、失败/断连后无限次数保持的断言。
+
 ## 1.1.7
 
 - **修复控制台登录页脚本 401（1.1.6 线上故障）**：`operator._dispatch` 的免鉴权静态资源判断只列了旧的 `/console.css`、`/console.js`，而 `console.html` 已改为加载 5 个拆分脚本 `/console-core.js`、`/console-commands.js`、`/console-files.js`、`/console-build.js`、`/console-boot.js`，导致浏览器拿到登录页 HTML 后全部脚本 401，登录按钮逻辑不存在。现统一由 `console_assets.is_console_path()` 判断，补齐 `tests/test_api.py` 对全部静态资源的 200 断言。

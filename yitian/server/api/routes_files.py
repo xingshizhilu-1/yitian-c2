@@ -245,12 +245,6 @@ class FileRoutesMixin:
                     break
         if not os.path.isfile(fp):
             return h._send(404, {"error": "产物不存在: %s" % name})
-        # ttl/uses 来自 JSON，类型不可信：前端可能传 "600"（字符串）、
-        # null、甚至 "abc"。_int 会把无法解析的值回退到默认值并夹紧
-        # 到合法区间，负数 ttl 会让票据签出来就是 404，超大 uses
-        # 等于把链接变成永久公开下载点。
-        ttl = _int(body.get("ttl"), 600, 60, 7 * 24 * 3600)
-        uses = _int(body.get("uses"), 3, 1, 200)
         # 按后缀判形态。原来只区分 .py / 其他，APK 会被当成 Windows
         # 产物、套上 powershell 一行命令，在安卓上完全不可执行。
         low = name.lower()
@@ -261,8 +255,7 @@ class FileRoutesMixin:
         else:
             kind = "windows"
         res = {"name": name, "size": os.path.getsize(fp)}
-        res.update(self._attach_oneliner(h, {"path": fp}, kind,
-                                         ttl=ttl, uses=uses))
+        res.update(self._attach_oneliner(h, {"path": fp}, kind))
         return h._send(200, _jsonable(res))
 
     def _route_transfer(self, h, path):
