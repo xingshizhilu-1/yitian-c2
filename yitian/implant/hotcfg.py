@@ -16,6 +16,35 @@ def _int(v):
     return n
 
 
+def _validate_endpoints(v):
+    from ..common.endpoints import normalize_endpoints
+    if not isinstance(v, list) or not v:
+        raise ValueError("endpoints")
+    norm = normalize_endpoints(v, {"host": "127.0.0.1", "port": 1})
+    if not norm:
+        raise ValueError("endpoints")
+    return norm
+
+
+def _validate_relay_list(v):
+    from ..common.config import normalize_mesh
+    if not isinstance(v, list):
+        raise ValueError("list")
+    return normalize_mesh({"parent_candidates": v})["parent_candidates"]
+
+
+def _apply_relay_patch(agent, applied):
+    from ..common.config import normalize_mesh
+    from .mesh import augment_endpoints
+    cands = applied.get("relay_parents", applied.get("parent_candidates"))
+    mesh = dict(agent.cfg.get("mesh") or normalize_mesh({}))
+    mesh["parent_candidates"] = cands
+    agent.cfg["mesh"] = mesh
+    pool = getattr(agent, "endpoint_pool", None)
+    if pool is not None:
+        pool.update(augment_endpoints(agent.cfg))
+
+
 def validate_patch(patch):
     """逐键校验；返回 (applied, rejected)。非法键不影响其它键。"""
     applied, rejected = {}, {}
@@ -47,13 +76,9 @@ def validate_patch(patch):
                     pass
                 applied[k] = v
             elif k == "endpoints":
-                from ..common.endpoints import normalize_endpoints
-                if not isinstance(v, list) or not v:
-                    raise ValueError("endpoints")
-                norm = normalize_endpoints(v, {"host": "127.0.0.1", "port": 1})
-                if not norm:
-                    raise ValueError("endpoints")
-                applied[k] = norm
+                applied[k] = _validate_endpoints(v)
+            elif k in ("relay_parents", "parent_candidates"):
+                applied[k] = _validate_relay_list(v)
             elif k in ("user_agent", "uri_poll", "chaos"):
                 rejected[k] = "not_supported"
             else:
@@ -94,6 +119,8 @@ def apply_patch(agent, patch, seq=0):
         from .rhythm import Rhythm
         agent.rhythm = Rhythm(merged, rng=getattr(agent.rhythm, "_rng", None),
                               clock=getattr(agent.rhythm, "_clock", None))
+    if "relay_parents" in applied or "parent_candidates" in applied:
+        _apply_relay_patch(agent, applied)
     agent.rhythm.update(sleep=agent.sleep, jitter=agent.jitter)
     if seq:
         agent._cfg_seq = seq

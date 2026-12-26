@@ -1,6 +1,15 @@
 # -*- coding: utf-8 -*-
-"""F6 静态候选选父：把 mesh 候选父转为 EndpointPool 的 TCP 端点。"""
+"""F6 mesh：静态候选 + UDP 发现 + REGISTER relay 能力。"""
+import base64
+import hashlib
+import hmac
+import os
 import socket
+import struct
+import time
+
+from ..common.protocol import derive_psk
+from ..common.purecrypto import hkdf_sha256
 
 
 def _local_addrs():
@@ -23,6 +32,101 @@ def relay_info(cfg):
             "max_hops": int(mesh.get("max_hops") or 3), "can_relay": port > 0}
 
 
+def discovery_tag(psk):
+    key = hkdf_sha256(psk, b"", b"yitian-relay-v1", 32)
+    return hmac.new(key, b"probe", hashlib.sha256).digest()[:8]
+
+
+def parse_packet(data, tag):
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 20:
+        return None
+    if bytes(data[4:12]) != tag:
+        return None
+    if data[:4] == b"YJR1":
+        return {"kind": "probe", "nonce": bytes(data[12:20])}
+    if data[:4] == b"YJA1" and len(data) >= 24:
+        port, load, maxc = struct.unpack("!HBB", bytes(data[20:24]))
+        return {"kind": "reply", "nonce": bytes(data[12:20]), "port": port,
+                "load": load, "max_children": maxc}
+    return None
+
+
+class MeshDiscovery:
+    def __init__(self, psk, cfg, load_fn=None):
+        self.tag = discovery_tag(psk)
+        self.cfg = cfg
+        self.port = int((cfg.get("mesh") or {}).get("discovery", {}).get("port", 37020) or 37020)
+        self.relay_port = int(cfg.get("relay_port") or 0)
+        self.mesh = cfg.get("mesh") or {}
+        self.load_fn = load_fn or (lambda: 0)
+
+    def _reply(self, nonce, addr):
+        load = max(0, min(255, int(self.load_fn())))
+        maxc = max(1, min(255, int(self.mesh.get("max_children") or 16)))
+        return b"YJA1" + self.tag + nonce + struct.pack("!HBB", self.relay_port, load, maxc)
+
+    def _broadcast(self, sock, issued):
+        nonce = os.urandom(8)
+        issued.add(nonce)
+        try:
+            sock.sendto(b"YJR1" + self.tag + nonce, ("255.255.255.255", self.port))
+        except Exception:
+            pass
+
+    def _handle(self, sock, msg, addr, issued, own, found):
+        if msg["kind"] == "probe":
+            if self.relay_port > 0:
+                try:
+                    sock.sendto(self._reply(msg["nonce"], addr), addr)
+                except Exception:
+                    pass
+        elif msg["kind"] == "reply" and msg["nonce"] in issued:
+            if addr[0] not in own and msg["port"] > 0 and msg["port"] != self.relay_port:
+                found[(addr[0], msg["port"])] = msg["load"]
+
+    def collect(self, timeout=None):
+        mesh = self.mesh
+        disc = mesh.get("discovery") or {}
+        timeout = float(timeout if timeout is not None else disc.get("timeout_s", 15))
+        interval = max(0.2, float(disc.get("interval_s", 3)))
+        deadline = time.time() + timeout
+        found = {}
+        issued = set()
+        own = set(_local_addrs()) | {"127.0.0.1"}
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            s.bind(("", self.port))
+        except Exception:
+            return []
+        try:
+            next_send = 0.0
+            while time.time() < deadline:
+                now = time.time()
+                if now >= next_send and mesh.get("mode") != "off":
+                    self._broadcast(s, issued)
+                    next_send = now + interval
+                s.settimeout(max(0.05, min(0.5, deadline - time.time())))
+                try:
+                    data, addr = s.recvfrom(512)
+                except socket.timeout:
+                    continue
+                except Exception:
+                    break
+                msg = parse_packet(data, self.tag)
+                if not msg:
+                    continue
+                self._handle(s, msg, addr, issued, own, found)
+        finally:
+            try:
+                s.close()
+            except Exception:
+                pass
+        return [{"host": h, "port": p} for (h, p), _ in
+                sorted(found.items(), key=lambda kv: (kv[1], kv[0][0], kv[0][1]))]
+
+
 def _endpoint(cfg, c, idx):
     ep = {"id": "mesh-%d" % idx, "priority": 60 + idx, "transport": "tcp",
           "mode": "session", "host": c["host"], "port": int(c["port"]),
@@ -32,7 +136,20 @@ def _endpoint(cfg, c, idx):
     return ep
 
 
-def augment_endpoints(cfg):
+def _collect_candidates(cfg, mesh, mode, discovered):
+    raw = list(mesh.get("parent_candidates") or [])
+    if discovered is None and (mesh.get("discovery") or {}).get("enabled") and (
+            mode == "relay_only" or mesh.get("prefer_relay")):
+        try:
+            psk = derive_psk(base64.b64decode(cfg["server_pub"]), base64.b64decode(cfg["build_token"]))
+            tmo = min(float((mesh.get("discovery") or {}).get("timeout_s", 15)), 3.0)
+            discovered = MeshDiscovery(psk, cfg).collect(tmo)
+        except Exception:
+            discovered = []
+    return raw + list(discovered or [])
+
+
+def augment_endpoints(cfg, discovered=None):
     eps = [dict(e) for e in (cfg.get("endpoints") or []) if isinstance(e, dict)]
     mesh = cfg.get("mesh") if isinstance(cfg.get("mesh"), dict) else {}
     mode = str(mesh.get("mode") or "off")
@@ -41,7 +158,7 @@ def augment_endpoints(cfg):
     own_port = int(cfg.get("relay_port") or 0)
     seen = set((e.get("host"), int(e.get("port") or 0)) for e in eps)
     cands = []
-    for c in mesh.get("parent_candidates") or []:
+    for c in _collect_candidates(cfg, mesh, mode, discovered):
         if not isinstance(c, dict):
             continue
         key = (str(c.get("host") or ""), int(c.get("port") or 0))

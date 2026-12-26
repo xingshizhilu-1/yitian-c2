@@ -67,6 +67,9 @@ namespace Yj
                     }
                     catch (Exception ex) { Log("control: " + ex.GetType().Name + ": " + ex.Message); }
                     break;
+                case Proto.MSG_RELAY:
+                    HandleMeshRelay(body);
+                    break;
             }
         }
 

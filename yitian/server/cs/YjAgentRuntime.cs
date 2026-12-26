@@ -44,7 +44,7 @@ namespace Yj
                     _pskCache = Proto.DerivePsk(pub, token);
                 }
                 catch (Exception) { }
-                EpPool = new EndpointPool(EndpointConfig.FromEmbedded(Cfg.Endpoints));
+                EpPool = new EndpointPool(ApplyMeshEndpoints(EndpointConfig.FromEmbedded(Cfg.Endpoints)));
                 Rhyth = new Rhythm(Sleep, Jitter, _rhythmPolicy);
                 if (_pskCache != null)
                 {
@@ -115,10 +115,17 @@ namespace Yj
             }
             if (applied.ContainsKey("kill_date"))
                 KillDate = applied["kill_date"] == null ? "" : Convert.ToString(applied["kill_date"]);
+            if (applied.ContainsKey("relay_parents") || applied.ContainsKey("parent_candidates"))
+            {
+                object raw = applied.ContainsKey("relay_parents") ? applied["relay_parents"] : applied["parent_candidates"];
+                SetMeshRuntimeParents(raw);
+                if (!applied.ContainsKey("endpoints"))
+                    EpPool.Update(ApplyMeshEndpoints(EndpointConfig.FromEmbedded(Cfg.Endpoints)));
+            }
             if (applied.ContainsKey("endpoints"))
             {
                 List<Endpoint> eps = EndpointConfig.FromRawList(applied["endpoints"]);
-                if (eps.Count > 0) EpPool.Update(eps);
+                if (eps.Count > 0) EpPool.Update(ApplyMeshEndpoints(eps));
             }
         }
 
@@ -211,6 +218,12 @@ namespace Yj
                         List<Endpoint> eps = EndpointConfig.FromRawList(raw);
                         if (eps.Count == 0) rejected[k] = "invalid";
                         else applied[k] = EndpointsToRaw(eps);
+                    }
+                    else if (k == "relay_parents" || k == "parent_candidates")
+                    {
+                        IList raw = v as IList;
+                        if (raw == null) rejected[k] = "invalid";
+                        else applied[k] = raw;
                     }
                     else if (k == "user_agent" || k == "uri_poll" || k == "chaos")
                     {
@@ -490,6 +503,7 @@ namespace Yj
             d["endpoint"] = es;
             d["env"] = EnvProbe.Collect();
             d["auto_ops_level"] = Cfg.AutoOpsLevel;
+            d["relay"] = MeshRelayInfo();
             if (!string.IsNullOrEmpty(Program.UpdatedFrom)) d["updated_from"] = Program.UpdatedFrom;
             return d;
         }

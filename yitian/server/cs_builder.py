@@ -74,6 +74,15 @@ namespace Yj
         public static readonly string[][] Endpoints = new string[][] {
             %(endpoints)s
         };
+        public const string MeshMode = %(mesh_mode)s;
+        public const int RelayPort = %(relay_port)d;
+        public const bool MeshPreferRelay = %(mesh_prefer)s;
+        public const int MeshMaxHops = %(mesh_max_hops)d;
+        public const int MeshMaxChildren = %(mesh_max_children)d;
+        public const bool MeshDiscoveryEnabled = %(mesh_disc)s;
+        public static readonly string[][] MeshParentCandidates = new string[][] {
+            %(mesh_candidates)s
+        };
     }
 }
 '''
@@ -135,6 +144,21 @@ def _cs_endpoints(endpoints):
     return ",\n            ".join(rows)
 
 
+def _cs_mesh_values(spec, spec_dict):
+    mesh = getattr(spec, "mesh", None) or {}
+    disc = mesh.get("discovery") or {}
+    rows = ['new string[] { %s, %s }' % (_q(str(c.get("host", ""))),
+                                         _q(str(int(c.get("port", 0)))))
+            for c in (mesh.get("parent_candidates") or [])]
+    return {"mesh_mode": _q(mesh.get("mode", "off")),
+            "relay_port": int(spec_dict.get("relay_port") or 0),
+            "mesh_prefer": "true" if mesh.get("prefer_relay") else "false",
+            "mesh_max_hops": int(mesh.get("max_hops", 3)),
+            "mesh_max_children": int(mesh.get("max_children", 16)),
+            "mesh_disc": "true" if disc.get("enabled") else "false",
+            "mesh_candidates": ",\n            ".join(rows)}
+
+
 def _resolve_p256_pub(server, spec_dict, pub_override):
     """解析 v4 服务端 P-256 公钥：显式 override 优先，其次取 server 当前公钥。"""
     p256_override = spec_dict.get("server_p256_pub_b64") if isinstance(spec_dict, dict) else None
@@ -192,7 +216,7 @@ def build_cs(server, spec_dict, spec_obj=None):
                      "uri_poll", "uri_result", "user_agent", "kill_date", "debug",
                      "build_id", "build_token", "autopersist", "autohide", "persist_method",
                      "icon", "console", "evasion", "evasion_strict", "pack",
-                     "auto_ops", "auto_ops_level", "endpoints")})
+                     "auto_ops", "auto_ops_level", "endpoints", "mesh", "relay_port")})
 
     p256_pub = _resolve_p256_pub(server, spec_dict, pub_override)
 
@@ -203,7 +227,7 @@ def build_cs(server, spec_dict, spec_obj=None):
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, spec.name + ".exe")
 
-    cfg_src = CONFIG_TMPL % {
+    vals = {
         "host": _q(spec.host),
         "port": int(spec.port),
         "transport": _q(spec.transport),
@@ -228,6 +252,8 @@ def build_cs(server, spec_dict, spec_obj=None):
         "ver": _q("%s-cs" % __version__),
         "endpoints": _cs_endpoints(getattr(spec, "endpoints", [])),
     }
+    vals.update(_cs_mesh_values(spec, spec_dict))
+    cfg_src = CONFIG_TMPL % vals
 
     tmp = tempfile.mkdtemp(prefix="yjcs_")
     cfg_path = os.path.join(tmp, "YjConfig.cs")
@@ -266,7 +292,8 @@ def build_cs(server, spec_dict, spec_obj=None):
             os.path.join(CS_DIR, "YjXfer.cs"),
             os.path.join(CS_DIR, "YjUpdate.cs"),
             os.path.join(CS_DIR, "YjEnv.cs"),
-            os.path.join(CS_DIR, "YjAdaptive.cs")] + [
+            os.path.join(CS_DIR, "YjAdaptive.cs"),
+            os.path.join(CS_DIR, "YjMesh.cs")] + [
             os.path.join(CS_DIR, n) for n in (
                 "YjTransport.cs", "YjUtil.cs", "YjAgentIo.cs", "YjProgram.cs",
                 "YjExecutorCore.cs", "YjExecutorPersist.cs", "YjExecutorUsb.cs",

@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.2.7
+
+- **F6 收尾：C# mesh/relay + UDP 发现 + F9 relay_parents**：C# 新增 `YjMesh.cs`，生成配置内嵌 `MeshMode/RelayPort/MeshParentCandidates`，EndpointPool 按 `auto/relay_only` 自动追加/替换候选父；父节点监听 `RelayPort`，子连接原始字节封装 `MSG_RELAY open/data/close` 上行，下行数据写入子 socket，连接断开关闭旧子连接，`max_children` 限流；REGISTER 上报 `relay{port,addrs,load,max_children,max_hops,can_relay}`。Python 新增 UDP 发现 `YJR1/YJA1` 报文、`relay_key=HKDF(psk, info=yitian-relay-v1)` 标签、nonce/port/load/maxchildren 解析、广播探测与应答收集；`relay_only/prefer_relay` 时自动收集发现候选，广播来源过滤自身。F9 运行时 patch 支持 `relay_parents`/`parent_candidates`：Python 更新 cfg.mesh 并刷新端点池，C# 校验并保存运行时候选到 EndpointPool。`tests/test_mesh.py` 扩展：UDP 报文闭环/错标签，以及 Windows 真 C# 父 A 监听 + 子 B `relay_only` 经 A 上线并执行 shell。C# 载荷发现使用静态候选 + F9 推荐（未实现 C# UDP 广播 responder）。当前 42 套件。
+
 ## 1.2.6
 
 - **F6 P2P mesh（Python 轨静态候选/多跳）**：`BuildSpec.mesh` 规范化（mode off/auto/relay_only、parent_candidates≤16、max_hops、max_children、discovery 配置保留）；新增 `implant/mesh.py` 将候选父转为 TCP 端点，`auto` 直连优先失败后走候选、`relay_only` 只走候选；REGISTER 上报 `relay{port,addrs,load,max_children,max_hops,can_relay}`。父节点 `relay_parent.py` 增加子连接上限。服务端 `RelayPipe` 计算并保存 `relay_depth`，校验最大跳数、父容量与祖先环；新增 `GET /api/sessions/<id>/relay_candidates` 与 `GET /api/topology`。新增 `tests/test_mesh.py` 验证三节点 S←A←B←C 多跳上线、经 C 执行 shell、拓扑/候选 API 与候选池故障改选。**未做**：UDP 发现、C# 载荷 mesh/relay、C# 候选发现、F9 运行时 relay_parents 下发、真实中间父离线后的在线切换回归（仅验证候选池调度）。当前 42 套件。

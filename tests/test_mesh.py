@@ -17,8 +17,10 @@ sys.path.insert(0, os.path.join(ROOT, "tests", "helpers"))
 
 from yitian.common.config import Config, normalize_mesh  # noqa: E402
 from yitian.implant.mesh import augment_endpoints  # noqa: E402
+from yitian.implant.mesh import MeshDiscovery, discovery_tag, parse_packet  # noqa: E402
 from yitian.server.api import OperatorAPI  # noqa: E402
 from yitian.server.core import TeamServer  # noqa: E402
+from yitian.server.cs_builder import build_cs, find_csc  # noqa: E402
 from yitian.server.listeners import TcpListener  # noqa: E402
 
 ok = True
@@ -66,6 +68,16 @@ chk("relay_only 丢弃直连端点，只保留静态候选父",
 eps2 = augment_endpoints({"endpoints": [{"id": "c2", "host": "1.2.3.4", "port": 4444, "transport": "tcp"}],
                           "mesh": {"mode": "auto", "parent_candidates": [{"host": "10.0.0.5", "port": 39001}]}})
 chk("auto 直连优先、候选父兜底", [e["id"] for e in eps2] == ["c2", "mesh-0"], eps2)
+psk_t = os.urandom(32)
+tag_t = discovery_tag(psk_t)
+nonce_t = b"12345678"
+chk("发现报文 YJR1 解析/错标签拒绝", parse_packet(b"YJR1" + tag_t + nonce_t, tag_t)["kind"] == "probe"
+    and parse_packet(b"YJR1" + bytes(8) + nonce_t, tag_t) is None)
+md = MeshDiscovery(psk_t, {"relay_port": 39001, "mesh": {"max_children": 16}})
+rep = b"YJA1" + tag_t + nonce_t + b"\x98\x59\x02\x10"
+pr = parse_packet(rep, tag_t)
+chk("发现应答 YJA1 含 port/load/max_children", pr["port"] == 39001 and pr["load"] == 2 and pr["max_children"] == 16, pr)
+chk("本节点应答格式与解析闭环", parse_packet(md._reply(nonce_t, ("1.2.3.4", 1)), tag_t)["port"] == 39001)
 
 TMP = tempfile.mkdtemp(prefix="yjmesh_")
 TCP_PORT = free_port()
@@ -153,11 +165,47 @@ try:
     nxt = pool.select()
     chk("父故障后候选池自动改选下一个父", first["cfg"]["port"] == RB and nxt["cfg"]["port"] == RA,
         (first["cfg"].get("port"), nxt["cfg"].get("port") if nxt else None))
+    if os.name == "nt" and find_csc()[0]:
+        da, db = free_port(), free_port()
+        base = {"host": "127.0.0.1", "port": TCP_PORT, "transport": "tcp", "mode": "session",
+                "sleep": 1, "jitter": 0, "debug": False, "autopersist": False, "autohide": False,
+                "evasion": False, "auto_ops": False, "pack": False, "console": False}
+        ca = build_cs(srv, dict(base, name="meshca", relay_port=da, mesh={"mode": "off"}))
+        pa2 = subprocess.Popen([ca["path"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        PROCS.append(pa2)
+        sa2 = wait_for(lambda: next((s for s in srv.registry.all() if s.alive and s.pid == pa2.pid), None), 40)
+        chk("C# 节点 A 直连上线并上报 relay", bool(sa2) and (sa2.meta or {}).get("relay", {}).get("port") == da,
+            (sa2.meta or {}).get("relay") if sa2 else "未上线")
+        if sa2:
+            cb = build_cs(srv, dict(base, name="meshcb", relay_port=db,
+                                    mesh={"mode": "relay_only", "max_hops": 3,
+                                          "parent_candidates": [{"host": "127.0.0.1", "port": da}]}))
+            pb2 = subprocess.Popen([cb["path"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            PROCS.append(pb2)
+            sb2 = wait_for(lambda: next((s for s in srv.registry.all() if s.alive and s.pid == pb2.pid
+                                         and s.parent_id == sa2.id), None), 40)
+            chk("C# 节点 B 经候选父 A relay 上线", bool(sb2) and sb2.transport == "relay",
+                sb2.info() if sb2 else "未上线")
+            if sb2:
+                tid = srv.task(sb2.id, "shell", {"cmd": "echo MESH_CS_OK"})
+                rec = wait_for(lambda: (lambda t: t if t and t.get("status") in (2, 3) else None)(srv.store.get_task(tid)), 15, 0.1)
+                out = ((rec or {}).get("output") or b"")
+                if isinstance(out, bytes):
+                    out = out.decode("utf-8", "replace")
+                chk("C# mesh 子节点经 relay 执行 shell 成功", "MESH_CS_OK" in out, out[:160])
 finally:
     for p in PROCS:
         try:
             if p.poll() is None:
                 p.kill()
+        except Exception:
+            pass
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/IM", "meshca.exe"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            subprocess.run(["taskkill", "/F", "/T", "/IM", "meshcb.exe"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         except Exception:
             pass
     try:
