@@ -67,7 +67,11 @@ FILES = [
     "yitian/server/api/httpd.py",
     "yitian/server/cli.py",
     "yitian/server/core.py",
-    "yitian/server/delivery.py",
+    "yitian/server/delivery/__init__.py",
+    "yitian/server/delivery/common.py",
+    "yitian/server/delivery/iso.py",
+    "yitian/server/delivery/docs.py",
+    "yitian/server/delivery/scripts.py",
     "yitian/server/listeners.py",
     "yitian/server/registry.py",
 ]
