@@ -23,7 +23,7 @@ python tools\lock_deps.py --check
 ## 本地检查（提交前必跑）
 
 ```powershell
-python tests\helpers\runall.py                 # 34 个脚本式测试套件（不是 pytest）
+python tests\helpers\runall.py                 # 35 个脚本式测试套件（不是 pytest）
 python tools\codegen\gen_protocol.py --check   # 协议 SSOT 同步
 python tools\secret_scan.py --tracked          # 敏感串/临时路径门禁
 python tools\quality_gate.py                   # 圈复杂度/大文件棘轮 + 版本口径

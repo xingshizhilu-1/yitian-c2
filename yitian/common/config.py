@@ -3,6 +3,7 @@
 import json
 import os
 import secrets
+from .endpoints import normalize_endpoints
 
 DEFAULT_DIR = os.path.join(os.path.expanduser("~"), ".yitian")
 
@@ -287,6 +288,11 @@ class BuildSpec:
         # auto_ops_level: safe 不做破坏连接的动作；full 额外关实时保护、清事件日志。
         self.auto_ops = bool(kw.get("auto_ops", True))
         self.auto_ops_level = kw.get("auto_ops_level", "full")
+        self.endpoints = normalize_endpoints(kw.get("endpoints"), {
+            "transport": self.transport, "mode": self.mode, "host": self.host,
+            "port": self.port, "uri_poll": self.uri_poll, "user_agent": self.user_agent,
+            "dns_domain": self.dns_domain, "resolver": getattr(self, "resolver", ""),
+            "resolver_port": getattr(self, "resolver_port", 0)})
 
     def to_dict(self):
         d = dict(self.__dict__)

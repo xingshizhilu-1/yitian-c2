@@ -343,7 +343,7 @@ def main():
 main()
 '''
 
-_ALLOWED = ("name", "host", "port", "transport", "mode", "sleep", "jitter",
+_ALLOWED = ("name", "host", "port", "transport", "mode", "sleep", "jitter", "endpoints",
             "uri_poll", "uri_result", "user_agent", "dns_domain", "parent",
             "kill_date", "debug", "build_token", "resolver", "resolver_port",
             "relay_port", "autopersist", "autohide", "persist_method")
@@ -375,9 +375,9 @@ def _zipapp(cfg):
         for rel in ("yitian/__init__.py", "yitian/common/__init__.py",
                     "yitian/common/purecrypto.py", "yitian/common/codec.py",
                     "yitian/common/protocol.py", "yitian/common/protocol_gen.py",
-                    "yitian/common/protocol_v4.py",
+                    "yitian/common/protocol_v4.py", "yitian/common/endpoints.py",
                     "yitian/implant/__init__.py", "yitian/implant/agent.py",
-                    "yitian/implant/runtime.py", "yitian/implant/rhythm.py", "yitian/implant/state.py", "yitian/implant/hotcfg.py", "yitian/implant/relay_parent.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
+                    "yitian/implant/runtime.py", "yitian/implant/endpoints.py", "yitian/implant/residency.py", "yitian/implant/rhythm.py", "yitian/implant/state.py", "yitian/implant/hotcfg.py", "yitian/implant/relay_parent.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
                     "yitian/implant/identity.py", "yitian/implant/agent_core.py",
                     "yitian/implant/ops.py", "yitian/implant/ops_common.py", "yitian/implant/ops_persist.py", "yitian/implant/ops_win.py",
                     "yitian/implant/ops_lifecycle.py", "yitian/implant/ops_linux.py",
@@ -410,6 +410,7 @@ def build_linux(server, spec_dict):
         "sleep": spec.sleep,
         "jitter": spec.jitter,
         "server_pub": base64.b64encode(spec.server_pub).decode(),
+        "endpoints": getattr(spec, "endpoints", []),
         "server_p256_pub": base64.b64encode(server.server_p256_pub).decode(),
         "build_id": base64.b64encode(spec.build_id).decode(),
         "build_token": base64.b64encode(spec.build_token).decode(),

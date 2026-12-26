@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 未发布
+
+- **F2 多端点自动切换（Python 植入体 + 服务端/BuildSpec 部分）**：`common/endpoints.py` 端点规范化；`BuildSpec.endpoints` + linux_builder/mkpayload 透传；`implant/endpoints.py` EndpointPool（优先级/失败指数冷却/全冷却等待）；Agent 按端点建传输、失败切换、REGISTER 上报 `endpoint`，服务端写入 `meta.active_endpoint`；hotcfg 支持 `endpoints` 热更新；`relay_parent.py`/`residency.py` 从 agent_core 外移保持行数门禁。新增 `tests/test_endpoints.py`。**未做**：C# 端点调度/热更新，F4/F5/F1/F7/F8/F10。
+
 ## 1.1.3
 
 - **F6 已知问题修复（部分）**：`RelayPipe.wait` 去掉 3600s 超时硬摘活会话（循环等 close 或会话已死）；`_on_register` 不再让 REGISTER 的 parent 覆盖 relay 管道确定的 parent_id。

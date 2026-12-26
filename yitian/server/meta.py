@@ -61,6 +61,9 @@ def update_register_meta(sess, body):
     incoming = {k: v for k, v in body.items() if k not in skip}
     if "caps" in incoming or "caps" in body:
         incoming["caps"] = parse_caps(body.get("caps"))
+    ep = body.get("endpoint")
+    if isinstance(ep, dict):
+        incoming["active_endpoint"] = {k: ep.get(k) for k in ("id", "transport", "host", "port")}
     meta = dict(getattr(sess, "meta", None) or {})
     meta.update(incoming)
     meta["caps"] = parse_caps(meta.get("caps"))

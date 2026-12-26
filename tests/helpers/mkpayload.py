@@ -41,10 +41,10 @@ CFG = %s
 _FILES = ("yitian/__init__.py", "yitian/common/__init__.py",
           "yitian/common/purecrypto.py", "yitian/common/codec.py",
           "yitian/common/protocol.py", "yitian/common/protocol_gen.py",
-          "yitian/common/protocol_v4.py",
+          "yitian/common/protocol_v4.py", "yitian/common/endpoints.py",
           "yitian/common/config.py",
           "yitian/implant/__init__.py", "yitian/implant/agent.py",
-          "yitian/implant/runtime.py", "yitian/implant/rhythm.py", "yitian/implant/state.py", "yitian/implant/hotcfg.py", "yitian/implant/relay_parent.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
+          "yitian/implant/runtime.py", "yitian/implant/endpoints.py", "yitian/implant/residency.py", "yitian/implant/rhythm.py", "yitian/implant/state.py", "yitian/implant/hotcfg.py", "yitian/implant/relay_parent.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
           "yitian/implant/identity.py", "yitian/implant/agent_core.py",
           "yitian/implant/ops.py", "yitian/implant/ops_common.py", "yitian/implant/ops_persist.py", "yitian/implant/ops_win.py",
           "yitian/implant/ops_lifecycle.py", "yitian/implant/ops_linux.py",
@@ -71,7 +71,7 @@ def make_payload(server, spec_dict):
     kw = {k: v for k, v in spec_dict.items()
           if k in ("name", "host", "port", "transport", "mode", "sleep",
                    "jitter", "uri_poll", "uri_result", "user_agent",
-                   "dns_domain", "parent", "kill_date", "debug",
+                   "dns_domain", "parent", "kill_date", "debug", "endpoints",
                    "build_token", "autopersist", "autohide",
                    "persist_method")}
     # 测试一律关掉自动驻留 / 自隐藏：这两个动作会往真实用户目录写东西
@@ -89,6 +89,7 @@ def make_payload(server, spec_dict):
         "jitter": spec.jitter,
         "server_pub": base64.b64encode(spec.server_pub).decode(),
         "server_p256_pub": base64.b64encode(server.server_p256_pub).decode(),
+        "endpoints": getattr(spec, "endpoints", []),
         "build_id": base64.b64encode(spec.build_id).decode(),
         "build_token": base64.b64encode(spec.build_token).decode(),
         "uri_poll": spec.uri_poll,

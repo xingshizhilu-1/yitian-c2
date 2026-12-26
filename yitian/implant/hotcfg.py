@@ -46,7 +46,15 @@ def validate_patch(patch):
                     # rhythm 只更新策略块；保留现有 sleep/jitter 由 apply 时补齐
                     pass
                 applied[k] = v
-            elif k in ("endpoints", "user_agent", "uri_poll", "chaos"):
+            elif k == "endpoints":
+                from ..common.endpoints import normalize_endpoints
+                if not isinstance(v, list) or not v:
+                    raise ValueError("endpoints")
+                norm = normalize_endpoints(v, {"host": "127.0.0.1", "port": 1})
+                if not norm:
+                    raise ValueError("endpoints")
+                applied[k] = norm
+            elif k in ("user_agent", "uri_poll", "chaos"):
                 rejected[k] = "not_supported"
             else:
                 rejected[k] = "unknown"
@@ -67,6 +75,17 @@ def apply_patch(agent, patch, seq=0):
         agent.jitter = applied["jitter"]
     if "kill_date" in applied:
         agent.kill_date = applied["kill_date"]
+    if "endpoints" in applied:
+        agent.cfg["endpoints"] = applied["endpoints"]
+        pool = getattr(agent, "endpoint_pool", None)
+        if pool is not None:
+            pool.update(applied["endpoints"])
+        tr = getattr(agent, "transport", None)
+        if tr is not None and getattr(agent, "cfg", {}).get("debug") is not None:
+            try:
+                tr.close()
+            except Exception:
+                pass
     if "rhythm" in applied:
         merged = dict(agent.cfg)
         merged["rhythm"] = applied["rhythm"]

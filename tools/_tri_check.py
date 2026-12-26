@@ -46,6 +46,8 @@ FILES = [
     "yitian/implant/ops_hide.py",
     "yitian/implant/ops_spread.py",
     "yitian/implant/runtime.py",
+    "yitian/implant/residency.py",
+    "yitian/implant/endpoints.py",
     "yitian/implant/relay_parent.py",
     "yitian/implant/hotcfg.py",
     "yitian/implant/state.py",
