@@ -177,12 +177,13 @@ try:
         isinstance(j1, dict) and j1.get("session") == sid and j1.get("cols") == 100 and "ring" in j1, j1)
     st, r = send(s1, ("echo term_hello" + eol).encode("utf-8"))
     chk("输入 echo 返回 ok", st == 200 and r.get("ok") is True, (st, r))
-    out1 = wait_ring(s1, "term_hello")
+    # Linux PTY 至少两次（输入回显 + 命令输出），Windows 管道无回显只要求一次。
+    # 必须等到期望次数，否则只读到回显会因调度时序偶发误判。
+    need = 1 if IS_WIN else 2
+    out1 = wait_for(lambda: ring(s1) if ring(s1).count(b"term_hello") >= need else None, 8, 0.12)
     chk("term_data 回放包含 echo 输出", bool(out1), ring(s1)[:300])
     if out1:
-        # 至少出现两次：输入回显（PTY）/ 命令输出。Windows 管道无输入回显，只要求输出。
-        chk("输出有独立命令结果", out1.count(b"term_hello") >= (2 if not IS_WIN else 1),
-            out1[:300])
+        chk("输出有独立命令结果", out1.count(b"term_hello") >= need, out1[:300])
 
     # 2) 两个终端并发，输出互不串流
     st, t2 = open_term(shell)
