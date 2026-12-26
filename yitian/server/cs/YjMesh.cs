@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Text;
+using System.Threading;
 
 namespace Yj
 {
@@ -13,6 +15,9 @@ namespace Yj
         readonly object _meshLock = new object();
         readonly Dictionary<string, TcpClient> _meshChildren = new Dictionary<string, TcpClient>();
         List<Endpoint> _meshRuntime = new List<Endpoint>();
+        List<Endpoint> _meshBaseEps = new List<Endpoint>();
+        readonly List<Endpoint> _meshDiscovered = new List<Endpoint>();
+        bool _meshDiscoveryStarted = false;
         int _meshActive = 0;
         bool _meshStarted = false;
         TcpListener _meshListener = null;
@@ -20,6 +25,7 @@ namespace Yj
         List<Endpoint> ApplyMeshEndpoints(List<Endpoint> eps)
         {
             var baseEps = new List<Endpoint>(eps ?? new List<Endpoint>());
+            lock (_meshLock) _meshBaseEps = new List<Endpoint>(baseEps);
             string mode = Cfg.MeshMode ?? "off";
             if (mode != "auto" && mode != "relay_only") return baseEps;
             var seen = new HashSet<string>();
@@ -55,6 +61,13 @@ namespace Yj
                     cands.Add(re.Clone());
                     if (cands.Count >= 16) break;
                 }
+                foreach (Endpoint de in _meshDiscovered)
+                {
+                    string key = (de.Host ?? "") + ":" + de.Port;
+                    if (!seen.Add(key)) continue;
+                    cands.Add(de.Clone());
+                    if (cands.Count >= 16) break;
+                }
             }
             if (mode == "relay_only") return cands;
             if (Cfg.MeshPreferRelay)
@@ -64,6 +77,133 @@ namespace Yj
             }
             baseEps.AddRange(cands);
             return baseEps;
+        }
+
+        void RefreshMeshDiscovered()
+        {
+            List<Endpoint> copy;
+            lock (_meshLock) copy = new List<Endpoint>(_meshBaseEps);
+            try { EpPool.Update(ApplyMeshEndpoints(copy)); } catch (Exception) { }
+        }
+
+        void StartMeshDiscovery()
+        {
+            if (!Cfg.MeshDiscoveryEnabled || Cfg.MeshMode == "off") return;
+            lock (_meshLock)
+            {
+                if (_meshDiscoveryStarted) return;
+                _meshDiscoveryStarted = true;
+            }
+            var th = Evasion.Bg(delegate () { MeshDiscoveryLoop(); }, null);
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        static string MeshHex(byte[] b)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < b.Length; i++) sb.Append(b[i].ToString("x2"));
+            return sb.ToString();
+        }
+
+        void MeshDiscoveryLoop()
+        {
+            UdpClient udp = null;
+            try
+            {
+                if (_pskCache == null) return;
+                byte[] key = Crypt.HkdfSha256(_pskCache, new byte[0],
+                    Encoding.UTF8.GetBytes("yitian-relay-v1"), 32);
+                byte[] full = Crypt.HmacSha256(key, Encoding.UTF8.GetBytes("probe"));
+                byte[] tag = new byte[8];
+                Buffer.BlockCopy(full, 0, tag, 0, 8);
+                udp = new UdpClient();
+                udp.Client.ExclusiveAddressUse = false;
+                udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                udp.EnableBroadcast = true;
+                udp.Client.Bind(new IPEndPoint(IPAddress.Any, Cfg.MeshDiscoveryPort));
+                udp.Client.ReceiveTimeout = 300;
+                var issued = new HashSet<string>();
+                DateTime next = DateTime.UtcNow;
+                while (Running)
+                {
+                    if (DateTime.UtcNow >= next)
+                    {
+                        byte[] nonce = new byte[8];
+                        new Random().NextBytes(nonce);
+                        lock (issued)
+                        {
+                            issued.Add(MeshHex(nonce));
+                            if (issued.Count > 128) issued.Clear();
+                        }
+                        byte[] pkt = new byte[20];
+                        Buffer.BlockCopy(Encoding.ASCII.GetBytes("YJR1"), 0, pkt, 0, 4);
+                        Buffer.BlockCopy(tag, 0, pkt, 4, 8);
+                        Buffer.BlockCopy(nonce, 0, pkt, 12, 8);
+                        try { udp.Send(pkt, pkt.Length, new IPEndPoint(IPAddress.Broadcast, Cfg.MeshDiscoveryPort)); }
+                        catch (Exception) { }
+                        next = DateTime.UtcNow.AddMilliseconds(Math.Max(500, Cfg.MeshDiscoveryIntervalMs));
+                    }
+                    try
+                    {
+                        var remote = new IPEndPoint(IPAddress.Any, 0);
+                        byte[] data = udp.Receive(ref remote);
+                        HandleMeshDiscoveryPacket(udp, data, remote, tag, issued);
+                    }
+                    catch (SocketException) { }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception ex) { Log("mesh discovery: " + ex.Message); }
+            finally { try { if (udp != null) udp.Close(); } catch (Exception) { } }
+        }
+
+        void HandleMeshDiscoveryPacket(UdpClient udp, byte[] data, IPEndPoint remote,
+                                       byte[] tag, HashSet<string> issued)
+        {
+            if (data == null || data.Length < 20) return;
+            for (int i = 0; i < 8; i++) if (data[4 + i] != tag[i]) return;
+            string kind = Encoding.ASCII.GetString(data, 0, 4);
+            byte[] nonce = new byte[8];
+            Buffer.BlockCopy(data, 12, nonce, 0, 8);
+            if (kind == "YJR1")
+            {
+                if (Cfg.RelayPort <= 0) return;
+                byte[] rep = new byte[24];
+                Buffer.BlockCopy(Encoding.ASCII.GetBytes("YJA1"), 0, rep, 0, 4);
+                Buffer.BlockCopy(tag, 0, rep, 4, 8);
+                Buffer.BlockCopy(nonce, 0, rep, 12, 8);
+                rep[20] = (byte)((Cfg.RelayPort >> 8) & 0xFF);
+                rep[21] = (byte)(Cfg.RelayPort & 0xFF);
+                rep[22] = (byte)Math.Max(0, Math.Min(255, _meshActive));
+                rep[23] = (byte)Math.Max(1, Math.Min(255, Cfg.MeshMaxChildren));
+                try { udp.Send(rep, rep.Length, remote); } catch (Exception) { }
+                return;
+            }
+            if (kind != "YJA1" || data.Length < 24) return;
+            lock (issued) if (!issued.Contains(MeshHex(nonce))) return;
+            int port = (data[20] << 8) | data[21];
+            if (port <= 0 || port == Cfg.RelayPort) return;
+            string host = remote.Address.ToString();
+            bool changed = false;
+            lock (_meshLock)
+            {
+                bool exists = false;
+                foreach (Endpoint e in _meshDiscovered)
+                    if (e.Host == host && e.Port == port) { exists = true; break; }
+                if (!exists && _meshDiscovered.Count < 16)
+                {
+                    var e = new Endpoint();
+                    e.Id = "mesh-d-" + _meshDiscovered.Count;
+                    e.Priority = 65 + _meshDiscovered.Count;
+                    e.Transport = "tcp"; e.Mode = "session"; e.Host = host; e.Port = port;
+                    e.UriPoll = string.IsNullOrEmpty(Cfg.UriPoll) ? "/api/v1/status" : Cfg.UriPoll;
+                    e.UserAgent = Cfg.UserAgent ?? "";
+                    _meshDiscovered.Add(e);
+                    changed = true;
+                }
+            }
+            if (changed) RefreshMeshDiscovered();
         }
 
         void SetMeshRuntimeParents(object raw)

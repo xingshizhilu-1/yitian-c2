@@ -43,6 +43,14 @@ def free_port():
     return p
 
 
+def free_udp_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
 def wait_for(fn, timeout=25, interval=0.15):
     end = time.time() + timeout
     last = None
@@ -78,6 +86,22 @@ rep = b"YJA1" + tag_t + nonce_t + b"\x98\x59\x02\x10"
 pr = parse_packet(rep, tag_t)
 chk("发现应答 YJA1 含 port/load/max_children", pr["port"] == 39001 and pr["load"] == 2 and pr["max_children"] == 16, pr)
 chk("本节点应答格式与解析闭环", parse_packet(md._reply(nonce_t, ("1.2.3.4", 1)), tag_t)["port"] == 39001)
+disc_py = free_udp_port()
+psk_responder = os.urandom(32)
+md_serv = MeshDiscovery(psk_responder, {"relay_port": 39876, "mesh": {
+    "mode": "relay_only", "max_children": 7, "discovery": {"port": disc_py, "interval_s": 60}}})
+threading.Thread(target=md_serv.serve_forever, args=(lambda c: None,), daemon=True).start()
+time.sleep(0.25)
+us = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); us.settimeout(3)
+us.sendto(b"YJR1" + md_serv.tag + b"abcdefgh", ("127.0.0.1", disc_py))
+ur = None
+try:
+    ud, _ = us.recvfrom(256)
+    ur = parse_packet(ud, md_serv.tag)
+finally:
+    us.close(); md_serv.stop_event.set()
+chk("Python UDP 发现 responder 真实收包/应答", ur and ur["kind"] == "reply"
+    and ur["port"] == 39876 and ur["max_children"] == 7, ur)
 
 TMP = tempfile.mkdtemp(prefix="yjmesh_")
 TCP_PORT = free_port()
@@ -166,17 +190,32 @@ try:
     chk("父故障后候选池自动改选下一个父", first["cfg"]["port"] == RB and nxt["cfg"]["port"] == RA,
         (first["cfg"].get("port"), nxt["cfg"].get("port") if nxt else None))
     if os.name == "nt" and find_csc()[0]:
-        da, db = free_port(), free_port()
+        da, db, discp = free_port(), free_port(), free_udp_port()
         base = {"host": "127.0.0.1", "port": TCP_PORT, "transport": "tcp", "mode": "session",
                 "sleep": 1, "jitter": 0, "debug": False, "autopersist": False, "autohide": False,
                 "evasion": False, "auto_ops": False, "pack": False, "console": False}
-        ca = build_cs(srv, dict(base, name="meshca", relay_port=da, mesh={"mode": "off"}))
+        ca = build_cs(srv, dict(base, name="meshca", relay_port=da, mesh={
+            "mode": "auto", "max_hops": 3, "max_children": 16,
+            "discovery": {"enabled": True, "port": discp, "interval_s": 1, "timeout_s": 3}}))
         pa2 = subprocess.Popen([ca["path"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         PROCS.append(pa2)
         sa2 = wait_for(lambda: next((s for s in srv.registry.all() if s.alive and s.pid == pa2.pid), None), 40)
         chk("C# 节点 A 直连上线并上报 relay", bool(sa2) and (sa2.meta or {}).get("relay", {}).get("port") == da,
             (sa2.meta or {}).get("relay") if sa2 else "未上线")
         if sa2:
+            # 真实 UDP 探测 C# responder
+            upsk = srv.psk_of(bytes.fromhex(ca["build_id"]))
+            utag = discovery_tag(upsk)
+            us2 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); us2.settimeout(3)
+            us2.sendto(b"YJR1" + utag + b"12345678", ("127.0.0.1", discp))
+            ur2 = None
+            try:
+                ud2, _ = us2.recvfrom(256)
+                ur2 = parse_packet(ud2, utag)
+            finally:
+                us2.close()
+            chk("C# UDP 发现 responder 真实收包/应答", ur2 and ur2["kind"] == "reply"
+                and ur2["port"] == da and ur2["max_children"] == 16 and ur2["load"] == 0, ur2)
             cb = build_cs(srv, dict(base, name="meshcb", relay_port=db,
                                     mesh={"mode": "relay_only", "max_hops": 3,
                                           "parent_candidates": [{"host": "127.0.0.1", "port": da}]}))

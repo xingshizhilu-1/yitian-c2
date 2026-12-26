@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.2
+
+- **F6 收尾：C#/Python UDP 发现与断链看门狗**：C# `YjConfig` 内嵌 discovery port/interval/timeout；`YjMesh` 新增常驻 UDP 发现线程：HKDF(`yitian-relay-v1`)+HMAC `probe` 8 字节 tag，广播 `YJR1+tag+nonce`，作为父节点回 `YJA1+tag+nonce+port/load/max_children`，收集应答按 host/port 去重后动态刷新 EndpointPool（保留静态/F9 运行时候选）。Python `MeshDiscovery.serve_forever` 常驻 responder/prober，`start_discovery(agent)` 在 Agent 初始化时后台启动，新候选实时刷新端点池。新增 `implant/watchdog.py`：会话读线程入站静默超过 `max(12, sleep*4+5)` 秒时主动 shutdown+close transport 触发候选父重选；TcpTransport.close 增加 shutdown 解除阻塞 recv。`tests/test_mesh.py` 新增 Python/C# UDP responder 真实收包应答验证。说明：真实杀死中间父后的端到端自动换父在 Windows 本地回归仍会停留在旧 relay 会话（看门狗/平台 socket 行为未完全闭环），目前仍只验证候选池故障调度，不宣称该回归通过。
+
 ## 1.3.1
 
 - **F1 收尾：inband update_chunk + Android 热更新**：服务端 `POST /api/update` 支持 `inband=true`（无需 url_base），`UpdateManager` 建立 manifest/签名记录后通过 `MSG_CONTROL update_chunk{update_id,seq,last,data}` ≤64KB 分块推送；C# `YjUpdate` 增加 UpdateInband 状态机（manifest 同步初始化避免首块竞态，校验 seq/size/sha256，写 `.yj_upd_*.part` 后复用 `.new` 中继替换重启）；Python `hotupdate` 增加 `handle_update_chunk`（内存外落盘、seq 校验、末块后 `_verify_apply` 同路径应用）；两者均支持无 url_base 的带内更新。Android 新增 `Updater.java`/`UpdateReceiver.java`：Recon caps 上报 `update`，支持 HTTPS 下载或带内分块、HKDF/HMAC manifest 验签、SHA-256/size 校验、PackageInstaller 全量安装会话 + PendingIntent 广播（拉起系统确认界面/失败回报），安装前持久 pending_uid，新进程启动读取并 REGISTER `updated_from`；manifest 注册 UpdateReceiver。新增 `tests/test_inband.py` 验证无 url_base 经 update_chunk 更新 Python 与 Windows C# 真载荷、同会话新进程、目标 sha256 更新。**说明**：Android 轨为按既定 JDK/Android API 源码实现，当前环境无 Android SDK/真机，未做 javac/d8/真机安装实测；仍遵循 PackageInstaller 用户确认机制。当前 45 套件。

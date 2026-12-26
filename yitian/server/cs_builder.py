@@ -80,6 +80,9 @@ namespace Yj
         public const int MeshMaxHops = %(mesh_max_hops)d;
         public const int MeshMaxChildren = %(mesh_max_children)d;
         public const bool MeshDiscoveryEnabled = %(mesh_disc)s;
+        public const int MeshDiscoveryPort = %(mesh_disc_port)d;
+        public const int MeshDiscoveryIntervalMs = %(mesh_disc_interval)d;
+        public const int MeshDiscoveryTimeoutMs = %(mesh_disc_timeout)d;
         public static readonly string[][] MeshParentCandidates = new string[][] {
             %(mesh_candidates)s
         };
@@ -156,6 +159,9 @@ def _cs_mesh_values(spec, spec_dict):
             "mesh_max_hops": int(mesh.get("max_hops", 3)),
             "mesh_max_children": int(mesh.get("max_children", 16)),
             "mesh_disc": "true" if disc.get("enabled") else "false",
+            "mesh_disc_port": int(disc.get("port", 37020) or 37020),
+            "mesh_disc_interval": int(float(disc.get("interval_s", 3) or 3) * 1000),
+            "mesh_disc_timeout": int(float(disc.get("timeout_s", 15) or 15) * 1000),
             "mesh_candidates": ",\n            ".join(rows)}
 
 

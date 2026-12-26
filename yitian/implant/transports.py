@@ -150,6 +150,10 @@ class TcpTransport(Transport):
 
     def close(self):
         try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except Exception:
+            pass
+        try:
             self.sock.close()
         except Exception:
             pass

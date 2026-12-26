@@ -234,6 +234,7 @@ namespace Yj
             // AutoReside 可能已经 Exit（迁移到隐藏目录后拉起副本），
             // 所以它必须排在这一行之前。
             Ex.AutoOps();
+            StartMeshDiscovery();
 
             string retryId = null;
             while (Running)

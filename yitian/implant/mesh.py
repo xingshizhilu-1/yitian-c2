@@ -6,6 +6,7 @@ import hmac
 import os
 import socket
 import struct
+import threading
 import time
 
 from ..common.protocol import derive_psk
@@ -59,6 +60,7 @@ class MeshDiscovery:
         self.relay_port = int(cfg.get("relay_port") or 0)
         self.mesh = cfg.get("mesh") or {}
         self.load_fn = load_fn or (lambda: 0)
+        self.stop_event = threading.Event()
 
     def _reply(self, nonce, addr):
         load = max(0, min(255, int(self.load_fn())))
@@ -125,6 +127,74 @@ class MeshDiscovery:
                 pass
         return [{"host": h, "port": p} for (h, p), _ in
                 sorted(found.items(), key=lambda kv: (kv[1], kv[0][0], kv[0][1]))]
+
+    def serve_forever(self, on_found):
+        """常驻发现：监听应答/探测，周期性广播，发现新候选时回调。"""
+        mesh = self.mesh
+        disc = mesh.get("discovery") or {}
+        interval = max(0.5, float(disc.get("interval_s", 3)))
+        own = set(_local_addrs()) | {"127.0.0.1"}
+        found = {}
+        issued = set()
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.bind(("", self.port))
+            next_send = 0.0
+            while not self.stop_event.is_set():
+                now = time.time()
+                if now >= next_send and mesh.get("mode") != "off":
+                    self._broadcast(sock, issued)
+                    next_send = now + interval
+                sock.settimeout(max(0.05, min(0.5, next_send - time.time())))
+                try:
+                    data, addr = sock.recvfrom(512)
+                except socket.timeout:
+                    continue
+                except Exception:
+                    break
+                msg = parse_packet(data, self.tag)
+                if not msg:
+                    continue
+                before = len(found)
+                self._handle(sock, msg, addr, issued, own, found)
+                if len(found) != before:
+                    cands = [{"host": h, "port": p} for (h, p), _ in
+                             sorted(found.items(), key=lambda kv: (kv[1], kv[0][0], kv[0][1]))]
+                    try:
+                        on_found(cands)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+
+def start_discovery(agent):
+    cfg = agent.cfg
+    mesh = cfg.get("mesh") if isinstance(cfg.get("mesh"), dict) else {}
+    disc = mesh.get("discovery") or {}
+    if not disc.get("enabled") or mesh.get("mode", "off") == "off":
+        return
+    if cfg.get("_mesh_disc_started"):
+        return
+    cfg["_mesh_disc_started"] = True
+    d = MeshDiscovery(agent.psk, cfg, load_fn=lambda: len(getattr(agent.executor, "streams", {})))
+
+    def on_found(cands):
+        cfg["_mesh_discovered"] = cands
+        pool = getattr(agent, "endpoint_pool", None)
+        if pool is not None:
+            pool.update(augment_endpoints(cfg, discovered=cands))
+
+    threading.Thread(target=d.serve_forever, args=(on_found,), daemon=True, name="yj-mesh-disc").start()
 
 
 def _endpoint(cfg, c, idx):
