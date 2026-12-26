@@ -197,7 +197,8 @@ $("b-lang").onchange = () => {
   updateNameHint();
   scheduleFixedOneliner();
 };
-$("b-name").oninput = () => { updateNameHint(); scheduleFixedOneliner(); };
+$("b-name").oninput = updateNameHint;
+$("b-name").onchange = () => scheduleFixedOneliner();
 document.querySelectorAll("#presets button").forEach(b => {
   b.onclick = () => applyPreset(b.dataset.preset);
 });
@@ -208,11 +209,11 @@ document.querySelectorAll("#presets button").forEach(b => {
     if (id === "b-tr") syncLangFields();
     renderSummary();
     scheduleFixedOneliner();
-  }; e.oninput = () => { renderSummary(); scheduleFixedOneliner(); }; } });
+  }; e.oninput = renderSummary; } });
 ["b-pack", "b-autopersist", "b-autohide", "b-evasion", "b-evasion-strict"]
   .forEach(id => { const e = $(id); if (e) e.onchange = () => { renderSummary(); scheduleFixedOneliner(); }; });
 ["b-pkg", "b-label", "b-dns"].forEach(id => {
-  const e = $(id); if (e) e.oninput = () => scheduleFixedOneliner();
+  const e = $(id); if (e) e.onchange = () => scheduleFixedOneliner();
 });
 $("fs-mode").onclick = () => {
   setFsMode(S.fsMode === "local" ? "remote" : "local");

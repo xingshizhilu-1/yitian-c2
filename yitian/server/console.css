@@ -820,21 +820,14 @@ tbody tr.sel td:first-child{box-shadow:2px 0 0 var(--acc) inset}
 }
 .pfoot button{width:100%}
 .fixed-ol{
-  padding:8px 9px;border:1px solid var(--line);border-radius:6px;
-  background:var(--bg2);min-width:0;
+  display:flex;align-items:flex-start;gap:6px;padding:6px 8px;
+  border:1px solid var(--line);border-radius:6px;background:var(--bg2);min-width:0;
 }
-.fixed-ol .fo-hd{
-  display:flex;justify-content:space-between;gap:8px;align-items:center;
-  font-size:10px;color:var(--ink4);letter-spacing:.08em;margin-bottom:4px;
-}
-.fixed-ol .fo-hd span{color:var(--acc);letter-spacing:0;white-space:nowrap}
 .fixed-ol code{
-  display:block;font-family:var(--font-mono);font-size:10.5px;line-height:1.5;
+  flex:1;min-width:0;font-family:var(--font-mono);font-size:10px;line-height:1.45;
   color:var(--ink2);word-break:break-all;overflow-wrap:anywhere;white-space:pre-wrap;
 }
-.fixed-ol .fo-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
-.fixed-ol .fo-actions button{width:auto;flex:0 0 auto}
-.fixed-ol .fo-err{color:var(--bad);font-size:11px}
+.fixed-ol button{width:auto;flex:0 0 auto;padding:3px 8px;font-size:10px}
 
 .form label{display:block;font-size:9.5px;color:var(--ink4);margin-bottom:4px;
   letter-spacing:.12em;text-transform:uppercase;font-weight:600}

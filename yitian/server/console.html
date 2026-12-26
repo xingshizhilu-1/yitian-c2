@@ -487,8 +487,8 @@
         <!-- 配置摘要 + 生成按钮。必须是 .side 的直接子元素，放进滚动容器会被吸底按钮盖住 -->
         <div class="pfoot">
           <div class="fixed-ol" id="b-fixed-oneliner">
-            <div class="fo-hd">目标机一行命令 <span>长期有效 · 不限次数</span></div>
-            <div class="dim" style="font-size:11px">登录后自动显示固定命令…</div>
+            <code id="b-fixed-code">登录后显示永久一行命令…</code>
+            <button class="sm" id="b-fixed-copy" title="复制这一行命令">复制</button>
           </div>
           <div class="summary" id="b-sum"></div>
           <button class="primary" style="width:100%" id="build">生成载荷</button>

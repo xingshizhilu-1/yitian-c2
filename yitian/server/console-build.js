@@ -435,86 +435,32 @@ function confirmPortMatch(req) {
   return true;
 }
 
-function oneLinerHtml(j) {
-  if (!j.oneliner) return "";
-  const validity = j.share_ttl ? Math.round(j.share_ttl / 60) + " 分钟内有效" : "长期有效、不过期";
-  const times = j.share_uses ? "最多 " + j.share_uses + " 次" : "不限使用次数";
-  return '<div style="margin-top:8px;padding:8px;border:1px solid var(--line);' +
-    'border-radius:6px;background:var(--bg2)">' +
-      '<div class="dim" style="font-size:11.5px;margin-bottom:4px">' +
-        "目标机一行命令（执行时服务端现构建，成功后自动删产物 · " +
-        validity + " · " + times + "）</div>" +
-      '<code id="b-ol" style="display:block;word-break:break-all;' +
-      'font-size:11.5px;line-height:1.5">' + esc(j.oneliner) + "</code>" +
-      '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' +
-        '<button class="sm primary" id="b-olcopy">复制一行命令</button>' +
-        (j.oneliner_save
-          ? '<button class="sm" id="b-olsave" title="' +
-            esc(j.oneliner_save) + '">复制落盘版</button>' : "") +
-        (j.oneliner_certutil
-          ? '<button class="sm" id="b-olcert" title="' +
-            esc(j.oneliner_certutil) + '">复制 certutil 备用</button>' : "") +
-      "</div>" +
-      (j.note ? '<div class="dim" style="font-size:11px;margin-top:5px">' +
-                esc(j.note) + "</div>" : "") +
-    "</div>";
-}
-
-function bindOneLinerCopy(j) {
-  const cp = (txt, el) => {
-    navigator.clipboard.writeText(txt).then(
-      () => { el.textContent = "已复制"; },
-      () => { el.textContent = "复制失败，手动选中"; });
-  };
-  [["b-olcopy", j.oneliner], ["b-olsave", j.oneliner_save],
-   ["b-olcert", j.oneliner_certutil]].forEach(pair => {
-    const el = $(pair[0]);
-    if (el && pair[1]) el.onclick = () => cp(pair[1], el);
-  });
-}
-
 let _fixedOlSeq = 0, _fixedOlTimer = null, _fixedOlData = null;
 
 function renderFixedOneliner(j) {
-  const box = $("b-fixed-oneliner");
-  if (!box) return;
+  const code = $("b-fixed-code"), btn = $("b-fixed-copy");
+  if (!code) return;
   _fixedOlData = j;
-  box.innerHTML =
-    '<div class="fo-hd">目标机一行命令 <span>长期有效 · 不限次数</span></div>' +
-    '<code id="b-fixed-code">' + esc(j.oneliner || "") + "</code>" +
-    '<div class="fo-actions">' +
-      '<button class="sm primary" id="b-fixed-copy">复制一行命令</button>' +
-      (j.oneliner_save ? '<button class="sm" id="b-fixed-save">复制落盘版</button>' : "") +
-      (j.oneliner_certutil ? '<button class="sm" id="b-fixed-cert">certutil 备用</button>' : "") +
-    "</div>";
-  const cp = (txt, el) => {
-    navigator.clipboard.writeText(txt).then(
-      () => { el.textContent = "已复制"; },
-      () => { el.textContent = "复制失败，手动选中"; });
+  code.textContent = j.oneliner || "";
+  if (btn) btn.onclick = () => {
+    navigator.clipboard.writeText(j.oneliner || "").then(
+      () => { btn.textContent = "已复制"; setTimeout(() => { btn.textContent = "复制"; }, 1200); },
+      () => { btn.textContent = "复制失败"; });
   };
-  [["b-fixed-copy", j.oneliner], ["b-fixed-save", j.oneliner_save],
-   ["b-fixed-cert", j.oneliner_certutil]].forEach(pair => {
-    const el = $(pair[0]);
-    if (el && pair[1]) el.onclick = () => cp(pair[1], el);
-  });
 }
 
 async function refreshFixedOneliner() {
-  const box = $("b-fixed-oneliner");
-  if (!box || !S.token) return;
+  const code = $("b-fixed-code");
+  if (!code || !S.token) return;
   const seq = ++_fixedOlSeq;
-  if (!_fixedOlData) {
-    box.innerHTML = '<div class="fo-hd">目标机一行命令</div>' +
-      '<div class="dim" style="font-size:11px">正在生成固定命令…</div>';
-  }
+  if (!_fixedOlData) code.textContent = "加载中…";
   try {
     const j = await api("/api/bootstrap", {method: "POST", body: buildFormBody().body});
     if (seq !== _fixedOlSeq) return;
     renderFixedOneliner(j);
   } catch (e) {
     if (seq !== _fixedOlSeq) return;
-    box.innerHTML = '<div class="fo-hd">目标机一行命令</div>' +
-      '<div class="fo-err">生成失败: ' + esc(e.message) + "</div>";
+    code.textContent = "生成失败: " + e.message;
   }
 }
 
@@ -551,18 +497,14 @@ async function doBuild() {
       autoLine = '<div class="dim" style="font-size:11.5px">运行后自动执行: ' +
                  parts.join(" + ") + "，无需下发命令</div>";
     }
-    // F11：一行命令现在指向 /b/<token>（目标机触发现构建）；直接下载按钮
-    // 仍拿本次已构建产物，两条路径互不影响。
-    const olLine = oneLinerHtml(j);
     $("build-out").innerHTML =
       '<div class="okline">✓ 已生成</div>' +
       "<div>" + esc(name) + " · " + fmtSize(j.size) + "</div>" +
-      packLine + autoLine + olLine +
+      packLine + autoLine +
       '<div style="margin-top:6px;display:flex;gap:6px">' +
         '<button class="sm primary" id="b-dl">下载到本机</button>' +
         '<button class="sm" id="b-again">再生成一个</button>' +
       "</div>";
-    bindOneLinerCopy(j);
     // 刚构建完，sizes.json 已经更新，把页面上的体积标签刷一遍。
     // 这里单独发一次 env 而不是复用 loadHosts()：后者会顺手把端口
     // 输入框重置成默认值，构建完一次就把操作员手填的端口冲掉。

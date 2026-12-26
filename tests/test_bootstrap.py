@@ -411,7 +411,9 @@ try:
     chk("控制台固定显示一行命令且不再有独立生成按钮",
         'id="b-fixed-oneliner"' in html and 'id="bootstrap"' not in html
         and "refreshFixedOneliner" in js and "/api/bootstrap" in js
-        and "scheduleFixedOneliner" in bootjs and "doBootstrap" not in js)
+        and "scheduleFixedOneliner" in bootjs and "doBootstrap" not in js
+        and "落盘版" not in html and "b-fixed-cert" not in js
+        and "oneLinerHtml" not in js)
 finally:
     yj_bootstrap.build_once = orig_build_once
     for p in PROCS:
