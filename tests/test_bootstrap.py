@@ -184,6 +184,15 @@ def live_spec(name):
     return sp
 
 try:
+    # 反代域名优先：未配 public_host 时从 Host/X-Forwarded-Proto 推断。
+    _old_pub = cfg.data.get("public_host")
+    cfg.data["public_host"] = ""
+    class _FH:
+        headers = {"Host": "c2.example.com", "X-Forwarded-Proto": "https"}
+    chk("F11 URL 优先跟随访问域名而不是服务器 IP",
+        api._public_base(_FH()) == "https://c2.example.com", api._public_base(_FH()))
+    cfg.data["public_host"] = _old_pub
+
     # 1) 创建模板：不构建、不落盘
     st, hd, j = jreq("POST", "/api/bootstrap", BASE_SPEC)
     chk("POST /api/bootstrap 返回 200", st == 200, j)

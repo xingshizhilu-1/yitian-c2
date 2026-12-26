@@ -6,6 +6,7 @@ self._share_lock / self._pending_del / self._pending_lock（在 OperatorAPI.__in
 里初始化）。
 """
 import os
+import re
 import threading
 import time
 import urllib.parse
@@ -140,7 +141,7 @@ class ShareMixin:
         return h._stream_path(fp, name)
 
     # --------------------------------------------------- 一行命令生成 ----
-    def _public_base(self):
+    def _public_base(self, h=None):
         """推断目标机视角下可访问的基地址。
 
         优先用配置里的 public_host（有 CDN / 反代时必须显式配），
@@ -152,6 +153,16 @@ class ShareMixin:
             return host
         if host and ":" in host:
             return "http://" + host
+        if not host and h is not None:
+            # 未显式配置 public_host 时优先采用浏览器访问控制台时的域名/Host，
+            # 这样反向代理后的 https://c2.example.com 不会被写成服务器内网 IP。
+            raw = str(h.headers.get("Host") or "").strip()
+            if re.match(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::\d{1,5})?$", raw):
+                proto = str(h.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+                if proto not in ("http", "https"):
+                    origin = str(h.headers.get("Origin") or "").strip().lower()
+                    proto = "https" if origin.startswith("https://") else "http"
+                return proto + "://" + raw
         if not host:
             for ip in _local_ips():
                 if not ip.startswith("127.") and not ip.startswith("169.254."):
@@ -176,7 +187,7 @@ class ShareMixin:
         try:
             token_spec = dict(spec) if spec is not None else \
                 yj_bootstrap.derive_share_spec(self.server, fp, kind)
-            resp = yj_bootstrap.create_token(self.server, token_spec, self._public_base())
+            resp = yj_bootstrap.create_token(self.server, token_spec, self._public_base(h))
         except Exception:
             return {}
         result["download_url"] = resp["download_url"]

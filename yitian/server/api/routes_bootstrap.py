@@ -42,7 +42,7 @@ class BootstrapRoutesMixin:
             if not isinstance(body, dict):
                 return h._send(400, {"error": "请求体必须是 JSON 对象"})
             try:
-                resp = yj_bootstrap.create_token(self.server, body, self._public_base())
+                resp = yj_bootstrap.create_token(self.server, body, self._public_base(h))
             except ValueError as exc:
                 return h._send(400, {"error": str(exc)})
             return h._send(200, _jsonable(resp))

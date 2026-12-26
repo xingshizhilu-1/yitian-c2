@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.2.4
+
+- **修复 F11 固定命令指向服务器 IP 而非域名**：`_public_base(h)` 在未显式配置 `public_host` 时读取浏览器请求的 `Host` 与 `X-Forwarded-Proto`（缺失时参考 `Origin`），因此经 Caddy/反代访问 `https://c2.x5m.pro/console` 时固定命令使用 `https://c2.x5m.pro/b/<token>`，不再落到内网/公网 IP；显式配置 `public_host` 仍最高优先级。
+
 ## 1.2.3
 
 - **F1 热更新（服务端 + C# 轨道）**：`POST /api/builds` 支持 `reuse_build`（旧 build hex 或 name）复用同一 `build_id/build_token` 重建新包；新增 `server/updates.py`（HKDF `yitian-update-v1` 派生更新密钥、manifest HMAC-SHA256、`/u/<ticket>` 1 小时可重复下载票据、状态跟踪）与 `api/routes_update.py`（`POST/GET /api/update`、`GET /api/update/<id>`、免鉴权 `/u/<ticket>`）。C# 新增 `YjUpdate.cs` 和 `YjProgram` `/update <target> <oldpid> <uid>` 中继：上报 `update` cap、验签/大小/sha256 校验、15s 超时与 1/3/5s 重试下载、目标同目录 `.yj_upd_*.part`、备份 `.yjbak`、写 `target.new` 后由新进程等旧 PID 退出复制替换并重启，REGISTER 携带 `updated_from` 标记 done。`tests/test_update.py` 验证 Windows 真 C# 同会话升级、复用身份、篡改验签失败、过期票据、旧载荷 409。**未做**：Python 载荷热更新、Android 热更新、inband `update_chunk` 备选模式。当前 40 套件。
