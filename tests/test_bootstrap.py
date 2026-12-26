@@ -297,7 +297,9 @@ try:
     path4 = drop["url"].split("/b/", 1)[1]
     raw_sock.sendall(("GET /b/%s HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n" % path4).encode("ascii"))
     raw_sock.recv(1024)
-    raw_sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+    # Winsock 的 linger 是两个 u_short；POSIX struct linger 是两个 int。
+    raw_sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                        struct.pack("hh" if os.name == "nt" else "ii", 1, 0))
     raw_sock.close()
     deleted = wait_for(lambda: not os.path.exists(fake_path), 8, 0.1)
     row4 = wait_for(lambda: (lambda r: r if r and r["in_flight"] == 0 else None)(srv.store.bootstrap_get(tok4)), 8, 0.1)
