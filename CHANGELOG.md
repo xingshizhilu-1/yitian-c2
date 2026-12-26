@@ -5,12 +5,43 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.0
+
+「质量门禁加严与测试扩面」批（第二批）。
+
+### 测试扩面（28 → 32 套件）
+- 新增 `tests/test_delivery_unit.py`：delivery 包 19 种外壳全部用假 exe 生成并校验非空产物、KINDS/GROUPS 一致性；
+- 新增 `tests/test_listeners_unit.py`：read_hello v2/v3/v4（117 字节）解析回显、坏魔数与未知版本拒绝、
+  `_b32/_unb32` 多长度往返；
+- 新增 `tests/test_cli_commands_unit.py`：`_mask_secret`、`_human`、`delivery_kinds`、`cli.main --help`
+  全量 argparse 构建路径、旧导入符号保持；
+- 新增 `tests/test_implant_units.py`：agent 门面导出、cfg_int/HELP_TEXT、identity 主机指纹与单实例辅助、
+  ops build_id 标签 / persist_missing / persist_alive、Executor `pwd`/`help`/未知命令路径。
+- 本地覆盖率实测（Windows · standard 后端）：**46.4%**（9796 statements / 5253 missed，较 1.0.4 的 35.5%
+  提升约 11 个百分点）；CI 覆盖率门禁 `--fail-under` 由 **33 → 40**。
+
+### mypy 扩面（3 → 10 个模块）
+- `[tool.mypy].files` 纳入核心协议与 API 模块：`yitian/common/protocol.py`、`protocol_v4.py`、
+  `protocol_gen.py`、`codec.py`、`server/errors.py`、`server/logs.py`、`server/api/console_assets.py`、
+  `router.py`、`httpd.py`、`access.py`；修复 4 处类型问题（protocol.py 三处 `Optional[bytes]` 默认值、
+  logs.py `_SECRETS: set` 注解）；本地与 CI `python -m mypy` 均 `Success: no issues found in 10 source files`。
+
+### 长稳（P2-5）
+- 已触发 `soak.yml` 的 2 小时完整运行（workflow_dispatch，ref=main，duration=7200），
+  run id `51932179032`；完成后在 Actions → Soak → 该 run 的 artifact `bench-soak` 下载/归档
+  `bench_soak.json`（本地 120s 基线仍为 `docs/benchmarks/1.0.8_120s.json`）。
+
+### Java 协议向量
+- 确认 CI `python 3.12` job 的 `tests/helpers/runall.py` 中 `test_protocol_vectors`（javac 编译 +
+  java 运行 VecCheck，对拍 sid/sid3/psk/frame 黄金向量与长度/版本常量）与 `test_protocol_v4`
+  （CryptoV4 P-256 ECDH + AES-GCM 对拍）均 PASS；本地同样通过。
+
 ## 1.0.9
 
 「口径对齐与发布规范收口」批（第一批，洁净基线）。
 
 - **文档版本口径统一至 1.0.9**：README（版本/CHANGELOG 行/ADR 行/质量与治理标题）、
-  SECURITY（支持版本表 `1.1.x（当前 1.0.9）`）、`docs/benchmarks.md`（新增当前版本口径行；
+  SECURITY（支持版本表 `1.0.x（当前 1.0.9）`）、`docs/benchmarks.md`（新增当前版本口径行；
   历史 1.0.5 与 1.0.8 实测留档保留）、ADR 0001（清除「待签字 / Proposed / 评审稿」残留，
   D1–D3 全部标记已采纳）、`docs/INDEX.md`、`docs/manual.md` 与 `docs/manual/` 11 章。
 - **`docs/manual.md`（1,623 行）拆分**：拆为 `docs/manual/01-quickstart.md` … `11-env.md`

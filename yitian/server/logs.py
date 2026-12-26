@@ -26,7 +26,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-_SECRETS = set()
+_SECRETS: set = set()
 _SECRETS_LOCK = threading.Lock()
 _CONFIGURED = False
 _LOG_DIR = ""

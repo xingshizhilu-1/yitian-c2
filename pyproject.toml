@@ -22,4 +22,15 @@ ignore_missing_imports = true
 follow_imports = "skip"
 warn_unused_ignores = false
 check_untyped_defs = false
-files = ["yitian/server/errors.py", "yitian/server/api/console_assets.py", "yitian/common/protocol_v4.py"]
+files = [
+    "yitian/common/protocol.py",
+    "yitian/common/protocol_v4.py",
+    "yitian/common/protocol_gen.py",
+    "yitian/common/codec.py",
+    "yitian/server/errors.py",
+    "yitian/server/logs.py",
+    "yitian/server/api/console_assets.py",
+    "yitian/server/api/router.py",
+    "yitian/server/api/httpd.py",
+    "yitian/server/api/access.py",
+]

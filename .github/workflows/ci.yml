@@ -62,7 +62,7 @@ jobs:
           export PYTHONPATH="$RUNNER_TEMP/covboot:$PYTHONPATH"
           python -m coverage run --parallel-mode tests/helpers/runall.py
           python -m coverage combine
-          python -m coverage report --fail-under=33
+          python -m coverage report --fail-under=40
           python -m coverage xml -o coverage.xml
       - name: Upload coverage report
         if: matrix.python-version == '3.12'

@@ -149,7 +149,7 @@ yitian/
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
 spec/                       协议单一事实来源 protocol.json + 黄金向量 test_vectors.json
-tests/                      28 个测试套件
+tests/                      32 个测试套件
 tools/                      运维与调试脚本
 tools/codegen/              gen_protocol.py：读 spec 生成三端协议常量（--check 给 CI）
 tools/lock_deps.py          依赖锁文件生成（requirements*.lock，--check 校验）
@@ -250,7 +250,7 @@ GitHub Actions，手改生成文件或漏跑生成器会直接拦下。
 
 > 未调用 `configure_logging` 时（测试直接构造 TeamServer）logger 挂 NullHandler 不落盘、审计为 no-op；`cli serve` 启动时自动初始化并打印 `[*] 结构化日志: ...` 行。
 
-CI 门禁（1.0.5）：Ubuntu 3.10 / 3.12（`standard`，3.12 带覆盖率门禁 `--fail-under=33` 并上传 `coverage.xml`）、独立 `pure fallback` job（`YJ_CRYPTO_BACKEND=pure` 全量套件）、`quality gates` job（lock/secret/quality_gate/SSOT/compileall）、Windows `csc.exe` 构建 + C# 向量对拍；依赖统一从 `requirements-dev.lock` 以 `--require-hashes` 安装。
+CI 门禁（1.0.5）：Ubuntu 3.10 / 3.12（`standard`，3.12 带覆盖率门禁 `--fail-under=40` 并上传 `coverage.xml`）、独立 `pure fallback` job（`YJ_CRYPTO_BACKEND=pure` 全量套件）、`quality gates` job（lock/secret/quality_gate/SSOT/compileall）、Windows `csc.exe` 构建 + C# 向量对拍；依赖统一从 `requirements-dev.lock` 以 `--require-hashes` 安装。
 
 ---
 

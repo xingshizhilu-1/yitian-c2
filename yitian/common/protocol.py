@@ -30,7 +30,7 @@ import os
 import struct
 import threading
 import time
-
+from typing import Optional
 from . import codec
 from . import protocol_gen as _gen
 from . import protocol_v4 as _v4
@@ -321,7 +321,7 @@ class Handshake:
 
     @staticmethod
     def client_hello(server_pub: bytes, build_id: bytes, host_uid: bytes = b"",
-                     server_p256_pub: bytes = None):
+                     server_p256_pub: Optional[bytes] = None):
         if server_p256_pub is not None:
             return _v4.client_hello(server_p256_pub, build_id, host_uid)
         c_priv, c_pub = x25519_keypair()
@@ -341,7 +341,7 @@ class Handshake:
     @staticmethod
     def client_finish(server_pub: bytes, c_priv: bytes, c_nonce: bytes,
                       c_pub: bytes, ack: bytes, psk: bytes, ver: int = PROTO_VERSION,
-                      server_p256_pub: bytes = None):
+                      server_p256_pub: Optional[bytes] = None):
         if ver == PROTO_VERSION_SUITE:
             if server_p256_pub is None:
                 raise ProtocolError("v4 握手缺少服务端 P-256 公钥")
@@ -367,7 +367,7 @@ class Handshake:
 
     @staticmethod
     def server_ack(hello: bytes, server_priv: bytes, server_pub: bytes,
-                   psk_of_build, server_p256_priv: bytes = None):
+                   psk_of_build, server_p256_priv: Optional[bytes] = None):
         """返回 (ack_bytes, SecureChannel, build_id, host_uid)。
 
         psk_of_build(build_id) -> psk|None。host_uid 在 v2 载荷上是空串。
