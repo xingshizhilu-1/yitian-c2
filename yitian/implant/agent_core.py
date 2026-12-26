@@ -14,7 +14,7 @@ from ..common.protocol import (MSG_ERROR, MSG_PING, MSG_POLL, MSG_PONG, MSG_REGI
                                MSG_REGISTER_ACK, MSG_RELAY, MSG_RESULT, MSG_STREAM,
                                MSG_TASK, derive_psk, envelope)
 from . import ops
-from .agent import cfg_int
+from .runtime import cfg_int
 from .executor import Executor
 from .identity import _host_uid, _username
 from .transports import DnsTransport, HttpTransport, TcpTransport

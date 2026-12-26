@@ -3,8 +3,7 @@
 import os
 import subprocess
 
-from .ops import _have, _mark, _run
-from .ops_lifecycle import _running_unit_target, _unit_exec_target
+from .ops_common import (_have, _mark, _run, _running_unit_target, _unit_exec_target)
 
 
 def _persist_cron(cmdline):

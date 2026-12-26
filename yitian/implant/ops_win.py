@@ -4,7 +4,7 @@ import base64
 import os
 import shutil
 
-from .ops import _RUN_NAME_POOL, _bid_tag, _launch_cmd, _mark, _run, _self_paths
+from .ops_common import _RUN_NAME_POOL, _bid_tag, _launch_cmd, _mark, _run, _self_paths
 
 
 def _run_name():

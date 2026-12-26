@@ -337,7 +337,7 @@ def pack_exe(inner_path, out_exe="", console=False, icon="", keep_plain=False):
 
     返回 {size, sha256, packed:True, plain_size, ratio}。
     """
-    from .cs_builder import find_csc, find_refs
+    from .cs_toolchain import find_csc, find_refs
     csc, is_mono = find_csc()
     if not csc:
         raise RuntimeError("找不到 C# 编译器，无法编译加壳 stub"

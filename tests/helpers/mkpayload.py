@@ -44,9 +44,9 @@ _FILES = ("yitian/__init__.py", "yitian/common/__init__.py",
           "yitian/common/protocol_v4.py",
           "yitian/common/config.py",
           "yitian/implant/__init__.py", "yitian/implant/agent.py",
-          "yitian/implant/transports.py", "yitian/implant/executor.py",
+          "yitian/implant/runtime.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
           "yitian/implant/identity.py", "yitian/implant/agent_core.py",
-          "yitian/implant/ops.py", "yitian/implant/ops_win.py",
+          "yitian/implant/ops.py", "yitian/implant/ops_common.py", "yitian/implant/ops_persist.py", "yitian/implant/ops_win.py",
           "yitian/implant/ops_lifecycle.py", "yitian/implant/ops_linux.py",
           "yitian/implant/ops_hide.py", "yitian/implant/ops_spread.py")
 

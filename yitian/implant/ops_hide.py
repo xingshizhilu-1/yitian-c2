@@ -7,8 +7,9 @@ import subprocess
 import sys
 import threading
 
-from .ops import (_IS_MAC, _IS_WIN, _PERSIST_MARKS, _load_marks, _mark, _run,
-                  _self_paths, persist)
+from .ops_common import (_IS_MAC, _IS_WIN, _PERSIST_MARKS, _load_marks, _mark, _run,
+                         _self_paths)
+from .ops_persist import persist
 from .ops_lifecycle import persist_alive, unpersist
 
 

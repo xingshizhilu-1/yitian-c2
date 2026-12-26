@@ -5,7 +5,8 @@ import os
 import shutil
 import subprocess
 
-from .ops import _IS_WIN, _PERSIST_MARKS, _load_marks, _run, _self_paths, persist
+from .ops_common import (_IS_WIN, _PERSIST_MARKS, _load_marks, _run, _self_paths,
+                         _running_unit_target, _unit_exec_target)
 
 
 # ========================================================== 持久化体检 ====
@@ -20,57 +21,6 @@ def _run_key_value(hive, name):
             return val or ""
     except Exception:
         return ""
-
-
-def _running_unit_target():
-    """systemd 当前**实际加载**的 ExecStart 最后一个参数（脚本路径）。
-
-    与 _unit_exec_target 的区别：那个读磁盘上的 unit 文件，这个问
-    systemd 运行时。hide_and_relocate 的 in-place 分支会先 unpersist()
-    删掉 unit 文件再 persist() 重写，中间磁盘上是空的，读文件拿不到
-    旧值，读 systemd 运行时才有。
-
-    `systemctl show -p ExecStart` 的输出形如：
-        ExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /root/x.pyz ; ... }
-    取 argv[] 里最后一个 token。
-    """
-    rc, o = _run(["systemctl", "--user", "show", "dbus-broker-helper",
-                  "-p", "ExecStart", "--value"])
-    if rc != 0 or not o:
-        return ""
-    if "argv[]=" in o:
-        seg = o.split("argv[]=", 1)[1]
-        seg = seg.split(";", 1)[0]
-        parts = seg.split()
-        if parts:
-            return parts[-1]
-    return ""
-
-
-def _unit_exec_target(unit_path):
-    """从 unit 文件里解出 ExecStart 最后一个参数（真正被执行的文件）。
-
-    例：ExecStart="/usr/bin/python3" "/root/.cache/fontconfig/x.pyz"
-    -> 返回 "/root/.cache/fontconfig/x.pyz"
-
-    用来判断 unit 是否还「有血有肉」：文件在但目标副本没了，等于装了个
-    空壳，开机启动必然失败。只看 unit 存在会误判成健康（实测踩过）。
-    """
-    try:
-        with open(unit_path, "r", errors="replace") as fh:
-            for line in fh:
-                s = line.strip()
-                if not s.startswith("ExecStart="):
-                    continue
-                rest = s.split("=", 1)[1].strip()
-                parts = rest.replace('"', " ").split()
-                if not parts:
-                    return ""
-                # 有解释器时最后一个参数才是脚本；直接执行时第一个就是它
-                return parts[-1]
-    except Exception:
-        return ""
-    return ""
 
 
 def persist_alive(marks=None):
@@ -236,6 +186,7 @@ def repair_missing(marks=None):
                 hive = ((marks.get("run") or {}).get("hive") or "HKCU")
                 if hive == "HKLM":
                     method = "run_hklm"
+            from .ops_persist import persist
             msg = persist(method)
             notes.append("补装 %s: %s" % (kind, msg))
         except Exception as exc:

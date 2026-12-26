@@ -115,6 +115,8 @@ jobs:
         run: python -m ruff check yitian tests tools --exclude tools/local
       - name: JS static lint (node --check + asset table consistency)
         run: python tools/js_lint.py
+      - name: Architecture layering check (import direction + module cycles)
+        run: python tools/arch_check.py
       - name: Bandit SAST (medium+ with documented skips in pyproject.toml)
         run: python -m bandit -q -r yitian -ll -c pyproject.toml
       - name: Bench smoke (3s loopback end-to-end)

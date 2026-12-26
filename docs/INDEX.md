@@ -10,9 +10,11 @@
 ## 接口与协议
 
 - [API v2 接入文档](api-v2.md)：`/api/v2/*` REST/WS 契约、认证、字段与最小客户端
+- [架构与分层](architecture.md)：四层模型、模块地图、依赖方向（`tools/arch_check.py` 门禁）、关键调用链、架构债务
 - [协议 SSOT](../spec/protocol.json)：MAGIC / 版本 / 长度 / 消息类型 / 任务状态 / 窗口常量的唯一来源
 - [协议黄金向量](../spec/test_vectors.json)：sid/sid2/sid3、PSK、frame 的跨端对拍数据
 - [ADR 0001 · 密码学迁移](adr/0001-crypto-migration.md)：2.0 终态路线、D1–D3 已采纳并落地（1.0.6）
+- [ADR 0002 · 分层解耦与依赖方向](adr/0002-layering.md)：1.1.2 拆环决策、允许的延迟 import、门禁规则
 
 ## 工程治理
 

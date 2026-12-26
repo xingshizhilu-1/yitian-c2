@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 
-from .ops import _IS_WIN, _run, _self_paths
+from .ops_common import _IS_WIN, _run, _self_paths
 from .ops_win import _run_name
 
 

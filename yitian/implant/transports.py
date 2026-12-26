@@ -10,7 +10,7 @@ import threading
 from ..common.protocol import FrameReader, Handshake, ProtocolError, parse_envelope
 from ..common.protocol_v4 import prepare_client_handshake
 from ..common.purecrypto import AEADError
-from .agent import READ_TIMEOUT, cfg_int
+from .runtime import READ_TIMEOUT, cfg_int
 from .identity import _client_sid, _host_uid
 
 

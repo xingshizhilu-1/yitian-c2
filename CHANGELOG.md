@@ -5,6 +5,35 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.1.2
+
+「分层解耦与架构梳理」批：消除全部模块级循环依赖，落地四层架构文档与自动门禁。
+
+### 架构分层（新增文档与门禁）
+- 新增 `docs/architecture.md`：四层模型（L1 common 内核 → L2 域服务 → L3 api/cli/agent 适配 → L4 控制台/tools/tests）、
+  模块地图、关键调用链（v4 握手、管理面请求、任务下发、投递生成、能力包加载）与架构债务清单。
+- 新增 `docs/adr/0002-layering.md`（Accepted）：分层决策、允许的函数内延迟 import、拆环记录、遗留债务。
+- 新增 `tools/arch_check.py`（纯标准库 AST）：校验 R1 common 不反向依赖上层 / R2 implant 不依赖 server /
+  R3 server 域层不依赖 api 适配层 / R4 implant 子模块不依赖门面 agent / R5 模块级 import 无环；
+  已接入 CI `quality gates`。
+- 新增 `tests/test_architecture.py`（第 **33** 个套件）：当前依赖图通过 + 合成环可被检测 + 新拆模块纳入检查。
+
+### 解耦动作（模块级循环 3 组 → 0）
+- **implant agent 环（4 模块）**：新增 `yitian/implant/runtime.py` 承载 `CHUNK/READ_TIMEOUT/cfg_int/
+  _render_help/HELP_TEXT`；`transports.py`/`executor.py`/`agent_core.py` 改依赖 runtime，不再反向 import
+  `agent`；`agent.py` 1873 → 113 行薄门面；子模块可直接 import（不再依赖门面预先初始化）。
+- **ops 环（6 模块）**：新增 `ops_common.py`（持久化标记/`_run`/`_mark`/`_bid_tag`/`_RUN_NAME_POOL`/unit
+  目标解析等叶子共享）、`ops_persist.py`（`persist` 编排，auto 再拆 `_persist_auto_win/_persist_auto_unix`）；
+  `ops.py` 1783 → 31 行纯兼容门面；`ops_win/ops_linux/ops_lifecycle/ops_hide/ops_spread` 只依赖
+  `ops_common` 或单向依赖；`repair_missing` 对 `persist` 使用函数内延迟 import。
+- **cs_builder ↔ cs_packer 环**：新增 `server/cs_toolchain.py`（csc/mcs 候选与官方引用程序集定位、
+  `find_csc/find_refs`）；两模块均只依赖它，`cs_builder` 仍重导出旧符号保持测试/调用兼容。
+- 依赖图基线：**80 个模块、0 个模块级循环、arch check OK**；质量棘轮存量热点 31 → 30。
+
+### 版本
+- 按进位规则 1.1.1 → 1.1.2（单次 +1）；README/SECURITY/benchmarks/manual/CHANGELOG 版本口径同步；
+  测试 32 → 33 套件。
+
 ## 1.1.1
 
 「复杂度清偿与遗留巨石拆分」批（第三批）。
