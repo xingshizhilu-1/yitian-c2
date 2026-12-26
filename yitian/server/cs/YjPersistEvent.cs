@@ -37,7 +37,7 @@ using Microsoft.Win32;
 
 namespace Yj
 {
-    public static class Persist2
+    public static class PersistEvent
     {
         // ============================================================ 助手 ==
         static string D(string b64) { return Evasion.Dec(b64); }

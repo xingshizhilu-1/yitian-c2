@@ -1,9 +1,9 @@
-// YjStrings3.cs，第三批对抗模块的混淆字符串常量（由 _out/gen3.py 生成，勿手改）
+// YjStringsCred.cs，第三批对抗模块的混淆字符串常量（由 _out/gen3.py 生成，勿手改）
 // 与 Evasion.Dec 共用 XOR 密钥，运行时按需解密；标识符无语义，避免静态扫描命中。
 
 namespace Yj
 {
-    public static class YjStrings3
+    public static class YjStringsCred
     {
         public static string K01 = "CjNwETN/bHFBKxhGKwJxX1xAKwVPFhNGbGFRKxxKJhNB";
         public static string K02 = "CiVlESFzYndoFANANxlBX1RABT1KKxJdR0EUFz5/BgNAQldaLTxGNwVbX1xoDgNNKRlVX1w=";

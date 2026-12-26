@@ -1,7 +1,7 @@
-// YjStrings5.cs，第五批对抗模块的混淆字符串常量（由 _out/gen5.py 生成，勿手改）
+// YjStringsMemory.cs，第五批对抗模块的混淆字符串常量（由 _out/gen5.py 生成，勿手改）
 namespace Yj
 {
-    public static class YjStrings5
+    public static class YjStringsMemory
     {
         public static string K01 =
             "HgVMIhpXbHFcKwVOICpnQ1dGeS5CMRdufF1XOAYDFgJTRFc=";

@@ -255,7 +255,7 @@ namespace Yj
         // ChaCha20-Poly1305 下把两条密文异或就能还原明文；接收侧还会因为
         // RxSeq 竞态把正常帧判成重放丢弃。
         //
-        // 早期要求每个调用方自己去拿 Evasion2.Xz，结果 HTTP 侧漏了。靠调用方
+        // 早期要求每个调用方自己去拿 EvasionDeep.Xz，结果 HTTP 侧漏了。靠调用方
         // 记得加锁这种约定迟早会漏，所以直接锁在 Seal/Open 内部。
         readonly object _cryptLock = new object();
 
@@ -281,7 +281,7 @@ namespace Yj
                 throw new ProtocolException("帧过大: " + payload.Length);
             byte[] ct;
             // 只把「取序号 + 加密」关进临界区。外面可能还有一把
-            // sleep-mask 的锁（Evasion2.Xz），那把锁在休眠期会被持很久，
+            // sleep-mask 的锁（EvasionDeep.Xz），那把锁在休眠期会被持很久，
             // 网络写绝对不能放在里面（见 SendFrame 的注释）。
             lock (_cryptLock)
             {

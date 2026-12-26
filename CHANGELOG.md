@@ -5,6 +5,42 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.0.7
+
+「巨石拆分 + 数字后缀清理」批：不改协议/线格式/API 行为，全部由测试与真编译验证。
+
+### P1-1 YjAgent.cs 拆分（4503 → 11 个文件，最大 633 行）
+- 原 `YjAgent.cs` 拆为：`YjTransport.cs`（352）、`YjUtil.cs`（291）、`YjExecutorCore.cs`（606）、
+  `YjExecutorPersist.cs`（633）、`YjExecutorUsb.cs`（361）、`YjExecutorExt.cs`（231）、
+  `YjExecutorNuke.cs`（504）、`YjExecutorAuto.cs`（503）、`YjAgent.cs`（Agent 主体，~445）、
+  `YjAgentIo.cs`（420）、`YjProgram.cs`（368）；Executor/Agent 改 `partial class`，
+  `cs_builder.py` 编译清单同步；csc.exe 真编译 + 加壳构建 + API E2E 通过。
+
+### P1-2 implant 拆分
+- `agent.py` 1873 → 269 行门面，拆出 `transports.py`（368）、`executor.py`（588）、`identity.py`（192）、
+  `agent_core.py`（519）；`main`/旧导入符号全部保留。
+- `ops.py` 1783 → 335 行门面（共享状态/辅助/`persist` 入口），拆出 `ops_win.py`（488）、
+  `ops_lifecycle.py`（422）、`ops_linux.py`（162）、`ops_hide.py`（250）、`ops_spread.py`（186）。
+- `linux_builder.py` / `tests/helpers/mkpayload.py` 打包清单、`tools/_tri_check.py` 同步新增模块；
+  E2E/DNS/HTTP/P2P 测试通过。
+
+### P1-3 数字后缀清理
+- `YjEvasion2/3/4/5.cs` → `YjEvasionDeep/Cred/Forensics/Memory.cs`，类名 `EvasionDeep/Cred/Forensics/Memory`；
+  `YjPersist2.cs` → `YjPersistEvent.cs`（`PersistEvent`）；`YjStrings3/4/5.cs` →
+  `YjStringsCred/Forensics/Memory.cs`（同名类）；全部引用、cs_builder 清单、注释同步，无旧后缀残留。
+
+### P2-4 其余模块拆分
+- `delivery.py` 1254 → `delivery/` 包：`__init__.py`（160）、`common.py`（241）、`iso.py`（254）、
+  `docs.py`（227）、`scripts.py`（395）；原 `delivery.KINDS/GROUPS/deliver/build_iso` 不变，iso/hta 生成实测通过。
+- `cli.py` 1065 → `cli_common.py`（76：ApiClient/_mask_secret）、`cli_commands.py`（626：全部子命令）、
+  `cli.py`（373：cmd_serve + main），打破 `python -m` 下的循环导入；config 校验/hardening_102 复测通过。
+- `tools/quality_baseline.json` 随拆分路径重定键（33 个超复杂函数 / 9 个大文件，均为原存量搬运，无新增复杂度）。
+
+### 仍未完成（如实留账）
+- `listeners.py`（1092 行）与 `console.html`（约 200KB 内联资源）尚未拆分；
+- P2-5 真实 2h/24h 长稳运行与 JSON 留档（框架/冒烟已用）；
+- mypy 增量类型检查。
+
 ## 1.0.6
 
 「P0-1 标准密码套件 v4 + 余项收口」：三端（Python 服务端/植入体、C#、Java）落地

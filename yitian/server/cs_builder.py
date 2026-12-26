@@ -274,20 +274,23 @@ def build_cs(server, spec_dict, spec_obj=None):
             os.path.join(CS_DIR, "YjPacks.cs"),
             os.path.join(CS_DIR, "YjStress.cs"),
             os.path.join(CS_DIR, "YjEvasion.cs"),
-            os.path.join(CS_DIR, "YjEvasion2.cs"),
-            os.path.join(CS_DIR, "YjStrings3.cs"),
-            os.path.join(CS_DIR, "YjEvasion3.cs"),
-            os.path.join(CS_DIR, "YjStrings4.cs"),
-            os.path.join(CS_DIR, "YjEvasion4.cs"),
-            os.path.join(CS_DIR, "YjStrings5.cs"),
-            os.path.join(CS_DIR, "YjEvasion5.cs"),
-            os.path.join(CS_DIR, "YjPersist2.cs"),
+            os.path.join(CS_DIR, "YjEvasionDeep.cs"),
+            os.path.join(CS_DIR, "YjStringsCred.cs"),
+            os.path.join(CS_DIR, "YjEvasionCred.cs"),
+            os.path.join(CS_DIR, "YjStringsForensics.cs"),
+            os.path.join(CS_DIR, "YjEvasionForensics.cs"),
+            os.path.join(CS_DIR, "YjStringsMemory.cs"),
+            os.path.join(CS_DIR, "YjEvasionMemory.cs"),
+            os.path.join(CS_DIR, "YjPersistEvent.cs"),
             os.path.join(CS_DIR, "YjMemHide.cs"),
             os.path.join(CS_DIR, "YjPost.cs"),
             os.path.join(CS_DIR, "YjSpoof.cs"),
             os.path.join(CS_DIR, "YjKernel.cs"),
-            os.path.join(CS_DIR, "YjAgent.cs"),
-            cfg_path]
+            os.path.join(CS_DIR, "YjAgent.cs")] + [
+            os.path.join(CS_DIR, n) for n in (
+                "YjTransport.cs", "YjUtil.cs", "YjAgentIo.cs", "YjProgram.cs",
+                "YjExecutorCore.cs", "YjExecutorPersist.cs", "YjExecutorUsb.cs",
+                "YjExecutorExt.cs", "YjExecutorNuke.cs", "YjExecutorAuto.cs")] + [cfg_path]
 
     target = "exe" if spec.console else "winexe"
     # 加壳时内层必须编成 dll。.NET Framework 的 exe 带 native 入口 stub，

@@ -377,7 +377,11 @@ def _zipapp(cfg):
                     "yitian/common/protocol.py", "yitian/common/protocol_gen.py",
                     "yitian/common/protocol_v4.py",
                     "yitian/implant/__init__.py", "yitian/implant/agent.py",
-                    "yitian/implant/ops.py"):
+                    "yitian/implant/transports.py", "yitian/implant/executor.py",
+                    "yitian/implant/identity.py", "yitian/implant/agent_core.py",
+                    "yitian/implant/ops.py", "yitian/implant/ops_win.py",
+                    "yitian/implant/ops_lifecycle.py", "yitian/implant/ops_linux.py",
+                    "yitian/implant/ops_hide.py", "yitian/implant/ops_spread.py"):
             src = os.path.join(pkg_root, rel.replace("/", os.sep))
             if not os.path.exists(src):
                 continue

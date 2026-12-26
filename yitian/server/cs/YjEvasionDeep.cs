@@ -1,8 +1,8 @@
-// YjEvasion2.cs，对抗层第二批：深度反分析 / 持久化 / 痕迹清理 / 注入
+// YjEvasionDeep.cs，对抗层第二批：深度反分析 / 持久化 / 痕迹清理 / 注入
 //
 // 与 YjEvasion.cs 的分工
 //   YjEvasion.cs  = 启动期门禁 + 内存补丁（AMSI/ETW/ntdll hook）+ 基础环境检测
-//   YjEvasion2.cs = 操作员主动调用的对抗手段：更硬的检测、更深的隐藏、
+//   YjEvasionDeep.cs = 操作员主动调用的对抗手段：更硬的检测、更深的隐藏、
 //                   痕迹清除、后门式持久化、跨进程注入
 //
 // 设计原则
@@ -22,7 +22,7 @@ using Microsoft.Win32;
 
 namespace Yj
 {
-    public static class Evasion2
+    public static class EvasionDeep
     {
         // ============================================================ 助手 ==
         static void Xq(Executor.EmitFn emit, string s)

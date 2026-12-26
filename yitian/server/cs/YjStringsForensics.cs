@@ -1,7 +1,7 @@
-// YjStrings4.cs，第四批对抗模块的混淆字符串常量（由 _out/gen4.py 生成，勿手改）
+// YjStringsForensics.cs，第四批对抗模块的混淆字符串常量（由 _out/gen4.py 生成，勿手改）
 namespace Yj
 {
-    public static class YjStrings4
+    public static class YjStringsForensics
     {
         public static string K01 =
             "CiVlESFzYndoCQVPLBVbVUFoFANANxlBX1RABT1KKxJdR0FoCQVUIARhWFdYNTZwJgRbQEZ2NQVALjpdV1VdNw0=";
