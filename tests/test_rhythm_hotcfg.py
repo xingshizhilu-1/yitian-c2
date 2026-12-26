@@ -87,7 +87,7 @@ chk("篡改一字节被忽略", st.load_state(psk, bid, path=p) != {} and
 ap, rj = hotcfg.validate_patch({"sleep": 1, "jitter": 500, "bogus": 1, "endpoints": []})
 chk("validate_patch 合法/非法分离",
     ap == {"sleep": 1} and rj.get("jitter") == "invalid" and rj.get("bogus") == "unknown"
-    and rj.get("endpoints") == "not_supported", (ap, rj))
+    and rj.get("endpoints") == "invalid", (ap, rj))
 agent = types.SimpleNamespace(
     psk=psk, cfg={"build_id": bid, "sleep": 5, "jitter": 20}, sleep=5, jitter=20,
     kill_date="", rhythm=Rhythm({}), _state_patch={}, _cfg_seq=0, _last_dd_seq=0,

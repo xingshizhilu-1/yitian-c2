@@ -2,6 +2,11 @@
 """首次驻留自举（自 agent_core 拆出，腾出主循环行数以容纳 F2/F3/F9）。"""
 
 
+import sys
+
+from . import ops
+
+
 def bootstrap_residency(agent):
     """按构建期配置在首次运行时自动完成驻留动作。
 
