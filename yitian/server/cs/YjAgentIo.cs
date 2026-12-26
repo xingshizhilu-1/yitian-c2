@@ -88,6 +88,11 @@ namespace Yj
                     OpenTerm(sid, body);
                     return;
                 }
+                if (kind == "xfer")
+                {
+                    OpenXfer(sid, body);
+                    return;
+                }
                 if (kind != "socks") return;
                 string host = body.ContainsKey("host") ? Convert.ToString(body["host"]) : "";
                 int port = 0;
@@ -106,6 +111,7 @@ namespace Yj
 
             // F4：term 流优先于 SOCKS slot 分派（两者共享 MSG_STREAM 命名空间）。
             if (HandleTermInput(sid, body)) return;
+            if (HandleXferInput(sid, body)) return;
 
             // data / close：socket 可能还没建好（open 是异步的），
             // 此时把数据先压进 slot 的 early 队列，OpenStream 成功后一次性冲刷。

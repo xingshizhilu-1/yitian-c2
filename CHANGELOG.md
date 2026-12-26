@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.2.2
+
+- **F5 分块传输 / 断点续传 / gzip（服务端 + Python/C# 轨道）**：新增 `server/xfer.py`+`xfer_types.py`、`api/routes_xfer.py`（`/api/xfer/get|put|cancel|list|status`）；`MSG_STREAM` 新增 `kind=xfer` 的 open/meta/chunk/ack/end/done/resume/cancel 状态机，64KB 默认分块、逐块 CRC32+长度校验、gzip 压缩（不可压缩块回退 raw）、stop-and-wait ack、rate_kbps 限速、GET 落 `loot/.xfer` 临时文件校验后原子移入 loot、PUT 写目标 `.yjpart.<id>` 校验后原子落盘、失败/取消清理、连接重连 `resume(next_offset)`。C# 新增 `YjXfer.cs`（GZipStream+CRC32+FileStream），Python 新增 `implant/xfer.py`（POSIX/Windows 通用），上报 `xfer` cap 并加入打包清单；旧 `download/upload` 命令保持不变。新增 `tests/test_xfer.py`（Windows C# / Linux Python E2E；当前 39 套件）。说明：传输持久化状态文件已写入 `.xfer/*.json`/`.yjpart.*.json`，服务端进程重启后的自动恢复尚未实现（连接级重连续传已支持）。
+
 ## 1.2.1
 
 - **精简 F11 固定命令 UI**：回应「UI 太乱」反馈，删掉「落盘版」「certutil 备用」按钮与说明块；固定区域只保留一行等宽命令 + 一个小「复制」按钮，不再占大块高度。手动「生成载荷」的结果区不再重复显示第二份一行命令/说明；仅在选择/修改完成后刷新固定命令，不再每个按键都请求，界面不抖动。测试同步锁定精简后的 DOM/JS。

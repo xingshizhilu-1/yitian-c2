@@ -464,6 +464,7 @@ namespace Yj
             caps.Add("hotcfg");
             caps.Add("pty");
             caps.Add("rhythm");
+            caps.Add("xfer");
             d["caps"] = caps;
             Rhythm r = CurrentRhythm;
             d["rhythm"] = r.Snapshot();

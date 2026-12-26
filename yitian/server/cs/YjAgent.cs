@@ -372,6 +372,7 @@ namespace Yj
             TouchBeat();
             int myGen = ++SessionGen;      // 本次连接的代际号，看门狗只认它
             tcp.SendFrame(Proto.Envelope(Proto.MSG_REGISTER, RegisterBody(), 0));
+            XferOnConnected();
 
             var reader = Evasion.Bg(delegate ()
             {

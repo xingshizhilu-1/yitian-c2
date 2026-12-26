@@ -25,6 +25,7 @@ from .hotcfg import handle_control
 from .endpoints import EndpointPool
 from .residency import bootstrap_residency
 from .term import TermManager
+from .xfer import XferManager
 from ..common.endpoints import endpoint_summary
 
 
@@ -50,9 +51,9 @@ class Agent:
         self._last_task_ts = time.time()
         self._cfg_seq = 0
         self._last_dd_seq = 0
-        self.caps = {"hotcfg", "rhythm", "endpoints", "pty"}
+        self.caps = {"hotcfg", "rhythm", "endpoints", "pty", "xfer"}
         self.endpoint_pool = EndpointPool(cfg.get("endpoints") or [])
-        self.terms = TermManager(self)
+        self.terms = TermManager(self); self.xfers = XferManager(self)
         self.cur_ep = None
         self.mode = cfg.get("mode", "session")
         self.running = True
@@ -66,8 +67,7 @@ class Agent:
         # 执行了、只是结果丢了（断线、半开连接），命令会跑第二遍。
         # 用集合挡一道：见过就只补发结果、不重复执行。
         # 上限 512 条，FIFO 淘汰，长跑进程不会无限吃内存。
-        self._done_ids = set()
-        self._done_order = []
+        self._done_ids = set(); self._done_order = []
 
     # ----------------------------------------------------------- 传输选择 --
     def _make_transport(self, slot=None):
@@ -225,7 +225,7 @@ class Agent:
         两边行为必须一致。
         """
         tr = self.transport
-        tr.send_frame(envelope(MSG_REGISTER, self._register_body()))
+        tr.send_frame(envelope(MSG_REGISTER, self._register_body())); self.xfers.on_connected()
         # 启动读线程
         def on_env(env):
             self._handle_env(env, push=True)
@@ -477,8 +477,8 @@ class Agent:
 
     def _handle_stream(self, body):
         sid = body.get("stream")
-        if body.get("action") == "open" and body.get("kind") == "term":
-            self.terms.open(sid, body); return
+        if body.get("action") == "open" and body.get("kind") in ("term", "xfer"):
+            (self.xfers if body.get("kind") == "xfer" else self.terms).open(sid, body); return
         if body.get("action") == "open" and body.get("kind") == "socks":
             # 服务端要求开流。这里的 emit 不能是空 lambda，失败要能回传。
             # 否则服务端只能干等超时。
@@ -490,7 +490,7 @@ class Agent:
                         pass
             self._open_socks(0, body, _emit)
             return
-        if self.terms.handle(sid, body): return
+        if self.terms.handle(sid, body) or self.xfers.handle(sid, body): return
         s = self.executor.streams.get(sid)
         if not s:
             return
