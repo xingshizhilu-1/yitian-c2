@@ -18,6 +18,9 @@ def start_relay_parent(agent, listen_port):
     """
     if not listen_port:
         return None
+    mesh = agent.cfg.get("mesh") if isinstance(agent.cfg.get("mesh"), dict) else {}
+    max_children = int(mesh.get("max_children") or 16)
+    active = {"n": 0}
 
     def accept_loop():
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -34,37 +37,47 @@ def start_relay_parent(agent, listen_port):
                 c, _ = s.accept()
             except OSError:
                 return
+            if active["n"] >= max_children:
+                try:
+                    c.close()
+                except Exception:
+                    pass
+                continue
             threading.Thread(target=pump_child, args=(c,), daemon=True).start()
 
     def pump_child(c):
+        active["n"] += 1
         rid = "r" + os.urandom(4).hex()
         agent.transport.send_frame(envelope(MSG_RELAY, {
             "rid": rid, "action": "open"}))
         agent.executor.streams[rid] = c
 
         def reader():
-            while agent.running:
-                try:
-                    data = c.recv(16384)
-                except Exception:
-                    break
-                if not data:
-                    break
+            try:
+                while agent.running:
+                    try:
+                        data = c.recv(16384)
+                    except Exception:
+                        break
+                    if not data:
+                        break
+                    try:
+                        agent.transport.send_frame(envelope(MSG_RELAY, {
+                            "rid": rid, "action": "data", "data": data}))
+                    except Exception:
+                        break
                 try:
                     agent.transport.send_frame(envelope(MSG_RELAY, {
-                        "rid": rid, "action": "data", "data": data}))
+                        "rid": rid, "action": "close"}))
                 except Exception:
-                    break
-            try:
-                agent.transport.send_frame(envelope(MSG_RELAY, {
-                    "rid": rid, "action": "close"}))
-            except Exception:
-                pass
-            agent.executor.streams.pop(rid, None)
-            try:
-                c.close()
-            except Exception:
-                pass
+                    pass
+            finally:
+                active["n"] = max(0, active["n"] - 1)
+                agent.executor.streams.pop(rid, None)
+                try:
+                    c.close()
+                except Exception:
+                    pass
 
         threading.Thread(target=reader, daemon=True).start()
 

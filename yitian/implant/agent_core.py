@@ -52,7 +52,7 @@ class Agent:
         self._cfg_seq = 0
         self._last_dd_seq = 0
         self.caps = {"hotcfg", "rhythm", "endpoints", "pty", "xfer", "adaptive"}
-        self.endpoint_pool = EndpointPool(cfg.get("endpoints") or [])
+        self.endpoint_pool = EndpointPool(__import__("yitian.implant.mesh", fromlist=["augment_endpoints"]).augment_endpoints(cfg))
         self.terms = TermManager(self); self.xfers = XferManager(self)
         self.cur_ep = None; self.mode = cfg.get("mode", "session")
         self.running = True
@@ -118,7 +118,7 @@ class Agent:
             "rhythm": self.rhythm.snapshot(),
             "next": round(max(1.0, self.rhythm.delay(idle_count=self._idle)), 3),
             "endpoint": endpoint_summary(self.cur_ep["cfg"] if self.cur_ep else None),
-            "env": __import__("yitian.implant.envprobe", fromlist=["collect"]).collect(),
+            "env": __import__("yitian.implant.envprobe", fromlist=["collect"]).collect(), "relay": __import__("yitian.implant.mesh", fromlist=["relay_info"]).relay_info(self.cfg),
         }
 
     # ------------------------------------------------------------- 运行 --

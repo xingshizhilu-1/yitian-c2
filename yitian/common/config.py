@@ -5,6 +5,41 @@ import os
 import secrets
 from .endpoints import normalize_endpoints
 
+
+def normalize_mesh(v):
+    """F6 mesh 配置规范化；缺省 off 保持旧行为。"""
+    d = v if isinstance(v, dict) else {}
+    mode = str(d.get("mode") or "off").lower()
+    if mode not in ("off", "auto", "relay_only"):
+        mode = "off"
+    cands = []
+    for c in (d.get("parent_candidates") or [])[:16]:
+        if not isinstance(c, dict):
+            continue
+        host = str(c.get("host") or "").strip()
+        try:
+            port = int(c.get("port") or 0)
+        except (TypeError, ValueError):
+            continue
+        if host and 1 <= port <= 65535 and not any(x["host"] == host and x["port"] == port for x in cands):
+            cands.append({"host": host, "port": port})
+    disc = d.get("discovery") if isinstance(d.get("discovery"), dict) else {}
+    try:
+        mh = max(1, min(8, int(d.get("max_hops", 3))))
+    except (TypeError, ValueError):
+        mh = 3
+    try:
+        mc = max(1, min(64, int(d.get("max_children", 16))))
+    except (TypeError, ValueError):
+        mc = 16
+    return {"mode": mode, "parent_candidates": cands,
+            "discovery": {"enabled": bool(disc.get("enabled", False)),
+                          "port": int(disc.get("port", 37020) or 37020),
+                          "interval_s": float(disc.get("interval_s", 3) or 3),
+                          "timeout_s": float(disc.get("timeout_s", 15) or 15)},
+            "max_hops": mh, "max_children": mc, "advertise": bool(d.get("advertise", True)),
+            "prefer_relay": bool(d.get("prefer_relay", False))}
+
 DEFAULT_DIR = os.path.join(os.path.expanduser("~"), ".yitian")
 
 
@@ -269,6 +304,7 @@ class BuildSpec:
         self.resolver = (kw.get("resolver") or "").strip()
         self.resolver_port = self._num(kw.get("resolver_port", 0), 0, 0, 65535)
         self.parent = kw.get("parent", "")               # P2P 父节点 ID
+        self.mesh = normalize_mesh(kw.get("mesh"))
         self.kill_date = kw.get("kill_date", "")
         self.debug = bool(kw.get("debug", False))
         # ---- 加壳与驻留 ----

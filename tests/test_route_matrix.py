@@ -76,6 +76,8 @@ ROUTES = [
     ("POST", "/api/xfer/get"), ("POST", "/api/xfer/put"),
     ("POST", "/api/xfer/cancel"),
     ("GET", "/api/sessions/abc/profile"),
+    ("GET", "/api/sessions/abc/relay_candidates"),
+    ("GET", "/api/topology"),
     ("GET", "/api/update"), ("GET", "/api/update/u1"),
     ("POST", "/api/update"),
     ("GET", "/api/builds"), ("POST", "/api/builds"),

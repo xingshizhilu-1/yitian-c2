@@ -18,10 +18,12 @@ from .routes_update import UpdateRoutesMixin
 
 
 def _p_ops(method, path):
+    if path == "/api/topology":
+        return True
     if not path.startswith("/api/sessions/"):
         return False
     parts = path.split("/")
-    return len(parts) == 5 and parts[4] in ("config", "wake", "profile")
+    return len(parts) == 5 and parts[4] in ("config", "wake", "profile", "relay_candidates")
 
 
 def _p_core(method, path):

@@ -5,15 +5,19 @@ from ..meta import parse_caps
 
 class OpsRoutesMixin:
     def _route_ops(self, h, method, path, qs):
+        if path == "/api/topology":
+            return self._topology_route(h, method)
         if not path.startswith("/api/sessions/"):
             return None
         parts = path.split("/")
-        if len(parts) != 5 or parts[4] not in ("config", "wake", "profile"):
+        if len(parts) != 5 or parts[4] not in ("config", "wake", "profile", "relay_candidates"):
             return None
         sess = self.server.registry.get(parts[3])
         if sess is None:
             return h._send(404, {"error": "会话不存在"})
         caps = parse_caps((sess.meta or {}).get("caps"))
+        if parts[4] == "relay_candidates":
+            return self._relay_candidates_route(h, method, sess)
         if parts[4] == "profile":
             return self._profile_route(h, method, sess, caps, parts[3])
         if parts[4] == "config":
@@ -29,6 +33,46 @@ class OpsRoutesMixin:
                              "tags": meta.get("tags") or [],
                              "advice": meta.get("advice") or {},
                              "ops_plan_report": meta.get("ops_plan_report") or {}})
+
+    def _relay_candidates_route(self, h, method, sess):
+        if method != "GET":
+            return h._send(405, {"error": "method"})
+        out = []
+        for s in self.server.registry.all():
+            if not s.alive or s.build_id != sess.build_id:
+                continue
+            info = (s.meta or {}).get("relay")
+            if not isinstance(info, dict) or not info.get("can_relay") or int(info.get("port") or 0) <= 0:
+                continue
+            depth = int((s.meta or {}).get("relay_depth") or 0)
+            if depth >= int(info.get("max_hops") or 3):
+                continue
+            out.append({"session_id": s.id, "addrs": info.get("addrs") or [],
+                        "relay_port": int(info.get("port") or 0),
+                        "load": int(info.get("load") or 0), "depth": depth})
+        return h._send(200, {"session": sess.id, "candidates": out})
+
+    def _topology_route(self, h, method):
+        if method != "GET":
+            return h._send(405, {"error": "method"})
+        reg = self.server.registry
+        live = reg.all()
+        ids = {s.id for s in live}
+        nodes = []
+        edges = []
+        roots = []
+        for s in live:
+            m = s.meta or {}
+            nodes.append({"session_id": s.id, "hostname": s.hostname,
+                          "parent_id": s.parent_id if s.parent_id in ids else "",
+                          "transport": s.transport,
+                          "relay_depth": int(m.get("relay_depth") or 0),
+                          "relay": m.get("relay") or {}})
+            if s.parent_id and s.parent_id in ids:
+                edges.append({"parent": s.parent_id, "child": s.id})
+            else:
+                roots.append(s.id)
+        return h._send(200, {"nodes": nodes, "edges": edges, "roots": roots})
 
     def _hotcfg_route(self, h, method, sess, caps, sid):
         if method == "GET":

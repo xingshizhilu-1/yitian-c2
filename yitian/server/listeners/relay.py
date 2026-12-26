@@ -85,6 +85,15 @@ class RelayPipe:
             except ProtocolError:
                 self.done.set()
                 return
+            depth = relay_admit(self.server, self.parent, self.rid, build_hex, host_hex)
+            if depth is None:
+                self.done.set()
+                try:
+                    self.server.send(self.parent, envelope(MSG_RELAY, {
+                        "rid": self.rid, "action": "close"}))
+                except Exception:
+                    pass
+                return
             conn = RelayConn(self.server, self.parent, self.rid)
             sess = Session()
             sess.build_id = build_hex
@@ -94,6 +103,7 @@ class RelayPipe:
             sess.channel = ch
             sess.conn = conn
             sess.parent_id = self.parent.id
+            sess.meta = {"relay_depth": depth}
             if not self.server.registry.add(sess):
                 self.done.set()
                 return
@@ -132,3 +142,21 @@ def serve_relay(server, parent_sess, rid):
     pipe = RelayPipe(server, parent_sess, rid)
     threading.Thread(target=pipe.wait, daemon=True).start()
     return pipe
+
+
+def relay_admit(server, parent, rid, build_hex, host_hex):
+    """F6：返回子会话 relay_depth，超跳数/父容量/祖先环时返回 None。"""
+    pm = dict(parent.meta or {})
+    rinfo = pm.get("relay") if isinstance(pm.get("relay"), dict) else {}
+    depth = int(pm.get("relay_depth") or 0) + 1
+    if depth > int(rinfo.get("max_hops") or 3):
+        return None
+    kids = [c for c in server.registry.children_of(parent.id) if c.alive]
+    if len(kids) >= int(rinfo.get("max_children") or 16):
+        return None
+    anc = parent
+    while anc is not None:
+        if anc.build_id == build_hex and (not host_hex or anc.host_uid == host_hex):
+            return None
+        anc = server.registry.get(anc.parent_id) if anc.parent_id else None
+    return depth

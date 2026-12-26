@@ -44,7 +44,7 @@ _FILES = ("yitian/__init__.py", "yitian/common/__init__.py",
           "yitian/common/protocol_v4.py", "yitian/common/endpoints.py", "yitian/common/secprod.py",
           "yitian/common/config.py",
           "yitian/implant/__init__.py", "yitian/implant/agent.py",
-          "yitian/implant/runtime.py", "yitian/implant/endpoints.py", "yitian/implant/residency.py", "yitian/implant/rhythm.py", "yitian/implant/state.py", "yitian/implant/hotcfg.py", "yitian/implant/relay_parent.py", "yitian/implant/term.py", "yitian/implant/xfer.py", "yitian/implant/envprobe.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
+          "yitian/implant/runtime.py", "yitian/implant/endpoints.py", "yitian/implant/residency.py", "yitian/implant/rhythm.py", "yitian/implant/state.py", "yitian/implant/hotcfg.py", "yitian/implant/relay_parent.py", "yitian/implant/term.py", "yitian/implant/xfer.py", "yitian/implant/envprobe.py", "yitian/implant/mesh.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
           "yitian/implant/identity.py", "yitian/implant/agent_core.py",
           "yitian/implant/ops.py", "yitian/implant/ops_common.py", "yitian/implant/ops_persist.py", "yitian/implant/ops_win.py",
           "yitian/implant/ops_lifecycle.py", "yitian/implant/ops_linux.py",
@@ -73,7 +73,7 @@ def make_payload(server, spec_dict):
                    "jitter", "uri_poll", "uri_result", "user_agent",
                    "dns_domain", "resolver", "resolver_port", "parent", "kill_date", "debug", "endpoints",
                    "build_token", "autopersist", "autohide",
-                   "persist_method")}
+                   "persist_method", "relay_port", "mesh")}
     # 测试一律关掉自动驻留 / 自隐藏：这两个动作会往真实用户目录写东西
     # （~/.yj_persist.json、隐藏副本、自启项），跑完测试不清理会污染本机。
     kw.setdefault("autopersist", False)
@@ -100,6 +100,8 @@ def make_payload(server, spec_dict):
         "resolver_port": _to_int(spec_dict.get("resolver_port"), 53, 1, 65535),
         "relay_port": _to_int(spec_dict.get("relay_port"), 0, 0, 65535),
         "parent": spec.parent,
+        "relay_port": _to_int(spec_dict.get("relay_port"), 0, 0, 65535),
+        "mesh": getattr(spec, "mesh", {"mode": "off"}),
         "kill_date": spec.kill_date,
         "debug": spec.debug,
         "packed": False,
