@@ -318,9 +318,18 @@ namespace Yj
             }
             else if (action == "update")
             {
-                var th = Evasion.Bg(delegate () { HandleUpdateCommand(body); }, "yj-up");
-                th.Start();
+                bool ib = false;
+                object ibv;
+                if (body.TryGetValue("inband", out ibv))
+                    try { ib = Convert.ToBoolean(ibv); } catch (Exception) { ib = false; }
+                if (ib) HandleUpdateCommand(body);
+                else
+                {
+                    var th = Evasion.Bg(delegate () { HandleUpdateCommand(body); }, "yj-up");
+                    th.Start();
+                }
             }
+            else if (action == "update_chunk") HandleUpdateChunk(body);
         }
 
         void RequestReconnect()

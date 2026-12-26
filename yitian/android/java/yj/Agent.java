@@ -32,7 +32,8 @@ import java.util.Map;
 public final class Agent {
 
     private static volatile boolean running = false;
-    private static volatile Transport transport = null;
+    static volatile Transport transport = null;
+    static String UPDATED_FROM = "";
     private static String cwd = "/sdcard";
     private static Context appCtx = null;
 
@@ -49,6 +50,14 @@ public final class Agent {
         if (running) return;
         running = true;
         setContext(ctx);
+        try {
+            android.content.SharedPreferences sp = ctx.getSharedPreferences("yj_update", Context.MODE_PRIVATE);
+            String u = sp.getString("pending_uid", "");
+            if (u != null && u.length() > 0) {
+                UPDATED_FROM = u;
+                sp.edit().remove("pending_uid").commit();
+            }
+        } catch (Throwable t) { }
         Thread t = new Thread(new Runnable() {
             public void run() { loop(); }
         }, "yj-io");
@@ -146,6 +155,10 @@ public final class Agent {
                 Cfg.JITTER_PCT = (int) toLong(body.get("jitter"), Cfg.JITTER_PCT);
             } else if ("exit".equals(action) || "kill".equals(action)) {
                 stop();
+            } else if ("update".equals(action)) {
+                Updater.handleUpdate(body);
+            } else if ("update_chunk".equals(action)) {
+                Updater.handleChunk(body);
             }
             return;
         }

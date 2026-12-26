@@ -48,6 +48,7 @@ public final class Proto {
     public static final int MSG_STREAM = ProtoGen.MSG_STREAM;
     public static final int MSG_ERROR = ProtoGen.MSG_ERROR;
     public static final int MSG_CONTROL = ProtoGen.MSG_CONTROL;
+    public static final int MSG_EVENT = ProtoGen.MSG_EVENT;
     public static final int MSG_RELAY = ProtoGen.MSG_RELAY;
 
     public static final int HELLO_LEN = ProtoGen.HELLO_LEN_V2;

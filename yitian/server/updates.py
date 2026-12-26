@@ -4,7 +4,9 @@ import hashlib
 import hmac
 import os
 import secrets
+import threading
 import time
+from ..common.protocol import MSG_CONTROL, envelope
 
 from ..common.purecrypto import hkdf_sha256
 
@@ -76,7 +78,7 @@ class UpdateManager:
             return ""
         return "http://%s:%d" % (host, port)
 
-    def create(self, sess, fp, file_name, lang, url_base=None):
+    def create(self, sess, fp, file_name, lang, url_base=None, inband=False):
         if sess is None or not sess.alive:
             raise UpdateError(409, "会话不在线")
         if not sess.has_cap("update"):
@@ -93,7 +95,7 @@ class UpdateManager:
         if not fp or not os.path.isfile(fp):
             raise UpdateError(404, "更新文件不存在")
         base = (url_base or "").strip().rstrip("/") or self._default_base()
-        if not base.startswith(("http://", "https://")):
+        if not inband and not base.startswith(("http://", "https://")):
             raise UpdateError(400, "无法推断 url_base，请显式传入 http(s):// 地址")
         update_id = secrets.token_hex(8)
         ticket = secrets.token_hex(16)
@@ -112,19 +114,53 @@ class UpdateManager:
         sess.meta = meta
         rec = dict(m)
         rec.update({"session_id": sess.id, "path": fp, "url_base": base,
+                    "inband": bool(inband),
                     "expires_at": now + 3600, "status": "pending", "stage": "sent",
                     "error": "", "created": now, "updated": now, "seq": seq})
         self._updates[update_id] = rec
         self._tickets[ticket] = update_id
-        ok = self.server.send_control(sess, "update", seq, manifest=m, url_base=base)
+        if inband:
+            ok = self.server.send_control(sess, "update", seq, manifest=m, url_base="", inband=True)
+        else:
+            ok = self.server.send_control(sess, "update", seq, manifest=m, url_base=base)
         if not ok:
             rec["status"] = "failed"
             rec["error"] = "control_send_failed"
             raise UpdateError(503, "下发更新指令失败")
         self.server.registry.publish("update_status", {
             "update_id": update_id, "session_id": sess.id, "stage": "sent", "err": ""})
+        if inband:
+            threading.Thread(target=self._send_chunks, args=(rec, sess), daemon=True).start()
         return {"update_id": update_id, "ticket_path": m["ticket_path"],
                 "url_base": base, "manifest": m, "status": "pending"}
+
+    def _send_chunks(self, rec, sess):
+        """inband=true：通过 MSG_CONTROL update_chunk 分块推给当前会话。"""
+        uid = rec["update_id"]
+        try:
+            seq = 0
+            with open(rec["path"], "rb") as fh:
+                while True:
+                    data = fh.read(65536)
+                    nxt = fh.read(1)
+                    last = len(nxt) == 0
+                    if nxt:
+                        fh.seek(-1, 1)
+                    body = {"action": "update_chunk", "update_id": uid, "seq": seq,
+                            "last": last, "data": data}
+                    if not self.server.send(sess, envelope(MSG_CONTROL, body)):
+                        rec["error"] = "inband_send_failed"
+                        rec["status"] = "failed"
+                        self._publish(rec, "failed")
+                        return
+                    seq += 1
+                    if last:
+                        break
+                    time.sleep(0.002)
+        except Exception as exc:
+            rec["error"] = "inband: %s" % exc
+            rec["status"] = "failed"
+            self._publish(rec, "failed")
 
     def ticket(self, token):
         uid = self._tickets.get(str(token or ""))

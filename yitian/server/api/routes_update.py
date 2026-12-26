@@ -60,7 +60,8 @@ class UpdateRoutesMixin:
         if not lang:
             return h._send(400, {"error": "无法识别载荷类型"})
         try:
-            info = srv.updates.create(sess, fp, os.path.basename(fp), lang, body.get("url_base"))
+            info = srv.updates.create(sess, fp, os.path.basename(fp), lang, body.get("url_base"),
+                                      bool(body.get("inband", False)))
         except UpdateError as exc:
             return h._send(exc.status, {"error": exc.msg})
         return h._send(200, info)

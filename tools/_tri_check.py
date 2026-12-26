@@ -57,6 +57,8 @@ FILES = [
     "yitian/implant/envprobe.py",
     "yitian/implant/mesh.py",
     "yitian/implant/hotupdate.py",
+    "yitian/server/updates.py",
+    "yitian/server/api/routes_update.py",
     "yitian/implant/transports.py",
     "yitian/implant/executor.py",
     "yitian/implant/identity.py",

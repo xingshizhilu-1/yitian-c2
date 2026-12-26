@@ -12,6 +12,18 @@ namespace Yj
 {
     public partial class Agent
     {
+        sealed class UpdateInband
+        {
+            public FileStream Fs;
+            public string Temp;
+            public Dictionary<string, object> M;
+            public long Size;
+            public string Sha;
+            public long NextSeq;
+        }
+        readonly object _updateInbandLock = new object();
+        readonly Dictionary<string, UpdateInband> _updateInband = new Dictionary<string, UpdateInband>();
+
         void UpdateStatus(string uid, string stage, string err)
         {
             var b = new Dictionary<string, object>();
@@ -116,7 +128,11 @@ namespace Yj
                 }
                 string urlBase = TermStr(body, "url_base").TrimEnd('/');
                 string ticket = TermStr(m, "ticket_path");
-                if (urlBase.Length == 0 || ticket.Length == 0 || uid.Length == 0)
+                bool inband = false;
+                object ib;
+                if (body.TryGetValue("inband", out ib))
+                    try { inband = Convert.ToBoolean(ib); } catch (Exception) { inband = false; }
+                if (uid.Length == 0 || (!inband && (urlBase.Length == 0 || ticket.Length == 0)))
                 {
                     UpdateStatus(uid, "rejected", "manifest missing url/ticket");
                     return;
@@ -140,6 +156,20 @@ namespace Yj
                 }
                 string dir = Path.GetDirectoryName(self);
                 string temp = Path.Combine(dir, ".yj_upd_" + uid + ".part");
+                if (inband)
+                {
+                    try
+                    {
+                        if (File.Exists(temp)) File.Delete(temp);
+                        var st = new UpdateInband();
+                        st.Fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None);
+                        st.Temp = temp; st.M = m; st.Size = size; st.Sha = sha; st.NextSeq = 0;
+                        lock (_updateInbandLock) _updateInband[uid] = st;
+                        UpdateStatus(uid, "downloading", "");
+                    }
+                    catch (Exception ex) { UpdateStatus(uid, "failed", "inband init: " + ex.Message); }
+                    return;
+                }
                 UpdateStatus(uid, "downloading", "");
                 string derr;
                 if (!UpdateDownload(urlBase + ticket, temp, size, out derr))
@@ -189,6 +219,83 @@ namespace Yj
                 }
             }
             catch (Exception ex) { Log("update failed: " + ex); }
+        }
+
+        void HandleUpdateChunk(Dictionary<string, object> body)
+        {
+            string uid = TermStr(body, "update_id");
+            UpdateInband st;
+            lock (_updateInbandLock) _updateInband.TryGetValue(uid, out st);
+            if (st == null) return;
+            long seq = 0;
+            object sv;
+            if (body.TryGetValue("seq", out sv)) RuntimeStore.TryLong(sv, out seq);
+            bool last = false;
+            object lv;
+            if (body.TryGetValue("last", out lv)) try { last = Convert.ToBoolean(lv); } catch (Exception) { }
+            if (seq != st.NextSeq)
+            {
+                lock (_updateInbandLock) _updateInband.Remove(uid);
+                try { st.Fs.Dispose(); } catch (Exception) { }
+                try { File.Delete(st.Temp); } catch (Exception) { }
+                UpdateStatus(uid, "failed", "inband seq mismatch");
+                return;
+            }
+            try
+            {
+                byte[] data = body.ContainsKey("data") ? body["data"] as byte[] : null;
+                if (data != null && data.Length > 0) st.Fs.Write(data, 0, data.Length);
+                st.NextSeq++;
+            }
+            catch (Exception ex)
+            {
+                lock (_updateInbandLock) _updateInband.Remove(uid);
+                try { st.Fs.Dispose(); } catch (Exception) { }
+                UpdateStatus(uid, "failed", "inband write: " + ex.Message);
+                return;
+            }
+            if (!last) return;
+            st.Fs.Flush();
+            st.Fs.Dispose();
+            lock (_updateInbandLock) _updateInband.Remove(uid);
+            long len = File.Exists(st.Temp) ? new FileInfo(st.Temp).Length : -1;
+            if (len != st.Size || XferFileSha(st.Temp).ToLowerInvariant() != st.Sha)
+            {
+                try { File.Delete(st.Temp); } catch (Exception) { }
+                UpdateStatus(uid, "verify_failed", "size/sha256 mismatch");
+                return;
+            }
+            UpdateStatus(uid, "verifying", "");
+            UpdateStatus(uid, "applying", "");
+            string self = Executor.PersistTarget();
+            if (string.IsNullOrEmpty(self) || !File.Exists(self)) self = Util.SelfPath();
+            string newPath = self + ".new";
+            string bak = self + ".yjbak";
+            try
+            {
+                string dir = Path.GetDirectoryName(self);
+                if (File.Exists(newPath)) File.Delete(newPath);
+                File.Copy(st.Temp, newPath, true);
+                File.Delete(st.Temp);
+                if (File.Exists(self)) File.Copy(self, bak, true);
+                string upArgs = "/update \"" + self + "\" " +
+                    Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture) +
+                    " \"" + uid + "\"";
+                var psi = new ProcessStartInfo(newPath, upArgs);
+                psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = dir;
+                Process starter = Process.Start(psi);
+                if (starter == null) throw new Exception("update bootstrap did not start");
+                UpdateStatus(uid, "restarting", "");
+                try { Program.DisarmWatchdog(); } catch (Exception) { }
+                try { if (Program.Instance != null) Program.Instance.ReleaseMutex(); } catch (Exception) { }
+                Thread.Sleep(150);
+                Environment.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(newPath)) File.Delete(newPath); } catch (Exception) { }
+                UpdateStatus(uid, "failed", "apply: " + ex.Message);
+            }
         }
     }
 }

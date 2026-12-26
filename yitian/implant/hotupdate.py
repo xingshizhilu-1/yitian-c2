@@ -18,6 +18,9 @@ from ..common.purecrypto import hkdf_sha256
 from . import ops
 from .hotcfg import send_event
 
+_INBAND = {}
+_INBAND_LOCK = threading.Lock()
+
 
 def _status(agent, uid, stage, err=""):
     send_event(agent, {"event": "update_status", "update_id": uid,
@@ -186,17 +189,7 @@ def _apply(agent, uid, tmp):
     os._exit(0)
 
 
-def _run(agent, uid, m, url_base):
-    target = ops.update_target()
-    if not target or not os.path.isfile(target):
-        _status(agent, uid, "failed", "unknown target")
-        return
-    tmp = os.path.join(os.path.dirname(target), ".yj_upd_%s.part" % uid)
-    _status(agent, uid, "downloading")
-    err = _download(url_base.rstrip("/") + str(m.get("ticket_path") or ""), tmp, int(m.get("size") or 0))
-    if err:
-        _status(agent, uid, "failed", err)
-        return
+def _verify_apply(agent, uid, m, tmp):
     _status(agent, uid, "verifying")
     bad = ""
     try:
@@ -220,6 +213,59 @@ def _run(agent, uid, m, url_base):
         _status(agent, uid, "failed", err)
 
 
+def _run(agent, uid, m, url_base):
+    target = ops.update_target()
+    if not target or not os.path.isfile(target):
+        _status(agent, uid, "failed", "unknown target")
+        return
+    tmp = os.path.join(os.path.dirname(target), ".yj_upd_%s.part" % uid)
+    _status(agent, uid, "downloading")
+    err = _download(url_base.rstrip("/") + str(m.get("ticket_path") or ""), tmp, int(m.get("size") or 0))
+    if err:
+        _status(agent, uid, "failed", err)
+        return
+    _verify_apply(agent, uid, m, tmp)
+
+
+def handle_update_chunk(agent, body):
+    if not isinstance(body, dict):
+        return
+    uid = str(body.get("update_id") or "")
+    with _INBAND_LOCK:
+        st = _INBAND.get(uid)
+    if st is None:
+        return
+    try:
+        seq = int(body.get("seq", -1))
+        if seq != st["seq"]:
+            raise ValueError("seq mismatch")
+        data = body.get("data") or b""
+        if not isinstance(data, (bytes, bytearray)):
+            raise ValueError("data type")
+        st["fh"].write(bytes(data))
+        st["seq"] += 1
+    except Exception as exc:
+        with _INBAND_LOCK:
+            _INBAND.pop(uid, None)
+        try:
+            st["fh"].close()
+            os.remove(st["tmp"])
+        except Exception:
+            pass
+        _status(agent, uid, "failed", "inband: %s" % exc)
+        return
+    if not body.get("last"):
+        return
+    try:
+        st["fh"].flush()
+        st["fh"].close()
+    except Exception:
+        pass
+    with _INBAND_LOCK:
+        _INBAND.pop(uid, None)
+    threading.Thread(target=_verify_apply, args=(agent, uid, st["m"], st["tmp"]), daemon=True).start()
+
+
 def handle_update(agent, body):
     m = body.get("manifest") if isinstance(body, dict) else None
     if not isinstance(m, dict):
@@ -230,6 +276,21 @@ def handle_update(agent, body):
         _status(agent, uid, "rejected" if reason.find("signature") < 0 else "verify_failed", reason)
         return
     base = str(body.get("url_base") or "").strip()
+    inband = bool(body.get("inband"))
+    if inband:
+        target = ops.update_target()
+        if not target or not os.path.isfile(target):
+            _status(agent, uid, "failed", "unknown target")
+            return
+        tmp = os.path.join(os.path.dirname(target), ".yj_upd_%s.part" % uid)
+        try:
+            fh = open(tmp, "wb")
+            with _INBAND_LOCK:
+                _INBAND[uid] = {"m": m, "tmp": tmp, "fh": fh, "seq": 0}
+            _status(agent, uid, "downloading")
+        except Exception as exc:
+            _status(agent, uid, "failed", "inband init: %s" % exc)
+        return
     if not base.startswith(("http://", "https://")):
         _status(agent, uid, "rejected", "bad url_base")
         return

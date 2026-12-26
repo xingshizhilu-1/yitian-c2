@@ -157,6 +157,9 @@ def handle_control(agent, body):
     elif action == "update":
         from .hotupdate import handle_update
         handle_update(agent, body)
+    elif action == "update_chunk":
+        from .hotupdate import handle_update_chunk
+        handle_update_chunk(agent, body)
 
 
 def cmd_sleep(agent, args):

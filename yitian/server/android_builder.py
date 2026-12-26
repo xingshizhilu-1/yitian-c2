@@ -85,7 +85,6 @@ MANIFEST_TMPL = '''<?xml version="1.0" encoding="utf-8"?>
     android:versionName="%(ver_name)s">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33" />
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -132,6 +131,7 @@ MANIFEST_TMPL = '''<?xml version="1.0" encoding="utf-8"?>
                 <action android:name="android.intent.action.USER_PRESENT" />
             </intent-filter>
         </receiver>
+        <receiver android:name="yj.UpdateReceiver" android:exported="false"><intent-filter><action android:name="yj.UPDATE_STATUS" /></intent-filter></receiver>
     </application>
 </manifest>
 '''

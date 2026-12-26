@@ -62,6 +62,11 @@ public final class Recon {
         // 和握手 HELLO 里的是同一个值，给 HTTP/DNS「握手与 REGISTER 之间
         // 服务端重启过」的场景兜底（与 C# / Python 轨语义一致）。
         d.put("host_uid", hostUidHex());
+        if (Agent.UPDATED_FROM != null && Agent.UPDATED_FROM.length() > 0)
+            d.put("updated_from", Agent.UPDATED_FROM);
+        java.util.List<Object> caps = new ArrayList<Object>();
+        caps.add("update");
+        d.put("caps", caps);
         return d;
     }
 
