@@ -121,15 +121,15 @@ def check_version_consistency():
     sec = read("SECURITY.md")
     if ("当前 %s" % ver) not in sec:
         errs.append("SECURITY.md 未标注当前版本 %s" % ver)
-    bm = read("docs/benchmarks.md")
-    if ("当前版本：%s" % ver) not in bm:
-        errs.append("docs/benchmarks.md 未标注 当前版本：%s" % ver)
-    adr = read("docs/adr/0001-crypto-migration.md")
-    if "Accepted" not in adr:
-        errs.append("ADR 0001 状态未标记 Accepted")
+    man = read("docs/manual.md")
+    if ("当前版本：%s" % ver) not in man:
+        errs.append("docs/manual.md 未标注 当前版本：%s" % ver)
+    arch = read("docs/architecture.md")
+    if "Accepted" not in arch:
+        errs.append("docs/architecture.md 决策状态未标记 Accepted")
     for bad in ("待签字", "Proposed", "评审稿"):
-        if bad in adr:
-            errs.append("ADR 0001 仍有历史待决残留: %s" % bad)
+        if bad in arch:
+            errs.append("docs/architecture.md 仍有历史待决残留: %s" % bad)
     return errs, ver
 
 

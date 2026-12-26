@@ -1,6 +1,6 @@
 # 倚天剑 · Yitian
 
-**版本 1.1.2** · [完整使用手册](docs/manual.md) · [更新日志](CHANGELOG.md) · [文档索引](docs/INDEX.md) · [MIT](LICENSE)
+**版本 1.1.2** · [完整使用手册](docs/manual.md) · [架构](docs/architecture.md) · [更新日志](CHANGELOG.md) · [MIT](LICENSE)
 
 自研 C2（Command & Control）框架：一套 team server + 多传输植入体 + Web 控制台。
 服务端是**纯标准库 Python**（不装任何第三方包也能跑），植入体可编成 C# 原生 exe、
@@ -12,16 +12,13 @@ Linux 单文件 `.py` 或 Android APK。
 
 | 文档 | 内容 |
 |---|---|
-| [docs/manual.md](docs/manual.md) | 完整手册目录（按章节拆分到 `docs/manual/`）：5 分钟跑起来、控制台/终端/跳板/构建/投递、命令参考、进阶用法、服务器部署、故障排查、原理、编码与配置、测试、环境依赖 |
+| [docs/manual.md](docs/manual.md) | 完整使用手册：快速上手、控制台、命令参考、进阶、部署、排障、原理、边界、配置、测试、基准、环境依赖 |
 | [docs/api-v2.md](docs/api-v2.md) | 外部图形化分控接入的 `/api/v2/*` REST/WS 接口 |
-| [docs/architecture.md](docs/architecture.md) | 分层架构、模块地图、依赖规则（CI 自动门禁）、调用链与架构债务 |
-| [docs/INDEX.md](docs/INDEX.md) | 全部文档与治理文件索引 |
+| [docs/architecture.md](docs/architecture.md) | 分层架构、模块地图、依赖规则（CI 门禁）、调用链、决策记录（ADR 0001/0002）与架构债务 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更记录（当前 1.1.2） |
-| [docs/adr/0001-crypto-migration.md](docs/adr/0001-crypto-migration.md) | 密码学迁移决策（D1–D3 已采纳；1.0.6 三端 v4 落地） |
-| [docs/tools-inventory.md](docs/tools-inventory.md) | `tools/` 三分类清单（正式工具 / 本地脚本 / 无删除项） |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 环境、本地检查、代码规范、tools 约定、PR 要求、发布流程 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告渠道、响应时效与安全基线 |
-| [CONTRIBUTING.md](CONTRIBUTING.md) · [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | 贡献规范、本地检查与发布检查单 |
-| [docs/倚天剑-产品介绍 · Release 附件](https://github.com/xingshizhilu-1/yitian-c2/releases/download/v1.0.4/yitian-product-intro.pptx) | 20 页产品介绍演示文稿（二进制不再入库） |
+| [产品介绍演示稿 · Release 附件](https://github.com/xingshizhilu-1/yitian-c2/releases/download/v1.0.4/yitian-product-intro.pptx) | 20 页 PPT（二进制不入库） |
 
 ## 快速开始
 
@@ -90,8 +87,7 @@ python tools\quality_gate.py
 python tools\codegen\gen_protocol.py --check
 ```
 
-贡献流程与 PR 要求见 [CONTRIBUTING.md](CONTRIBUTING.md)；发布见
-[RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)；安全报告见 [SECURITY.md](SECURITY.md)。
+贡献流程、发布流程见 [CONTRIBUTING.md](CONTRIBUTING.md)；安全报告见 [SECURITY.md](SECURITY.md)。
 
 ## 许可
 

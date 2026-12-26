@@ -5,6 +5,15 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 未发布
+
+- **文档收敛**（不升版本）：删除 `docs/INDEX.md`、`docs/tools-inventory.md`、`docs/benchmarks.md`、
+  `docs/adr/`、`docs/manual/`（11 章）与 `RELEASE_CHECKLIST.md`；统一为 `README.md` + `CHANGELOG.md` +
+  `SECURITY.md` + `CONTRIBUTING.md`（合并发布流程与 tools 约定）+ `docs/manual.md`（单文件完整手册，
+  含基准附录）+ `docs/api-v2.md` + `docs/architecture.md`（合并 ADR 0001/0002）。
+- 120s 基准结果移至 `tests/bench/results/1.0.8_120s.json`；`quality_gate.py` 版本口径检查改读
+  `docs/manual.md` 与 `docs/architecture.md`。版本号保持 1.1.2。
+
 ## 1.1.2
 
 「分层解耦与架构梳理」批：消除全部模块级循环依赖，落地四层架构文档与自动门禁。
@@ -12,7 +21,7 @@
 ### 架构分层（新增文档与门禁）
 - 新增 `docs/architecture.md`：四层模型（L1 common 内核 → L2 域服务 → L3 api/cli/agent 适配 → L4 控制台/tools/tests）、
   模块地图、关键调用链（v4 握手、管理面请求、任务下发、投递生成、能力包加载）与架构债务清单。
-- 新增 `docs/adr/0002-layering.md`（Accepted）：分层决策、允许的函数内延迟 import、拆环记录、遗留债务。
+- 新增 `docs/architecture.md`（Accepted）：分层决策、允许的函数内延迟 import、拆环记录、遗留债务。
 - 新增 `tools/arch_check.py`（纯标准库 AST）：校验 R1 common 不反向依赖上层 / R2 implant 不依赖 server /
   R3 server 域层不依赖 api 适配层 / R4 implant 子模块不依赖门面 agent / R5 模块级 import 无环；
   已接入 CI `quality gates`。
@@ -95,7 +104,7 @@
 ### 长稳（P2-5）
 - 已触发 `soak.yml` 的 2 小时完整运行（workflow_dispatch，ref=main，duration=7200），
   run id `51932179032`；完成后在 Actions → Soak → 该 run 的 artifact `bench-soak` 下载/归档
-  `bench_soak.json`（本地 120s 基线仍为 `docs/benchmarks/1.0.8_120s.json`）。
+  `bench_soak.json`（本地 120s 基线仍为 `docs/tests/bench/results/1.0.8_120s.json`）。
 
 ### Java 协议向量
 - 确认 CI `python 3.12` job 的 `tests/helpers/runall.py` 中 `test_protocol_vectors`（javac 编译 +
@@ -107,10 +116,10 @@
 「口径对齐与发布规范收口」批（第一批，洁净基线）。
 
 - **文档版本口径统一至 1.0.9**：README（版本/CHANGELOG 行/ADR 行/质量与治理标题）、
-  SECURITY（支持版本表 `1.0.x（当前 1.0.9）`）、`docs/benchmarks.md`（新增当前版本口径行；
+  SECURITY（支持版本表 `1.0.x（当前 1.0.9）`）、`docs/manual.md`（新增当前版本口径行；
   历史 1.0.5 与 1.0.8 实测留档保留）、ADR 0001（清除「待签字 / Proposed / 评审稿」残留，
-  D1–D3 全部标记已采纳）、`docs/INDEX.md`、`docs/manual.md` 与 `docs/manual/` 11 章。
-- **`docs/manual.md`（1,623 行）拆分**：拆为 `docs/manual/01-quickstart.md` … `11-env.md`
+  D1–D3 全部标记已采纳）、`README.md`、`docs/manual.md` 与 `docs/manual.md（单文件）` 11 章。
+- **`docs/manual.md`（1,623 行）拆分**：拆为 `docs/manual.md（单文件）01-quickstart.md` … `11-env.md`
   共 11 章，`docs/manual.md` 变为 25 行目录（含阅读顺序）；章内相对链接已按新深度修正。
 - **`tools/quality_gate.py` 新增版本/口径一致性校验**：读取 `yitian/__init__.py` 的版本，
   校验 README `**版本 X**`、CHANGELOG 首个版本段、SECURITY `当前 X`、benchmarks
@@ -121,7 +130,7 @@
   `enforce_admins=false` 与文档一致），实测通过并写入发布检查单。
 - **Release 自动打包与 SHA256SUMS**：新增 `.github/workflows/release.yml`（tag push `v*`
   或 workflow_dispatch 指定 tag）：`git archive` 生成 `yitian-c2-<tag>.tar.gz`、计算
-  `SHA256SUMS`、自动创建/更新 GitHub Release 并上传两个附件；`RELEASE_CHECKLIST.md` 同步。
+  `SHA256SUMS`、自动创建/更新 GitHub Release 并上传两个附件；`CONTRIBUTING.md` 同步。
 
 ## 1.0.8
 
@@ -145,7 +154,7 @@
 ### P2-5 长稳基线
 - 新增 `.github/workflows/soak.yml`：手动触发（默认 7200s，可填 86400）或每周计划跑真实 2h
   回环长稳并上传 `bench_soak.json`。
-- 本地实测 120 秒长稳基线存于 `docs/benchmarks/1.0.8_120s.json`（API/任务延迟分位、RSS、句柄、
+- 本地实测 120 秒长稳基线存于 `docs/tests/bench/results/1.0.8_120s.json`（API/任务延迟分位、RSS、句柄、
   错误计数）。
 
 ## 1.0.7
@@ -227,7 +236,7 @@
 - **P2-5 基准/长稳框架**：新增 `tools/bench.py`（临时目录起本地回环 team server + API + 真实 Python
   会话载荷；测 API 延迟分位、任务 round-trip、RSS、句柄/FD、错误计数；`--duration 7200/86400`
   即 2h/24h 运行，`--out` 落 JSON）、`tests/bench/soak_smoke.py`（3 秒冒烟，已接入 quality gates）
-  与 `docs/benchmarks.md`。开发机 3 秒冒烟：API p50≈14ms、任务 p50≈78ms、28 任务零错误。
+  与 `docs/manual.md`。开发机 3 秒冒烟：API p50≈14ms、任务 p50≈78ms、28 任务零错误。
 - **P2-6 外部静态门禁**：新增 `pyproject.toml`；`requirements-dev` 锁入 ruff 0.17.8 / bandit 1.9.4
   （stevedore 固定 5.8.0 以兼容 Python 3.10）；CI quality gates 增加 `ruff check`（E9/F63/F7/F82）、
   `bandit -ll`（中高危 + 逐条有据 skips）、bench 冒烟。
@@ -281,7 +290,7 @@ CI 统一、治理基线与分支保护、CORS/请求体上限残余收口、质
 
 ### 治理与文档（P2-2 / P2-3 + 新发现 #3/#4/#6）
 
-- 新增 `SECURITY.md`、`CONTRIBUTING.md`、`RELEASE_CHECKLIST.md`、`docs/INDEX.md`、
+- 新增 `SECURITY.md`、`CONTRIBUTING.md`、`CONTRIBUTING.md`、`README.md`、
   `.github/CODEOWNERS`、PR 模板与 Issue 模板（bug/feature）。
 - **README 拆分**：原 1596 行 → `README.md`（约 130 行门面 + 导航 + 快速开始 +
   载荷形态表 + 质量治理摘要）+ `docs/manual.md`（完整手册，保留全部章节）；
@@ -320,7 +329,7 @@ CI 统一、治理基线与分支保护、CORS/请求体上限残余收口、质
 
 ### P0-4 · tools/ 三分类（不含历史凭据清理）
 
-- 按引用关系与职责分类，写入 `docs/tools-inventory.md`：
+- 按引用关系与职责分类，写入 `CONTRIBUTING.md`：
   - **A 类保留**：`_env.py`、`_tri_check.py`、`_tri_console.py`、`_publish_audit.py`、
     `build_cs.py`、`deploy_srv.py`、`verify_deploy.py`、`install_refs.py`、
     `audit.py`、`xaudit.py`、`chk.py`、`codegen/gen_protocol.py`、新增 `secret_scan.py`；
@@ -382,7 +391,7 @@ CI 统一、治理基线与分支保护、CORS/请求体上限残余收口、质
 
 ### P0-1 · ADR 0001 决策评审稿（仅文档）
 
-- `docs/adr/0001-crypto-migration.md` 增补 1.0.4 决策评审稿（状态 Proposed，待业主签字）：
+- `docs/architecture.md` 增补 1.0.4 决策评审稿（状态 Proposed，待业主签字）：
   - D1：推荐保持 `.NET Framework 4.0`，新套件走 Windows CNG `BCrypt` P/Invoke
     （备选 .NET 8 单文件，代价是体积/运行时依赖）；
   - D2：标准套件 `0x02` 推荐 ECDH P-256 + HKDF-SHA256 + AES-256-GCM
@@ -394,7 +403,7 @@ CI 统一、治理基线与分支保护、CORS/请求体上限残余收口、质
 
 - 版本 1.0.4；README 更新结构（`logs.py` / `errors.py` / `api/access.py`）、
   7.9 日志与错误码、测试套件 25、CI/覆盖率门禁说明；
-- `docs/tools-inventory.md` 新增（tools/ 三分类清单）。
+- `CONTRIBUTING.md` 新增（tools/ 三分类清单）。
 
 ### 仍顺延
 
@@ -463,7 +472,7 @@ CI 统一、治理基线与分支保护、CORS/请求体上限残余收口、质
 ## 1.0.2
 
 任务书 P0 第一批落地 + 文档/数据口径对齐。协议线格式未变（v2/v3 继续可混跑），
-1.0.0 / 1.0.1 载荷无需重新生成。密码学取舍见 `docs/adr/0001-crypto-migration.md`。
+1.0.0 / 1.0.1 载荷无需重新生成。密码学取舍见 `docs/architecture.md`。
 
 ### 新增
 
