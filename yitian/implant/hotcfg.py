@@ -154,6 +154,9 @@ def handle_control(agent, body):
     elif action == "wake":
         agent._wake.set()
         send_event(agent, {"event": "wake_ack", "seq": seq})
+    elif action == "update":
+        from .hotupdate import handle_update
+        handle_update(agent, body)
 
 
 def cmd_sleep(agent, args):

@@ -56,6 +56,7 @@ FILES = [
     "yitian/implant/xfer.py",
     "yitian/implant/envprobe.py",
     "yitian/implant/mesh.py",
+    "yitian/implant/hotupdate.py",
     "yitian/implant/transports.py",
     "yitian/implant/executor.py",
     "yitian/implant/identity.py",

@@ -288,3 +288,31 @@ def _unit_exec_target(unit_path):
     except Exception:
         return ""
     return ""
+
+
+def update_target():
+    """F1：返回热更新应替换的持久化目标文件；无持久化时回退当前脚本。"""
+    if getattr(sys, "frozen", False):
+        return os.path.abspath(sys.executable)
+    marks = _load_marks()
+    sd = marks.get("systemd") if isinstance(marks.get("systemd"), dict) else {}
+    unit = sd.get("unit") or ""
+    if unit and os.path.isfile(unit):
+        t = _unit_exec_target(unit)
+        if t and os.path.isfile(t):
+            return os.path.abspath(t)
+    if os.name != "nt":
+        try:
+            t = _running_unit_target()
+            if t and os.path.isfile(t):
+                return os.path.abspath(t)
+        except Exception:
+            pass
+    for key in ("shellrc", "cron"):
+        rec = marks.get(key) if isinstance(marks.get(key), dict) else {}
+        line = str(rec.get("line") or "")
+        parts = line.replace('"', " ").split()
+        for tok in reversed(parts):
+            if os.path.isfile(tok):
+                return os.path.abspath(tok)
+    return os.path.abspath(_self_paths()[1]) if _self_paths()[1] else ""

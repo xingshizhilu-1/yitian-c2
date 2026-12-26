@@ -46,12 +46,11 @@ class Agent:
         self.sleep = cfg_int(cfg, "sleep", 5)
         self.jitter = cfg_int(cfg, "jitter", 20)
         self.rhythm = Rhythm(cfg)
-        self._wake = threading.Event()
-        self._idle = 0
+        self._wake = threading.Event(); self._idle = 0
         self._last_task_ts = time.time()
         self._cfg_seq = 0
         self._last_dd_seq = 0
-        self.caps = {"hotcfg", "rhythm", "endpoints", "pty", "xfer", "adaptive"}
+        self.caps = {"hotcfg", "rhythm", "endpoints", "pty", "xfer", "adaptive", "update"}
         self.endpoint_pool = EndpointPool(__import__("yitian.implant.mesh", fromlist=["augment_endpoints"]).augment_endpoints(cfg))
         self.terms = TermManager(self); self.xfers = XferManager(self)
         self.cur_ep = None; self.mode = cfg.get("mode", "session")
@@ -119,6 +118,7 @@ class Agent:
             "next": round(max(1.0, self.rhythm.delay(idle_count=self._idle)), 3),
             "endpoint": endpoint_summary(self.cur_ep["cfg"] if self.cur_ep else None),
             "env": __import__("yitian.implant.envprobe", fromlist=["collect"]).collect(), "relay": __import__("yitian.implant.mesh", fromlist=["relay_info"]).relay_info(self.cfg),
+            "updated_from": os.environ.get("YJ_UPDATED_FROM", ""),
         }
 
     # ------------------------------------------------------------- 运行 --

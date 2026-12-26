@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.0
+
+- **F1 Python 载荷热更新闭环**：新增 `implant/hotupdate.py` 与 `ops_common.update_target()`：优先定位 systemd unit/cron/shellrc 实际持久化目标，否则回退当前脚本/.pyz；控制 `action=update` 后台执行，校验 target_build_id/lang/platform/arch 与 HKDF(`yitian-update-v1`)+HMAC manifest；urllib GET 下载支持 Range 简单断点、15s 超时、1/3/5s 重试，临时文件 `.yj_upd_<uid>.part` 落在目标同目录；校验 size/sha256/sig 任一失败删除临时并回 `verify_failed`，旧进程继续运行；通过后备份 `<target>.yjbak`、保持原 mode、`os.replace` 原子替换；释放单实例锁（POSIX flock / Windows Mutex handle），systemd 监管下退出让 Restart 拉起，否则用原解释器 `start_new_session` 拉起目标并注入 `YJ_UPDATED_FROM`，新进程 REGISTER 带 `updated_from` 标记服务端 done；重启失败尝试用 bak 回滚并回 failed。Python 载荷上报 `update` cap；打包清单同步。新增 `tests/test_pyupdate.py`：真实 .pyz v1 上线 → 同 build/token 构建 v2 → `/api/update` → 同 session_id 新进程上线、目标 sha 更新、bak 保留、shell 成功。**未做**：Android PackageInstaller 更新、inband `update_chunk` 备选模式。当前 44 套件。
+
 ## 1.2.9
 
 - **F8 控制台实时桌面前端**：新增 `console-desk.js` 与「桌面」标签页；WS `desk_frame` 以 `data:image/jpeg;base64` 实时刷新 `<img>`，显示流/分辨率/帧号状态；支持 fps/quality/max_width 下拉自动 `/api/desk/tune`；鼠标移动（45ms 节流）、左右中键按下/抬起、滚轮和键盘 keydown/keyup（Ctrl/Alt/Shift/Win 修饰）归一化坐标经 `/api/desk/input` 注入，Unicode 文本输入框 Enter 发送；离开桌面标签或切换会话自动关闭旧流；开始/停止按钮与错误提示。`console_assets.py` 白名单加入新脚本，`console-core.js`/`console-boot.js` 接入标签、会话与 WS 事件。至此 F8 规格的服务端、C# 载荷与前端闭环完成。
