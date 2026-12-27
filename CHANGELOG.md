@@ -5,6 +5,15 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.4
+
+- **剩余审计项收尾**：
+  - F6 真实断链换父修复：Python RX 看门狗在 read_loop 因 ConnectionReset 死亡时立即 shutdown/close transport 并 set `_wake`，解除主循环阻塞；实测杀掉中间父 B 后 C 自动通过 A relay 以新会话重新上线（`tests/test_mesh.py` 已恢复真实换父断言）。
+  - F8 输入注入真实验证：C# 键盘改用 `keybd_event` 虚拟键路径（解决 SendInput scancode 兼容问题）；新增 `tests/test_desk_input.py`：临时 TopMost WinForms 文本框窗口，API `/api/desk/input` 注入 `你好abc` 与后续 `X`，窗口实际收到 `你好abcX`；鼠标移动/滚轮 API 验证。新增 `tests/test_desk_ui.py`：Node VM 模拟 DOM 验证 console-desk.js open/frame 渲染/input/close。
+  - F11 永久 token 防滥用：`/b/<token>` 增加每 token 令牌桶（burst=2、持续 1.25 次/秒、内存表上限与过期清理），超限返回 429 + Retry-After，保留正常连续两次使用。
+  - 控制台接入补齐：新增「PTY」标签页（F4 REST/WS 终端）、「传输」标签页（F5 xfer get/put 与进度）、「运维」标签页（F1 热更新、F9 sleep/jitter 热配置、F7 profile 画像）；新增 `console-ops.js` 并接入资产白名单与 WS 事件；构建表单已支持 endpoints/rhythm/mesh/adaptive。
+  - CLI 已支持新构建字段、update/profile；更完整的 term/desk/config/xfer CLI 仍未全部交互化（REST/Web 入口可用）。当前 48 套件。
+
 ## 1.3.3
 
 - **1.3.2 审计修复批次（H1–H6 / M1、M2、M4–M8 / L1–L3 / 接入补齐）**：

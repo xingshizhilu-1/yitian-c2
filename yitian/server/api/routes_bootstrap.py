@@ -2,11 +2,32 @@
 """F11 一行命令：管理面 /api/bootstrap 与免鉴权 /b/<token> 现构建下载。"""
 import os
 import time
+import threading
 import urllib.parse
 
 from .. import bootstrap as yj_bootstrap
 from .. import logs as yj_logs
 from .common import _jsonable
+
+_BOOT_RL = {}
+_BOOT_RL_LOCK = threading.Lock()
+
+
+def _bootstrap_rate_ok(token, now, rate_per_s=1.25, burst=2.0):
+    """F11 永久 token 防滥用：每 token 令牌桶 burst=2、持续速率 1.25 次/秒。"""
+    with _BOOT_RL_LOCK:
+        toks, last = _BOOT_RL.get(token, (burst, now))
+        toks = min(burst, toks + max(0.0, now - last) * rate_per_s)
+        if toks < 1.0:
+            _BOOT_RL[token] = (toks, now)
+            return False
+        _BOOT_RL[token] = (toks - 1.0, now)
+        if len(_BOOT_RL) > 2048:
+            floor = now - 3600
+            for k, (_, ts) in list(_BOOT_RL.items()):
+                if ts < floor:
+                    _BOOT_RL.pop(k, None)
+        return True
 
 
 def _plain(h, status, text, extra=None):
@@ -67,6 +88,8 @@ class BootstrapRoutesMixin:
         token = urllib.parse.unquote(path[len("/b/"):]).strip()
         if not token or "/" in token:
             return _plain(h, 404, "链接无效\n")
+        if not _bootstrap_rate_ok(token, time.time()):
+            return _plain(h, 429, "请求过于频繁，请稍后重试\n", {"Retry-After": "1"})
         status, row = self.server.store.bootstrap_claim(token, time.time())
         if status == "missing":
             return _plain(h, 404, "链接无效\n")

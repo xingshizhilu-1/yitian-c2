@@ -17,6 +17,7 @@ _ASSETS = {
     "/console-files.js": ("console-files.js", "application/javascript; charset=utf-8"),
     "/console-build.js": ("console-build.js", "application/javascript; charset=utf-8"),
     "/console-desk.js": ("console-desk.js", "application/javascript; charset=utf-8"),
+    "/console-ops.js": ("console-ops.js", "application/javascript; charset=utf-8"),
     "/console-boot.js": ("console-boot.js", "application/javascript; charset=utf-8"),
 }
 

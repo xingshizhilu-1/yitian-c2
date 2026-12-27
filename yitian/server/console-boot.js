@@ -38,6 +38,7 @@ function connectWs() {
     }
     pushEvent(k, d);
     if (typeof deskOnEvent === "function") deskOnEvent(k, d);
+    if (typeof opsOnEvent === "function") opsOnEvent(k, d);
   };
 }
 

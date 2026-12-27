@@ -120,6 +120,7 @@ FILES = [
     "yitian/implant/watchdog.py",
     "yitian/server/api/routes_ops.py",
     "yitian/server/console-desk.js",
+    "yitian/server/console-ops.js",
     "yitian/server/cs/YjAdaptive.cs",
     "yitian/server/cs/YjAgentRuntime.cs",
     "yitian/server/cs/YjDesk.cs",
