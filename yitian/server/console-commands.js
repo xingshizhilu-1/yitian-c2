@@ -15,6 +15,7 @@
 const CMD_SPEC = [
   // ---------------------------------------------------------- 侦察
   {n:"sysinfo", g:"recon", u:"sysinfo", d:"主机名/用户/系统/网卡/IP", ex:"sysinfo"},
+  {n:"profile", g:"recon", u:"profile", d:"环境画像：权限/域/安全产品/VM/对抗建议", ex:"profile"},
   {n:"ps", g:"recon", u:"ps", d:"进程列表（PID/会话/内存/路径）", ex:"ps"},
   {n:"env", g:"recon", u:"env", d:"环境变量全量导出", ex:"env"},
   {n:"collect", g:"recon", u:"collect [scope=basic|all|creds]",

@@ -119,8 +119,7 @@ namespace Yj
                 string t = Str(item, "transport", "tcp").Trim().ToLowerInvariant();
                 string m = Str(item, "mode", "session").Trim().ToLowerInvariant();
                 string host = Str(item, "host", "127.0.0.1").Trim();
-                int port = ParsePort(ObjStr(item, "port"), 0);
-                if (!ObjContains(item, "port")) port = 1;
+                int port = ObjContains(item, "port") ? ParsePort(ObjStr(item, "port"), 0) : 0;
                 bool enabled = Bool(item, "enabled", true);
                 if (!IsSupportedTransport(t) || !IsSupportedMode(m) || host.Length == 0 ||
                     port < 1 || port > 65535 || !enabled) continue;

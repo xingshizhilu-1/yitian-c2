@@ -346,7 +346,7 @@ main()
 _ALLOWED = ("name", "host", "port", "transport", "mode", "sleep", "jitter", "endpoints",
             "uri_poll", "uri_result", "user_agent", "dns_domain", "parent",
             "kill_date", "debug", "build_id", "build_token", "resolver", "resolver_port",
-            "relay_port", "autopersist", "autohide", "persist_method", "mesh")
+            "relay_port", "autopersist", "autohide", "persist_method", "mesh", "rhythm")
 
 
 def _pkg_root():
@@ -376,6 +376,7 @@ def _zipapp(cfg):
                     "yitian/common/purecrypto.py", "yitian/common/codec.py",
                     "yitian/common/protocol.py", "yitian/common/protocol_gen.py",
                     "yitian/common/protocol_v4.py", "yitian/common/endpoints.py", "yitian/common/secprod.py",
+                    "yitian/common/config.py",
                     "yitian/implant/__init__.py", "yitian/implant/agent.py",
                     "yitian/implant/runtime.py", "yitian/implant/endpoints.py", "yitian/implant/residency.py", "yitian/implant/rhythm.py", "yitian/implant/state.py", "yitian/implant/hotcfg.py", "yitian/implant/hotupdate.py", "yitian/implant/relay_parent.py", "yitian/implant/term.py", "yitian/implant/xfer.py", "yitian/implant/envprobe.py", "yitian/implant/mesh.py", "yitian/implant/watchdog.py", "yitian/implant/transports.py", "yitian/implant/executor.py",
                     "yitian/implant/identity.py", "yitian/implant/agent_core.py",
@@ -423,6 +424,7 @@ def build_linux(server, spec_dict):
         "relay_port": _to_int(spec_dict.get("relay_port"), 0, 0, 65535),
         "parent": spec.parent,
         "mesh": getattr(spec, "mesh", None) or {"mode": "off"},
+        "rhythm": getattr(spec, "rhythm", None) or {},
         "kill_date": spec.kill_date,
         "debug": spec.debug,
         "packed": False,

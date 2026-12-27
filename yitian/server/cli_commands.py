@@ -32,8 +32,8 @@ def cmd_gen(args):
     }
     if args.dns_domain:
         spec["dns_domain"] = args.dns_domain
-    if args.relay_port:
-        spec["relay_port"] = args.relay_port
+    if args.relay_port: spec["relay_port"] = args.relay_port
+    from .cli_extra import apply_gen_extra; apply_gen_extra(spec, args)
     if args.resolver:
         spec["resolver"] = args.resolver
         spec["resolver_port"] = args.resolver_port

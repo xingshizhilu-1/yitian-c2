@@ -281,9 +281,9 @@ _V2_GROUPS = [
 
 
 def _v2_cs_cmds():
-    """C# 载荷支持的命令，从 YjAgent.cs 的 switch 里抠。"""
+    """C# 载荷支持的命令，从 YjExecutorCore.cs 的 switch 里抠。"""
     import re as _re
-    p = os.path.join(SERVER_DIR, "cs", "YjAgent.cs")
+    p = os.path.join(SERVER_DIR, "cs", "YjExecutorCore.cs")
     try:
         mt = os.path.getmtime(p)
     except OSError:
@@ -306,7 +306,7 @@ def _v2_py_cmds():
     """Python 载荷支持的命令：_cmd_ 方法名 + 能力包里的命令。"""
     import re as _re
     base = os.path.dirname(SERVER_DIR)
-    ap = os.path.join(base, "implant", "agent.py")
+    ap = os.path.join(base, "implant", "executor.py")
     pp = os.path.join(base, "server", "plugins.py")
     try:
         mt = max(os.path.getmtime(ap), os.path.getmtime(pp))

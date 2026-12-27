@@ -73,10 +73,11 @@ class UpdateManager:
             return ""
         if "://" in host:
             return host
-        port = int(self.server.cfg.get("https_port") or 0) or int(self.server.cfg.get("http_port") or 0)
+        https_port = int(self.server.cfg.get("https_port") or 0)
+        port = https_port or int(self.server.cfg.get("http_port") or 0)
         if port <= 0:
             return ""
-        return "http://%s:%d" % (host, port)
+        return "%s://%s:%d" % ("https" if https_port else "http", host, port)
 
     def create(self, sess, fp, file_name, lang, url_base=None, inband=False):
         if sess is None or not sess.alive:

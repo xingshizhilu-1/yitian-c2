@@ -1,6 +1,6 @@
 # 倚天剑 · 完整使用手册
 
-> 当前版本：1.3.2 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
+> 当前版本：1.3.3 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
 
 ## 目录
 
@@ -1710,3 +1710,21 @@ python tools\bench.py --duration 10 --tasks-per-sec 50            # 更密的任
 - 进程 RSS 43.99 → 47.23 MB（+3.24 MB，峰值 47.24）；句柄 269 → 322（+53，首分钟线程池/日志文件初始化后趋稳）；
 - 2h/24h 真跑：由 `.github/workflows/soak.yml` 手动触发（可填 86400）或每周计划自动跑 2h，
   结果以 artifact `bench_soak.json` 留档；本地可用同一条 `--duration 7200/86400` 命令执行。
+
+## 1.3.x 新接口与入口速查
+
+以下接口除 `/b/<token>` 外都需要 `Authorization: Bearer <api_token>`，默认地址 `http://127.0.0.1:5000`。
+
+| 能力 | 接口 / 入口 |
+|---|---|
+| F11 永久现构建 | 控制台构建面板固定一行命令；`POST/GET /api/bootstrap`、`DELETE /api/bootstrap/<token>`；`GET /b/<token>` 免鉴权现构建 |
+| F1 热更新 | `POST /api/update {session,payload_name,url_base?,inband?}`、`GET /api/update/<id>`；CLI `update <session> <payload> --inband` |
+| F2 多端点 | 构建 body `endpoints:[...]`；CLI `gen --endpoints '<json>'`；`PATCH /api/sessions/<id>/config {"patch":{"endpoints":[...]}}` |
+| F3 节律 | 构建 body `rhythm:{...}`；CLI `gen --rhythm '<json>'`；`PATCH .../config {"patch":{"rhythm":{...}}}` |
+| F9 热配置 | `GET/PATCH /api/sessions/<id>/config`、`POST /api/sessions/<id>/wake`；支持 sleep/jitter/rhythm/kill_date/endpoints/relay_parents |
+| F4 终端 | `POST /api/term/open|input|resize|signal|close`、`GET /api/term/<stream>`（REST/WS 流） |
+| F5 分块传输 | `POST /api/xfer/get|put|cancel`、`GET /api/xfer/<id>`；支持 gzip/CRC32/ack/连接级 resume |
+| F6 Mesh | 构建 `mesh:{mode,parent_candidates,discovery,max_hops,max_children}`、`relay_port`；`GET /api/topology`、`GET /api/sessions/<id>/relay_candidates`；UDP `YJR1/YJA1` |
+| F7 画像建议 | 载荷 REGISTER 上报 env；`GET /api/sessions/<id>/profile`；CLI `profile <session>`；构建 `auto_ops_level=adaptive` |
+| F8 实时桌面 | 控制台「桌面」标签页；`POST /api/desk/open|tune|input|close`、`GET /api/desk/<stream>`；WS `desk_frame/desk_info/desk_close` |
+| 命令自省 | `GET /api/v2/commands`、`/api/v2/command_groups`（读取两轨执行器源码） |

@@ -12,7 +12,7 @@ def _port(v, default=0):
         return default
 
 
-def normalize_endpoints(raw, defaults):
+def normalize_endpoints(raw, defaults, strict=False):
     """返回按 priority 排序、enabled 的端点列表；无效/空时回退为按默认值合成单端点。"""
     base = {
         "transport": defaults.get("transport", "tcp"),
@@ -53,6 +53,8 @@ def normalize_endpoints(raw, defaults):
         }
         if not any(x["id"] == ep["id"] for x in out):
             out.append(ep)
+    if not out and strict:
+        raise ValueError("endpoints")
     if not out:
         out = [dict(base, id="e1", priority=10, enabled=True)]
     out.sort(key=lambda x: x["priority"])

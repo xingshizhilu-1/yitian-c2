@@ -381,6 +381,21 @@ function buildFormBody() {
     jitter: parseInt($("b-jitter").value || "20"),
     lang: lang,
   };
+  try {
+    const ep = JSON.parse(($("b-endpoints") || {}).value || "null");
+    if (Array.isArray(ep) && ep.length) body.endpoints = ep;
+  } catch (e) {}
+  try {
+    const rh = JSON.parse(($("b-rhythm") || {}).value || "null");
+    if (rh && typeof rh === "object" && !Array.isArray(rh)) body.rhythm = rh;
+  } catch (e) {}
+  try {
+    const ms = JSON.parse(($("b-mesh") || {}).value || "null");
+    if (ms && typeof ms === "object" && !Array.isArray(ms)) {
+      body.mesh = ms;
+      if (ms.relay_port) body.relay_port = parseInt(ms.relay_port, 10) || 0;
+    }
+  } catch (e) {}
   if (lang === "apk") {
     Object.assign(body, {
       pkg: $("b-pkg").value || "com.android.systemupdate",
@@ -408,7 +423,7 @@ function buildFormBody() {
       evasion_strict: $("b-evasion-strict").checked,
       // 上线即自动跑完整条对抗链，界面无开关
       auto_ops: true,
-      auto_ops_level: "full",
+      auto_ops_level: (($("b-auto-level") || {}).value || "full"),
     });
   }
   const hint = {cs: "生成中（csc 编译约 3~8 秒）…",

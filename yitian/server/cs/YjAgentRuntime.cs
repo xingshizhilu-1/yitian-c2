@@ -34,6 +34,12 @@ namespace Yj
                 Jitter = Math.Max(0, Math.Min(90, Cfg.Jitter));
                 KillDate = Cfg.KillDate ?? "";
                 _rhythmPolicy = new Dictionary<string, object>();
+                try
+                {
+                    Dictionary<string, object> emb = MiniJson.Parse(Cfg.RhythmJson) as Dictionary<string, object>;
+                    if (emb != null) _rhythmPolicy = StripBase(emb);
+                }
+                catch (Exception) { }
                 _statePatch = new Dictionary<string, object>();
                 _cfgSeq = 0;
                 _pskCache = null;
@@ -120,7 +126,12 @@ namespace Yj
                 object raw = applied.ContainsKey("relay_parents") ? applied["relay_parents"] : applied["parent_candidates"];
                 SetMeshRuntimeParents(raw);
                 if (!applied.ContainsKey("endpoints"))
-                    EpPool.Update(ApplyMeshEndpoints(EndpointConfig.FromEmbedded(Cfg.Endpoints)));
+                {
+                    object prevEps = _statePatch.ContainsKey("endpoints") ? _statePatch["endpoints"] : null;
+                    List<Endpoint> baseE = prevEps != null ? EndpointConfig.FromRawList(prevEps)
+                                                          : EndpointConfig.FromEmbedded(Cfg.Endpoints);
+                    EpPool.Update(ApplyMeshEndpoints(baseE));
+                }
             }
             if (applied.ContainsKey("endpoints"))
             {

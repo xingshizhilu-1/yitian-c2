@@ -430,6 +430,17 @@
                 <div style="flex:1"><label>sleep 秒</label><input id="b-sleep" value="5"></div>
                 <div style="flex:1"><label>jitter %</label><input id="b-jitter" value="20"></div>
               </div>
+              <details style="margin-top:8px">
+                <summary class="hint">高级策略（F2 多端点 / F3 节律 / F6 Mesh，可选 JSON）</summary>
+                <div style="margin-top:6px"><label>端点 endpoints（JSON 数组）</label>
+                  <textarea id="b-endpoints" rows="2" style="width:100%" placeholder='[{"transport":"tcp","host":"1.2.3.4","port":443,"priority":10}]'></textarea></div>
+                <div style="margin-top:6px"><label>节律 rhythm（JSON 对象）</label>
+                  <textarea id="b-rhythm" rows="2" style="width:100%" placeholder='{"idle_backoff":{"enabled":true,"max_sleep":600},"active_hours":{"enabled":false}}'></textarea></div>
+                <div style="margin-top:6px"><label>Mesh / P2P（JSON 对象，可含 relay_port）</label>
+                  <textarea id="b-mesh" rows="2" style="width:100%" placeholder='{"mode":"auto","parent_candidates":[{"host":"10.0.0.5","port":39001}],"discovery":{"enabled":true}}'></textarea></div>
+                <div style="margin-top:6px"><label>C# 自动对抗等级</label>
+                  <select id="b-auto-level"><option value="full">full（默认全量）</option><option value="safe">safe</option><option value="adaptive">adaptive（F7 按画像建议）</option></select></div>
+              </details>
               <div id="b-dnsbox" style="display:none">
                 <label>DNS 域（dns 传输时用）</label><input id="b-dns" value="cdn.example.com">
               </div>

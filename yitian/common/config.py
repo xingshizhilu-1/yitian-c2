@@ -305,6 +305,11 @@ class BuildSpec:
         self.resolver_port = self._num(kw.get("resolver_port", 0), 0, 0, 65535)
         self.parent = kw.get("parent", "")               # P2P 父节点 ID
         self.mesh = normalize_mesh(kw.get("mesh"))
+        self.rhythm = dict(kw.get("rhythm")) if isinstance(kw.get("rhythm"), dict) else {}
+        if "sleep" in self.rhythm:
+            self.sleep = max(1, min(86400, int(self.rhythm.get("sleep") or self.sleep)))
+        if "jitter" in self.rhythm:
+            self.jitter = max(0, min(90, int(self.rhythm.get("jitter") or 0)))
         self.kill_date = kw.get("kill_date", "")
         self.debug = bool(kw.get("debug", False))
         # ---- 加壳与驻留 ----

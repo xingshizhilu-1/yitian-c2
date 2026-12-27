@@ -244,8 +244,8 @@ namespace Yj
                         {
                             object okv;
                             bool ok = data.TryGetValue("ok", out okv) && Convert.ToBoolean(okv);
-                            if (!ok) { x.State = "failed"; x.Error = TermStr(data, "err"); return; }
-                            x.State = "done";
+                            if (!ok) { x.State = "failed"; x.Error = TermStr(data, "err"); XferRemove(x); return; }
+                            x.State = "done"; XferRemove(x);
                             return;
                         }
                         retries++;
@@ -325,8 +325,8 @@ namespace Yj
                 {
                     object okv;
                     bool ok = data.TryGetValue("ok", out okv) && Convert.ToBoolean(okv);
-                    if (ok) { x.State = "done"; x.Error = ""; x.NextOffset = x.Size; return; }
-                    x.State = "failed"; x.Error = TermStr(data, "err");
+                    if (ok) { x.State = "done"; x.Error = ""; x.NextOffset = x.Size; XferRemove(x); return; }
+                    x.State = "failed"; x.Error = TermStr(data, "err"); XferRemove(x);
                     return;
                 }
                 retries++;

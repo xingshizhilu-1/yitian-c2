@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """F6 mesh：静态候选 + UDP 发现 + REGISTER relay 能力。"""
-import base64
 import hashlib
 import hmac
 import os
@@ -9,7 +8,6 @@ import struct
 import threading
 import time
 
-from ..common.protocol import derive_psk
 from ..common.purecrypto import hkdf_sha256
 
 
@@ -25,10 +23,21 @@ def _local_addrs():
     return out[:8]
 
 
-def relay_info(cfg):
+def _own_hosts():
+    hosts = {"127.0.0.1", "localhost", socket.gethostname().lower()}
+    try:
+        hosts.add(socket.getfqdn().lower())
+    except Exception:
+        pass
+    for ip in _local_addrs():
+        hosts.add(ip.lower())
+    return hosts
+
+
+def relay_info(cfg, load=0):
     port = int(cfg.get("relay_port") or 0)
     mesh = cfg.get("mesh") if isinstance(cfg.get("mesh"), dict) else {}
-    return {"port": port, "addrs": _local_addrs() if port else [], "load": 0,
+    return {"port": port, "addrs": _local_addrs() if port else [], "load": max(0, int(load)),
             "max_children": int(mesh.get("max_children") or 16),
             "max_hops": int(mesh.get("max_hops") or 3), "can_relay": port > 0}
 
@@ -83,7 +92,7 @@ class MeshDiscovery:
                 except Exception:
                     pass
         elif msg["kind"] == "reply" and msg["nonce"] in issued:
-            if addr[0] not in own and msg["port"] > 0 and msg["port"] != self.relay_port:
+            if addr[0] not in own and msg["port"] > 0:
                 found[(addr[0], msg["port"])] = msg["load"]
 
     def collect(self, timeout=None):
@@ -208,14 +217,6 @@ def _endpoint(cfg, c, idx):
 
 def _collect_candidates(cfg, mesh, mode, discovered):
     raw = list(mesh.get("parent_candidates") or [])
-    if discovered is None and (mesh.get("discovery") or {}).get("enabled") and (
-            mode == "relay_only" or mesh.get("prefer_relay")):
-        try:
-            psk = derive_psk(base64.b64decode(cfg["server_pub"]), base64.b64decode(cfg["build_token"]))
-            tmo = min(float((mesh.get("discovery") or {}).get("timeout_s", 15)), 3.0)
-            discovered = MeshDiscovery(psk, cfg).collect(tmo)
-        except Exception:
-            discovered = []
     return raw + list(discovered or [])
 
 
@@ -226,13 +227,14 @@ def augment_endpoints(cfg, discovered=None):
     if mode not in ("auto", "relay_only"):
         return eps
     own_port = int(cfg.get("relay_port") or 0)
+    own_hosts = _own_hosts()
     seen = set((e.get("host"), int(e.get("port") or 0)) for e in eps)
     cands = []
     for c in _collect_candidates(cfg, mesh, mode, discovered):
         if not isinstance(c, dict):
             continue
         key = (str(c.get("host") or ""), int(c.get("port") or 0))
-        if not key[0] or key[1] <= 0 or key in seen or key[1] == own_port:
+        if not key[0] or key[1] <= 0 or key in seen or (key[1] == own_port and key[0].lower() in own_hosts):
             continue
         seen.add(key)
         cands.append(_endpoint(cfg, {"host": key[0], "port": key[1]}, len(cands)))

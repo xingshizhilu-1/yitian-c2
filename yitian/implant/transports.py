@@ -61,8 +61,12 @@ class TcpTransport(Transport):
         # 保留有界超时，超时抛 socket.timeout，读线程据此断开重连。
         # 值取 READ_TIMEOUT 并按心跳周期放大：sleep 越大允许静默越久，
         # 下限 READ_TIMEOUT，上限 900s。
-        _sleep = cfg_int(self.cfg, "sleep", 5) or 5
-        self._read_timeout = min(900, max(READ_TIMEOUT, _sleep * 3 + 60))
+        try:
+            from .rhythm import Rhythm
+            _bound = Rhythm(self.cfg).max_delay_bound()
+        except Exception:
+            _bound = float(cfg_int(self.cfg, "sleep", 5) or 5) * 4
+        self._read_timeout = min(86460, max(READ_TIMEOUT, int(_bound * 2 + 60)))
         raw.settimeout(self._read_timeout)
         try:
             # 打开 TCP keepalive：让内核帮忙探测半开连接，双保险。
@@ -218,7 +222,9 @@ class HttpTransport(Transport):
         blob = self.channel.seal(payload)
         status, data = self._request(self.cfg.get("uri_poll", "/api/v1/status"),
                                      blob, {"X-Yj-Session": self.session_id})
-        if status != 200 or not data:
+        if status != 200:
+            raise ConnectionError("HTTP 轮询返回 %d" % status)
+        if not data:
             return []
         fr = FrameReader()
         out = []

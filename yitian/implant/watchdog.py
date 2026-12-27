@@ -7,7 +7,12 @@ import time
 def start_rx_watchdog(agent, tr, read_thread):
     def loop():
         while agent.running and read_thread.is_alive() and getattr(agent, "transport", None) is tr:
-            limit = max(12, int(getattr(agent, "sleep", 1)) * 4 + 5)
+            r = getattr(agent, "rhythm", None)
+            try:
+                bound = r.max_delay_bound() if r is not None else float(getattr(agent, "sleep", 1))
+            except Exception:
+                bound = float(getattr(agent, "sleep", 5))
+            limit = max(20, int(bound * 2 + 15))
             if time.time() - getattr(agent, "_last_rx", time.time()) > limit:
                 try:
                     tr.close()

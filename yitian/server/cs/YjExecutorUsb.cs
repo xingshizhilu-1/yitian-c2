@@ -326,7 +326,7 @@ namespace Yj
             if (Owner != null)
             {
                 // 统一走运行时热配置：更新 Rhythm、可中断唤醒，下一轮立刻重算。
-                Owner.SetSleepJitter(ns > 0 ? ns : 0, nj >= 0 ? nj : -1);
+                Owner.SetSleepJitter(ns > 0 ? ns : 0, nj >= 0 ? Math.Min(90, nj) : -1);
             }
             int curSleep = Owner != null ? Owner.Sleep : Cfg.Sleep;
             int curJitter = Owner != null ? Owner.Jitter : Cfg.Jitter;

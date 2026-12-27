@@ -25,6 +25,7 @@
 
 import base64
 import hashlib
+import json
 import os
 import secrets
 import subprocess
@@ -68,6 +69,7 @@ namespace Yj
         public const bool AutoOps = %(auto_ops)s;
         public const string AutoOpsLevel = %(auto_ops_level)s;
         public const string Ver = %(ver)s;
+        public const string RhythmJson = %(rhythm_json)s;
         // F2 内嵌端点表：字段顺序固定（与 YjEndpoints.cs 对齐）：
         // id, priority, transport, mode, host, port, uri_poll, user_agent,
         // dns_domain, resolver, resolver_port
@@ -162,7 +164,8 @@ def _cs_mesh_values(spec, spec_dict):
             "mesh_disc_port": int(disc.get("port", 37020) or 37020),
             "mesh_disc_interval": int(float(disc.get("interval_s", 3) or 3) * 1000),
             "mesh_disc_timeout": int(float(disc.get("timeout_s", 15) or 15) * 1000),
-            "mesh_candidates": ",\n            ".join(rows)}
+            "mesh_candidates": ",\n            ".join(rows),
+            "rhythm_json": _q(json.dumps(getattr(spec, "rhythm", {}) or {}, ensure_ascii=False, separators=(",", ":")))}
 
 
 def _resolve_p256_pub(server, spec_dict, pub_override):
@@ -222,7 +225,7 @@ def build_cs(server, spec_dict, spec_obj=None):
                      "uri_poll", "uri_result", "user_agent", "kill_date", "debug",
                      "build_id", "build_token", "autopersist", "autohide", "persist_method",
                      "icon", "console", "evasion", "evasion_strict", "pack",
-                     "auto_ops", "auto_ops_level", "endpoints", "mesh", "relay_port")})
+                     "auto_ops", "auto_ops_level", "endpoints", "mesh", "relay_port", "rhythm")})
 
     p256_pub = _resolve_p256_pub(server, spec_dict, pub_override)
 

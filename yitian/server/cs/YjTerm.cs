@@ -18,6 +18,8 @@ namespace Yj
             public readonly object Lock = new object();
             public readonly object QLock = new object();
             public readonly Queue<byte[]> OutQ = new Queue<byte[]>();
+            public readonly object ILock = new object();
+            public readonly Queue<byte[]> InQ = new Queue<byte[]>();
             public bool InputOpen = true;
             public volatile bool FinishRequested = false;
             public bool ProcessDone = false;
@@ -35,6 +37,7 @@ namespace Yj
             {
                 lock (QLock) { Monitor.PulseAll(QLock); }
             }
+            public void PulseInput() { lock (ILock) { Monitor.PulseAll(ILock); } }
         }
 
         readonly object _termsLock = new object();
@@ -164,6 +167,8 @@ namespace Yj
                 lock (_termsLock) { _terms[sid] = ts; }
                 var sender = Evasion.Bg(delegate () { PumpTermSender(ts); }, "yj-ts");
                 sender.Start();
+                var writer = Evasion.Bg(delegate () { PumpTermWriter(ts); }, "yj-ti");
+                writer.Start();
                 SendTermStatus(sid, true, "");
                 var ro = Evasion.Bg(delegate () { PumpTermReader(ts, proc.StandardOutput.BaseStream); }, "yj-to");
                 var re = Evasion.Bg(delegate () { PumpTermReader(ts, proc.StandardError.BaseStream); }, "yj-te");
@@ -239,6 +244,7 @@ namespace Yj
             }
             if (finish)
             {
+                ts.PulseInput();
                 RemoveTerm(ts);
                 ts.PulseSender();
             }
@@ -290,17 +296,36 @@ namespace Yj
         void WriteTerm(TermStream ts, byte[] data)
         {
             if (data == null || data.Length == 0) return;
-            lock (ts.Lock)
+            lock (ts.ILock)
             {
                 if (!ts.InputOpen) return;
+                ts.InQ.Enqueue(data);
+                Monitor.PulseAll(ts.ILock);
+            }
+        }
+
+        void PumpTermWriter(TermStream ts)
+        {
+            while (true)
+            {
+                byte[] data = null;
+                lock (ts.ILock)
+                {
+                    while (ts.InQ.Count == 0 && ts.InputOpen && !ts.FinishRequested)
+                        Monitor.Wait(ts.ILock, 500);
+                    if (ts.InQ.Count > 0) data = ts.InQ.Dequeue();
+                    else if (!ts.InputOpen || ts.FinishRequested) break;
+                }
+                if (data == null) continue;
                 try
                 {
                     Stream stdin = ts.Proc.StandardInput.BaseStream;
                     stdin.Write(data, 0, data.Length);
                     stdin.Flush();
                 }
-                catch (Exception) { }
+                catch (Exception) { lock (ts.ILock) ts.InputOpen = false; break; }
             }
+            try { ts.Proc.StandardInput.Close(); } catch (Exception) { }
         }
 
         static void KillTermTree(Process proc)
@@ -342,6 +367,7 @@ namespace Yj
                 }
             }
             if (!finish) return;
+            ts.PulseInput();
             KillTermTree(ts.Proc);
             RemoveTerm(ts);
             ts.PulseSender();
@@ -394,6 +420,7 @@ namespace Yj
                 }
                 if (finish)
                 {
+                    ts.PulseInput();
                     KillTermTree(ts.Proc);
                     ts.PulseSender();
                 }

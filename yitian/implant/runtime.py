@@ -45,6 +45,7 @@ def cfg_int(cfg, key, default):
 # 字段: (分组, 用法, 说明, 例子)
 CMD_HELP = [
     ("侦察", "sysinfo", "sysinfo", "主机名 / 用户 / 系统 / 网卡 / Python 版本", "sysinfo"),
+    ("侦察", "profile", "profile", "环境画像（OS/权限/安全产品/VM/对抗建议）", "profile"),
     ("侦察", "ps", "ps", "进程列表", "ps"),
     ("侦察", "env", "env", "环境变量全量导出", "env"),
     ("侦察", "ls", "ls [path=<目录>]", "列目录", "ls C:\\Users"),

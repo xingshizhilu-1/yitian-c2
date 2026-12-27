@@ -73,7 +73,7 @@ def make_payload(server, spec_dict):
                    "jitter", "uri_poll", "uri_result", "user_agent",
                    "dns_domain", "resolver", "resolver_port", "parent", "kill_date", "debug", "endpoints",
                    "build_token", "autopersist", "autohide",
-                   "persist_method", "relay_port", "mesh", "build_id")}
+                   "persist_method", "relay_port", "mesh", "build_id", "rhythm")}
     if isinstance(kw.get("build_id"), str):
         kw["build_id"] = bytes.fromhex(kw["build_id"])
     if isinstance(kw.get("build_token"), str):
@@ -106,6 +106,7 @@ def make_payload(server, spec_dict):
         "parent": spec.parent,
         "relay_port": _to_int(spec_dict.get("relay_port"), 0, 0, 65535),
         "mesh": getattr(spec, "mesh", {"mode": "off"}),
+        "rhythm": getattr(spec, "rhythm", {}),
         "kill_date": spec.kill_date,
         "debug": spec.debug,
         "packed": False,

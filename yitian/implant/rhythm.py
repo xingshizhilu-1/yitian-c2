@@ -183,3 +183,22 @@ class Rhythm:
         return self.delay(idle_count=idle_count,
                           user_idle_s=_user_idle() if ug["enabled"] else None,
                           on_battery=_on_battery() if self.cfg["power_gate"]["enabled"] else False)
+
+    def max_delay_bound(self):
+        """当前策略下合法单次等待的保守上界（用于读超时/看门狗，避免误杀）。"""
+        c = self.cfg
+        jpct = self.jitter / 100.0
+        d = float(self.sleep) * (1 + jpct)
+        ib = c["idle_backoff"]
+        if ib["enabled"]:
+            d = max(d, float(ib["max_sleep"]))
+        ah = c["active_hours"]
+        if ah["enabled"]:
+            d = max(d, float(ah["off_sleep"]) * (1 + jpct))
+        ug = c["user_gate"]
+        if ug["enabled"] and ug["mode"] == "slow_when_active":
+            d *= max(1.0, float(ug["active_factor"]))
+        pg = c["power_gate"]
+        if pg["enabled"]:
+            d *= max(1.0, float(pg["on_battery_factor"]))
+        return max(1.0, min(86400.0, d))

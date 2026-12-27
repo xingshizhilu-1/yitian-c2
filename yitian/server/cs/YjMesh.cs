@@ -22,6 +22,27 @@ namespace Yj
         bool _meshStarted = false;
         TcpListener _meshListener = null;
 
+        static HashSet<string> MeshOwnHosts()
+        {
+            var h = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            h.Add("127.0.0.1"); h.Add("localhost"); h.Add(Environment.MachineName);
+            try
+            {
+                foreach (IPAddress ip in Dns.GetHostAddresses(Dns.GetHostName()))
+                    h.Add(ip.ToString());
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                    foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                        h.Add(ua.Address.ToString());
+            }
+            catch (Exception) { }
+            return h;
+        }
+
+        bool MeshIsOwn(string host, int port)
+        {
+            return port == Cfg.RelayPort && MeshOwnHosts().Contains((host ?? "").Trim());
+        }
+
         List<Endpoint> ApplyMeshEndpoints(List<Endpoint> eps)
         {
             var baseEps = new List<Endpoint>(eps ?? new List<Endpoint>());
@@ -29,6 +50,7 @@ namespace Yj
             string mode = Cfg.MeshMode ?? "off";
             if (mode != "auto" && mode != "relay_only") return baseEps;
             var seen = new HashSet<string>();
+            var ownHosts = MeshOwnHosts();
             foreach (Endpoint e in baseEps) seen.Add((e.Host ?? "") + ":" + e.Port);
             var cands = new List<Endpoint>();
             if (Cfg.MeshParentCandidates != null)
@@ -39,7 +61,8 @@ namespace Yj
                     string host = (row[0] ?? "").Trim();
                     int port = 0;
                     int.TryParse(row[1], out port);
-                    if (host.Length == 0 || port <= 0 || port > 65535 || port == Cfg.RelayPort) continue;
+                    if (host.Length == 0 || port <= 0 || port > 65535 ||
+                        (port == Cfg.RelayPort && ownHosts.Contains(host))) continue;
                     string key = host + ":" + port;
                     if (!seen.Add(key)) continue;
                     var e = new Endpoint();
@@ -57,6 +80,7 @@ namespace Yj
                 foreach (Endpoint re in _meshRuntime)
                 {
                     string key = (re.Host ?? "") + ":" + re.Port;
+                    if (MeshIsOwn(re.Host, re.Port)) continue;
                     if (!seen.Add(key)) continue;
                     cands.Add(re.Clone());
                     if (cands.Count >= 16) break;
@@ -64,6 +88,7 @@ namespace Yj
                 foreach (Endpoint de in _meshDiscovered)
                 {
                     string key = (de.Host ?? "") + ":" + de.Port;
+                    if (MeshIsOwn(de.Host, de.Port)) continue;
                     if (!seen.Add(key)) continue;
                     cands.Add(de.Clone());
                     if (cands.Count >= 16) break;
@@ -183,8 +208,8 @@ namespace Yj
             if (kind != "YJA1" || data.Length < 24) return;
             lock (issued) if (!issued.Contains(MeshHex(nonce))) return;
             int port = (data[20] << 8) | data[21];
-            if (port <= 0 || port == Cfg.RelayPort) return;
             string host = remote.Address.ToString();
+            if (port <= 0 || MeshIsOwn(host, port)) return;
             bool changed = false;
             lock (_meshLock)
             {

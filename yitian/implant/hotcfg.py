@@ -7,6 +7,24 @@ from .rhythm import normalize_rhythm
 from .state import save_state
 
 
+def restore_cfg(cfg, patch):
+    """F9：启动时合并持久化覆盖（endpoints / relay_parents / rhythm 等）。"""
+    merged = dict(cfg)
+    if not isinstance(patch, dict):
+        return merged
+    for k in ("sleep", "jitter", "kill_date", "rhythm"):
+        if k in patch:
+            merged[k] = patch[k]
+    if isinstance(patch.get("endpoints"), list) and patch["endpoints"]:
+        merged["endpoints"] = patch["endpoints"]
+    parents = patch.get("relay_parents", patch.get("parent_candidates"))
+    if isinstance(parents, list):
+        mesh = dict(merged.get("mesh") or {})
+        mesh["parent_candidates"] = parents
+        merged["mesh"] = mesh
+    return merged
+
+
 def _int(v):
     if isinstance(v, bool):
         raise ValueError("bool")
@@ -20,7 +38,7 @@ def _validate_endpoints(v):
     from ..common.endpoints import normalize_endpoints
     if not isinstance(v, list) or not v:
         raise ValueError("endpoints")
-    norm = normalize_endpoints(v, {"host": "127.0.0.1", "port": 1})
+    norm = normalize_endpoints(v, {"host": "127.0.0.1", "port": 1}, strict=True)
     if not norm:
         raise ValueError("endpoints")
     return norm
@@ -42,7 +60,7 @@ def _apply_relay_patch(agent, applied):
     agent.cfg["mesh"] = mesh
     pool = getattr(agent, "endpoint_pool", None)
     if pool is not None:
-        pool.update(augment_endpoints(agent.cfg))
+        pool.update(augment_endpoints(agent.cfg, discovered=agent.cfg.get("_mesh_discovered") or []))
 
 
 def validate_patch(patch):
@@ -105,20 +123,27 @@ def apply_patch(agent, patch, seq=0):
         pool = getattr(agent, "endpoint_pool", None)
         if pool is not None:
             pool.update(applied["endpoints"])
-        tr = getattr(agent, "transport", None)
-        if tr is not None and getattr(agent, "cfg", {}).get("debug") is not None:
-            try:
-                tr.close()
-            except Exception:
-                pass
+        agent._pending_reconnect = True
     if "rhythm" in applied:
+        from .rhythm import Rhythm
+        old = dict(getattr(agent.rhythm, "cfg", {}))
+        nr = dict(old)
+        for k, v in applied["rhythm"].items():
+            if isinstance(v, dict) and isinstance(old.get(k), dict):
+                sub = dict(old[k]); sub.update(v); nr[k] = sub
+            else:
+                nr[k] = v
+        combined = normalize_rhythm({"sleep": agent.sleep, "jitter": agent.jitter, "rhythm": nr})
+        agent.sleep = combined["sleep"]
+        agent.jitter = combined["jitter"]
         merged = dict(agent.cfg)
-        merged["rhythm"] = applied["rhythm"]
+        merged["rhythm"] = combined
         merged["sleep"] = agent.sleep
         merged["jitter"] = agent.jitter
-        from .rhythm import Rhythm
         agent.rhythm = Rhythm(merged, rng=getattr(agent.rhythm, "_rng", None),
                               clock=getattr(agent.rhythm, "_clock", None))
+        agent.cfg["rhythm"] = combined
+        applied["rhythm"] = combined
     if "relay_parents" in applied or "parent_candidates" in applied:
         _apply_relay_patch(agent, applied)
     agent.rhythm.update(sleep=agent.sleep, jitter=agent.jitter)
@@ -135,7 +160,7 @@ def apply_patch(agent, patch, seq=0):
     if wake is not None:
         wake.set()
     r = normalize_rhythm({"sleep": agent.sleep, "jitter": agent.jitter,
-                          "rhythm": applied.get("rhythm", agent.cfg.get("rhythm"))})
+                          "rhythm": getattr(agent.rhythm, "cfg", agent.cfg.get("rhythm"))})
     return {"event": "config_ack", "seq": seq, "applied": sorted(applied.keys()),
             "rejected": rejected, "restart_required": [],
             "current": {"sleep": agent.sleep, "jitter": agent.jitter,
@@ -151,6 +176,17 @@ def handle_control(agent, body):
         ack = apply_patch(agent, body.get("patch") or {}, seq)
         if ack is not None:
             send_event(agent, ack)
+        if getattr(agent, "_pending_reconnect", False):
+            agent._pending_reconnect = False
+            agent._force_reconnect = True
+            try:
+                agent.transport.close()
+            except Exception:
+                pass
+            try:
+                agent._wake.set()
+            except Exception:
+                pass
     elif action == "wake":
         agent._wake.set()
         send_event(agent, {"event": "wake_ack", "seq": seq})

@@ -5,6 +5,27 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.3
+
+- **1.3.2 审计修复批次（H1–H6 / M1、M2、M4–M8 / L1–L3 / 接入补齐）**：
+  - H1：`Rhythm.max_delay_bound()` 统一计算 idle_backoff / active_hours / gate 上界；Python watchdog、session 收包自检、TcpTransport 读超时全部改用策略上界，避免高级节律被基础 sleep 阈值误杀。
+  - H2：Python/C# mesh 候选自过滤改为 `(host∈本机地址, port==relay_port)` 才视为自身，同端口不同主机可正常成为父节点；UDP 应答同端口不再误丢。
+  - H3：`BuildSpec` 接收并保存 `rhythm`（同步顶层 sleep/jitter）；Linux/C# builder 透传；C# `Cfg.RhythmJson` 在 InitRuntime 解析为初始节律策略。
+  - H4：`linux_builder._zipapp` 补入 `yitian/common/config.py`，正式 Linux 包 F9 relay_parents 不再 ImportError。
+  - H5：F9 Python 修复：`restore_cfg` 启动恢复 endpoints/relay_parents；rhythm 的 sleep/jitter 不再被旧值覆盖；rhythm 部分更新按块合并保留原策略；endpoints 全非法严格 rejected；endpoints 热更新先回执再关闭 transport 并触发外层重连（beacon 同样退出旧轮询）。
+  - H6：Python 端点连接失败改为 0.5–1.5s 短抖动快速切下一个，不等待长 backoff；HTTP 非 200 显式抛 ConnectionError，DNS/HTTP 失败会退出旧 transport 重选。
+  - M1：更新默认基址 `https_port>0` 时使用 `https://`。
+  - M2：Python systemd 更新通过目标目录 `.yj_updated_from` 标记让新进程 REGISTER 带 updated_from，服务端可闭环 done。
+  - M4：C# Xfer get 成功/终止清理 `_xfers`，不再永久泄漏。
+  - M5：F8 桌面按当前选中 monitor 的 Bounds 归一化鼠标坐标，多屏不偏。
+  - M6：C# 仅热更 relay_parents 时保留 `_statePatch["endpoints"]` 已有端点。
+  - M7：C# 终端 stdin 改为异步队列 + 独立 writer 线程，读线程不再被满管道卡死，关闭清理唤醒 writer。
+  - M8：Python relay_info 上报真实 load；移除启动同步 collect，发现统一走后台 serve_forever，避免与常驻发现抢 UDP 端口；F9 relay_parents 刷新保留已发现候选。
+  - L1/L2/L3：C# sleep jitter 收敛到 90；FromRawList 缺 port 拒绝不再默认 1；profile 加入 Python/C# help 与 console 命令面板。
+  - `/api/v2/commands` 改读 `executor.py` 与 `YjExecutorCore.cs`，命令自省恢复（CS 95 / PY 28 / 合并 97，含 profile）。
+  - 接入：控制台构建表单新增 endpoints/rhythm/mesh 高级 JSON 与 C# auto_ops_level（safe/full/adaptive）；CLI `gen` 新增 --endpoints/--rhythm/--mesh/--evasion/--auto-ops/--auto-ops-level，新增 `update`、`profile` 子命令；`_tri_check` 补入审计缺失的 18 个关键文件。新增 `tests/test_audit_fixes.py`。当前 46 套件。
+  - 仍未处理：F7 Phase2（用户放弃）、Android 真机构建验证、F6 真实中间父退出后的自动换父回归、F11 无限 token CPU 滥用治理、F4/F5/F7/F10 按用户决定放弃/暂缓。
+
 ## 1.3.2
 
 - **F6 收尾：C#/Python UDP 发现与断链看门狗**：C# `YjConfig` 内嵌 discovery port/interval/timeout；`YjMesh` 新增常驻 UDP 发现线程：HKDF(`yitian-relay-v1`)+HMAC `probe` 8 字节 tag，广播 `YJR1+tag+nonce`，作为父节点回 `YJA1+tag+nonce+port/load/max_children`，收集应答按 host/port 去重后动态刷新 EndpointPool（保留静态/F9 运行时候选）。Python `MeshDiscovery.serve_forever` 常驻 responder/prober，`start_discovery(agent)` 在 Agent 初始化时后台启动，新候选实时刷新端点池。新增 `implant/watchdog.py`：会话读线程入站静默超过 `max(12, sleep*4+5)` 秒时主动 shutdown+close transport 触发候选父重选；TcpTransport.close 增加 shutdown 解除阻塞 recv。`tests/test_mesh.py` 新增 Python/C# UDP responder 真实收包应答验证。说明：真实杀死中间父后的端到端自动换父在 Windows 本地回归仍会停留在旧 relay 会话（看门狗/平台 socket 行为未完全闭环），目前仍只验证候选池故障调度，不宣称该回归通过。

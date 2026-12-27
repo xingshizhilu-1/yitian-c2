@@ -27,6 +27,27 @@ def _status(agent, uid, stage, err=""):
                        "stage": stage, "err": err or ""})
 
 
+def updated_from_marker():
+    """系统d 重启路径：从目标目录标记读取 updated_from；普通路径优先环境变量。"""
+    uid = os.environ.get("YJ_UPDATED_FROM", "")
+    if uid:
+        return uid
+    try:
+        target = ops.update_target()
+        p = os.path.join(os.path.dirname(target), ".yj_updated_from")
+        if os.path.isfile(p):
+            with open(p, "r", encoding="utf-8") as fh:
+                uid = fh.read().strip()
+            try:
+                os.remove(p)
+            except Exception:
+                pass
+            return uid
+    except Exception:
+        pass
+    return ""
+
+
 def _sign_text(m):
     try:
         size = int(m.get("size", 0))
@@ -176,6 +197,11 @@ def _apply(agent, uid, tmp):
         pass
     _release_lock()
     if _systemd_parent():
+        try:
+            with open(os.path.join(os.path.dirname(target), ".yj_updated_from"), "w", encoding="utf-8") as fh:
+                fh.write(uid)
+        except Exception:
+            pass
         os._exit(1)
     try:
         _spawn_new(target, uid)

@@ -22,6 +22,7 @@ namespace Yj
             public int MaxWidth = 1280;
             public int Monitor = 0;
             public bool Input = true;
+            public Rectangle Capture = new Rectangle(0, 0, 1, 1);
             public volatile bool Running = true;
             public readonly AutoResetEvent Wake = new AutoResetEvent(false);
             public Thread Worker;
@@ -108,6 +109,7 @@ namespace Yj
                     Rectangle b = vr;
                     if (d.Monitor >= 0 && screens.Length > 0)
                         b = screens[Math.Min(d.Monitor, screens.Length - 1)].Bounds;
+                    d.Capture = b;
                     int sw = Math.Max(1, b.Width), sh = Math.Max(1, b.Height);
                     int dw = Math.Min(sw, d.MaxWidth);
                     int dh = Math.Max(1, (int)Math.Round(sh * (dw / (double)sw)));
@@ -206,7 +208,7 @@ namespace Yj
             else if (act == "input" && d.Input)
             {
                 object ev;
-                if (body.TryGetValue("events", out ev)) DeskInject.Apply(ev as System.Collections.IList);
+                if (body.TryGetValue("events", out ev)) DeskInject.Apply(ev as System.Collections.IList, d.Capture);
             }
             else if (body.ContainsKey("close"))
             {
@@ -278,10 +280,9 @@ namespace Yj
             }
         }
 
-        static void MoveNormalized(double x, double y)
+        static void MoveNormalized(double x, double y, int vx, int vy, int vw, int vh)
         {
-            int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77);
-            int vw = Math.Max(1, GetSystemMetrics(78)), vh = Math.Max(1, GetSystemMetrics(79));
+            vw = Math.Max(1, vw); vh = Math.Max(1, vh);
             int sx = vx + (int)Math.Round(x * vw), sy = vy + (int)Math.Round(y * vh);
             SetCursorPos(sx, sy);
             int nx = (int)Math.Round((sx - vx) * 65535.0 / Math.Max(1, vw - 1));
@@ -302,18 +303,19 @@ namespace Yj
             foreach (object m in list) { ushort vk = ModVk(Convert.ToString(m)); if (vk != 0) Key(vk, down); }
         }
 
-        public static void Apply(System.Collections.IList events)
+        public static void Apply(System.Collections.IList events, Rectangle capture)
         {
             if (events == null) return;
+            int vx = capture.X, vy = capture.Y, vw = capture.Width, vh = capture.Height;
             foreach (object item in events)
             {
                 var e = item as Dictionary<string, object>;
                 if (e == null) continue;
                 string type = Convert.ToString(e.ContainsKey("type") ? e["type"] : "");
-                if (type == "mouse_move") MoveNormalized(D(e, "x", 0), D(e, "y", 0));
+                if (type == "mouse_move") MoveNormalized(D(e, "x", 0), D(e, "y", 0), vx, vy, vw, vh);
                 else if (type == "mouse_click")
                 {
-                    MoveNormalized(D(e, "x", 0), D(e, "y", 0));
+                    MoveNormalized(D(e, "x", 0), D(e, "y", 0), vx, vy, vw, vh);
                     string btn = Convert.ToString(e.ContainsKey("button") ? e["button"] : "left");
                     uint dn = btn == "right" ? RIGHTDOWN : (btn == "middle" ? MIDDLEDOWN : LEFTDOWN);
                     uint up = btn == "right" ? RIGHTUP : (btn == "middle" ? MIDDLEUP : LEFTUP);
@@ -329,7 +331,7 @@ namespace Yj
                 }
                 else if (type == "mouse_wheel")
                 {
-                    MoveNormalized(D(e, "x", 0), D(e, "y", 0));
+                    MoveNormalized(D(e, "x", 0), D(e, "y", 0), vx, vy, vw, vh);
                     Mouse(WHEEL, 0, 0, unchecked((uint)(int)D(e, "delta", -120)));
                 }
                 else if (type == "key")
