@@ -64,7 +64,7 @@ public class YjDeskInputFixture : Form {
         tb.TextChanged += delegate { try { File.WriteAllText(outPath, tb.Text); } catch (Exception) { } };
         Controls.Add(tb);
         Shown += delegate { Activate(); tb.Focus(); };
-        var timer = new System.Windows.Forms.Timer(); timer.Interval = 15000;
+        var timer = new System.Windows.Forms.Timer(); timer.Interval = 20000;
         timer.Tick += delegate { Close(); }; timer.Start();
     }
     [STAThread] public static void Main(string[] args) { Application.Run(new YjDeskInputFixture(args[0])); }
@@ -128,10 +128,20 @@ try:
     chk("发送 Unicode 文本输入请求", st == 200)
     got = wait_for(lambda: open(out, encoding="utf-8").read() if os.path.isfile(out) and open(out, encoding="utf-8").read() else None, 8, 0.1)
     chk("SendInput Unicode 文本真实注入测试窗口", got == "你好abc", got)
+    st, r = jreq("POST", "/api/desk/input", {"stream": stream, "events": [{"type": "key_press", "vk": 66, "mods": []}]})
+    got_b = wait_for(lambda: open(out, encoding="utf-8").read() if os.path.isfile(out) and open(out, encoding="utf-8").read().endswith("b") else None, 5, 0.1)
+    chk("虚拟键 key_press(VK_B) 注入", got_b == "你好abcb", repr(got_b))
+    st, r = jreq("POST", "/api/desk/input", {"stream": stream, "events": [{"type": "key_press", "vk": 8, "mods": []}]})
+    got_bs = wait_for(lambda: open(out, encoding="utf-8").read() if os.path.isfile(out) and open(out, encoding="utf-8").read() == "你好abc" else None, 4, 0.1)
+    chk("虚拟键 Backspace 删除", got_bs == "你好abc", repr(got_bs))
+    st, r = jreq("POST", "/api/desk/input", {"stream": stream, "events": [
+        {"type": "key_press", "vk": 66, "mods": ["shift"]}]})
+    got_sel = wait_for(lambda: open(out, encoding="utf-8").read() if os.path.isfile(out) and open(out, encoding="utf-8").read() == "你好abcB" else None, 5, 0.1)
+    chk("组合键 Shift+B 产生大写 B", got_sel == "你好abcB", repr(got_sel))
     st, r = jreq("POST", "/api/desk/input", {"stream": stream, "events": [{"type": "text", "text": "X"}]})
     chk("发送后续 Unicode 文本", st == 200)
     got2 = wait_for(lambda: open(out, encoding="utf-8").read() if os.path.isfile(out) and open(out, encoding="utf-8").read().endswith("X") else None, 6, 0.1)
-    chk("连续 Unicode 文本注入正常", got2 == "你好abcX", repr(got2))
+    chk("组合键后 Unicode 文本仍正常", got2 == "你好abcBX", repr(got2))
     st, r = jreq("POST", "/api/desk/input", {"stream": stream, "events": [
         {"type": "mouse_move", "x": 0.25, "y": 0.25},
         {"type": "mouse_wheel", "delta": 120, "x": 0.25, "y": 0.25}]})

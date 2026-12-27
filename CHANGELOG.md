@@ -5,6 +5,15 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.6
+
+- **F8 组合键注入加固 + 传输/运维/PTY 控制台 UI 优化**：
+  - C# `YjDesk.Key` 改用 `keybd_event` 并给按键 down/up 8ms 间隔、Unicode 每字符 2ms，修饰键使用 Left Ctrl/Alt/Shift 虚拟键；`tests/test_desk_input.py` 真实验证 Unicode 文本、普通虚拟键 `VK_B`、Backspace、组合键 `Shift+B` 产生大写 B、组合键后 Unicode 继续正常。
+  - 控制台「传输」页重做为双卡片 GET/PUT：独立字段、loot 文件下拉、gzip/raw、PUT 限速、进度条、实时百分比与 wire/raw 字节、状态/保存路径/错误，完成 GET 自动刷新 loot 文件列表。
+  - 「运维」页重做为卡片仪表：F1 热更新（payload/url/inband、update_id/stage/error 轮询）、F9 热配置读取/应用、F7 画像风险徽标/标签/系统/权限/安全产品/对抗计划/持久化建议结构化展示 + 原始 JSON 折叠。
+  - PTY 页面样式优化，新增连接状态徽标与等宽滚动屏。
+  - 新增 `console.css` 作用域样式，适配窄屏；`console-core.js` 接入 `opsTabChange`。
+
 ## 1.3.5
 
 - **CLI 新功能子命令补齐**：新增 `config <session> [--sleep N --jitter N] [--wake]`（F9 GET/PATCH/wake）、`xfer get|put <session> <remote> [local] [--enc]`（F5 轮询进度）、`term open|input|close|list|status`（F4 REST 操作）、`desk open|input|tune|close|status`（F8 REST 操作）；此前已有 `update`、`profile`、`gen --endpoints/--rhythm/--mesh/...`。至此控制台/CLI 的新功能接入缺口补齐。

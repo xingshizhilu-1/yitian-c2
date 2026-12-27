@@ -289,6 +289,7 @@ function switchTab(name) {
   else if (name === "pivot") loadPivot();
   else if (name === "stress") loadStress();
   if (typeof deskTabChange === "function") deskTabChange(name);
+  if (typeof opsTabChange === "function") opsTabChange(name);
 }
 
 /* -------------------------------------------------------------- 跳板 -- */

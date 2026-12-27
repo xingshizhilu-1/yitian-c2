@@ -264,14 +264,15 @@ namespace Yj
                 vk == 0x21 || vk == 0x22 || vk == 0x23 || vk == 0x24 ||
                 vk == 0x2D || vk == 0x2E || vk == 0x5B) f |= Extended;
             keybd_event((byte)vk, 0, f, UIntPtr.Zero);
+            Thread.Sleep(8);
         }
 
         static ushort ModVk(string m)
         {
             switch ((m ?? "").ToLowerInvariant())
             {
-                case "ctrl": return 0x11; case "alt": return 0x12;
-                case "shift": return 0x10; case "win": return 0x5B;
+                case "ctrl": return 0xA2; case "alt": return 0xA4;
+                case "shift": return 0xA0; case "win": return 0x5B;
                 default: return 0;
             }
         }
@@ -350,6 +351,7 @@ namespace Yj
                         inp[0].type = 1; inp[0].ki.wVk = 0; inp[0].ki.wScan = ch; inp[0].ki.dwFlags = Unicode;
                         inp[1].type = 1; inp[1].ki.wVk = 0; inp[1].ki.wScan = ch; inp[1].ki.dwFlags = Unicode | KEYUP;
                         SendInput(2, inp, Marshal.SizeOf(typeof(INPUT)));
+                        Thread.Sleep(2);
                     }
                 }
             }

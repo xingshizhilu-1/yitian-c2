@@ -133,34 +133,85 @@
 
     <!-- ---------- F4 PTY ---------- -->
     <div class="pane" id="p-pty">
-      <div class="bar" style="gap:6px;flex-wrap:wrap">
-        <select id="pty-shell"><option value="cmd">cmd</option><option value="powershell">PowerShell</option><option value="pwsh">pwsh</option><option value="bash">bash</option></select>
-        <button class="sm primary" id="pty-open">打开 PTY</button><button class="sm" id="pty-close">关闭</button>
+      <div class="ops-card">
+        <h3>交互式 PTY 终端 <span class="tag">F4</span></h3>
+        <p class="desc">真实 shell 进程流：输出通过 WebSocket 实时回传，输入经 <code>/api/term/input</code> Base64 发送。</p>
+        <div class="ops-actions">
+          <select id="pty-shell" style="width:150px"><option value="cmd">cmd</option><option value="powershell">PowerShell</option><option value="pwsh">pwsh</option><option value="bash">bash</option></select>
+          <button class="sm primary" id="pty-open">打开 PTY</button><button class="sm" id="pty-close">关闭</button>
+          <span class="ops-kv"><b id="pty-badge">未连接</b></span>
+        </div>
       </div>
-      <pre id="pty-out" style="height:360px;overflow:auto;background:#050b0b;border:1px solid #1d3030;padding:8px;white-space:pre-wrap"></pre>
-      <div class="bar"><input id="pty-input" placeholder="输入命令后 Enter（经 /api/term/input base64）" autocomplete="off"><button class="sm primary" id="pty-send">发送</button></div>
+      <pre id="pty-out" class="pty-screen"></pre>
+      <div class="bar"><input id="pty-input" placeholder="输入命令后 Enter（UTF-8 → Base64）" autocomplete="off"><button class="sm primary" id="pty-send">发送</button></div>
     </div>
     <!-- ---------- F5 xfer ---------- -->
     <div class="pane" id="p-xfer">
-      <div class="hint" style="padding:8px 2px">GET 下载目标文件到 loot；PUT 上传 loot 根目录中的文件到目标机。支持 gzip 逐块压缩、CRC32、ack 与连接级续传。</div>
-      <div class="row"><label>目标/远端路径</label><input id="xfer-rpath" placeholder="如 C:\\temp\\a.bin 或 /tmp/a.bin"></div>
-      <div class="row"><label>本地 loot 文件名 / 保存名</label><input id="xfer-lname" placeholder="GET 可填保存名；PUT 填 loot 根目录已有文件名"></div>
-      <div class="row"><label>压缩</label><select id="xfer-enc"><option value="gzip">gzip（不可压缩块自动 raw）</option><option value="raw">raw</option></select></div>
-      <div class="bar"><button class="sm primary" id="xfer-get-btn">GET 下载到 loot</button><button class="sm primary" id="xfer-put-btn">PUT 上传到目标</button></div>
-      <pre id="xfer-get-st" class="hint"></pre><pre id="xfer-put-st" class="hint"></pre>
+      <div class="ops-grid">
+        <div class="ops-card">
+          <h3>下载到 loot <span class="tag">GET</span></h3>
+          <p class="desc">分块读取目标机文件，逐块 CRC32 校验、gzip 压缩、服务端整文件 SHA-256 校验后落入 loot。</p>
+          <div class="ops-form">
+            <label>目标机路径</label><input id="xfer-get-path" placeholder="例如 C:\temp\report.txt 或 /tmp/a.bin">
+            <label>保存名（可选）</label><input id="xfer-get-name" placeholder="默认沿用远端文件名">
+            <label>传输编码</label><select id="xfer-get-enc"><option value="gzip">gzip（不可压缩块自动回退 raw）</option><option value="raw">raw</option></select>
+          </div>
+          <div class="ops-actions"><button class="primary" id="xfer-get-btn">开始下载</button><span class="ops-kv" id="xfer-get-kv"></span></div>
+          <div class="ops-progress"><i id="xfer-get-bar"></i></div>
+          <div class="ops-stat" id="xfer-get-st"></div>
+        </div>
+        <div class="ops-card">
+          <h3>上传到目标机 <span class="tag">PUT</span></h3>
+          <p class="desc">从服务端 loot 根目录读取文件，支持 gzip/raw 分块、限速与连接级断点续传，远端校验后原子重命名。</p>
+          <div class="ops-form">
+            <label>loot 文件名</label><input id="xfer-put-local" list="xfer-loot-list" placeholder="选择或输入 loot 根目录文件名">
+            <datalist id="xfer-loot-list"></datalist>
+            <label>目标落盘路径</label><input id="xfer-put-remote" placeholder="例如 C:\temp\payload.bin 或 /tmp/payload.bin">
+            <label>传输编码</label><select id="xfer-put-enc"><option value="gzip">gzip（不可压缩块自动回退 raw）</option><option value="raw">raw</option></select>
+            <label>限速 kbps（0=不限）</label><input id="xfer-put-rate" type="number" min="0" value="0">
+          </div>
+          <div class="ops-actions"><button class="primary" id="xfer-put-btn">开始上传</button><span class="ops-kv" id="xfer-put-kv"></span></div>
+          <div class="ops-progress"><i id="xfer-put-bar"></i></div>
+          <div class="ops-stat" id="xfer-put-st"></div>
+        </div>
+        <div class="ops-card wide">
+          <h3>传输说明</h3>
+          <div class="ops-frag">GET 落盘：loot/.xfer/&lt;id&gt;.part → SHA-256 校验 → 原子移入 loot；PUT 远端：&lt;目标&gt;.yjpart.&lt;id&gt; → 校验 → 原子重命名。失败或取消会清理临时文件。</div>
+          <div class="ops-kv"><span>默认分块 <b>64 KiB</b></span><span>校验 <b>CRC32 / SHA-256</b></span><span>适用 <b>TCP / relay</b> 会话</span></div>
+        </div>
+      </div>
     </div>
     <!-- ---------- F1/F7/F9 Ops ---------- -->
     <div class="pane" id="p-ops">
-      <div class="hint" style="padding:6px 2px">F1 热更新</div>
-      <div class="row"><label>payload_name</label><input id="ops-payload" placeholder="payloads 目录中的新包文件名，如 yj_v2.exe"></div>
-      <div class="row"><label>url_base（可空）</label><input id="ops-url" placeholder="OOB 可留空使用服务端默认；inband 无需填写"></div>
-      <label class="chk"><input type="checkbox" id="ops-inband"> inband update_chunk（走当前 C2 通道）</label>
-      <div class="bar"><button class="sm primary" id="ops-upd-btn">下发更新</button></div><pre id="ops-upd-st" class="hint"></pre>
-      <div class="hint" style="padding:6px 2px">F9 热配置 / F7 环境画像</div>
-      <div class="row"><label>sleep</label><input id="ops-sleep" type="number" value="5"><label>jitter</label><input id="ops-jitter" type="number" value="20"></div>
-      <div class="bar"><button class="sm" id="ops-cfg-load">读取配置</button><button class="sm primary" id="ops-cfg-apply">应用配置</button><button class="sm" id="ops-profile-btn">查看画像/建议</button></div>
-      <pre id="ops-cfg-st" class="hint" style="max-height:120px;overflow:auto"></pre>
-      <pre id="ops-profile-out" class="hint" style="max-height:180px;overflow:auto"></pre>
+      <div class="ops-grid">
+        <div class="ops-card">
+          <h3>载荷热更新 <span class="tag">F1</span></h3>
+          <p class="desc">向在线 C# / Python 载荷下发新构建包；同 build 身份替换后自动重启并以同一会话重新上线。</p>
+          <div class="ops-form">
+            <label>payload_name</label><input id="ops-payload" placeholder="payloads 目录中的新包文件名，如 yj_v2.exe">
+            <label>url_base（可空）</label><input id="ops-url" placeholder="OOB 留空用服务端默认；inband 无需填写">
+          </div>
+          <label class="ops-toggle"><input type="checkbox" id="ops-inband"> inband update_chunk（走当前 C2 通道，不依赖 HTTP 下载）</label>
+          <div class="ops-actions"><button class="primary" id="ops-upd-btn">下发更新</button><span class="ops-kv" id="ops-upd-kv"></span></div>
+          <div class="ops-stat" id="ops-upd-st"></div>
+        </div>
+        <div class="ops-card">
+          <h3>运行时热配置 <span class="tag">F9</span></h3>
+          <p class="desc">在线调整 sleep / jitter，经 MSG_CONTROL 下发并持久化到载荷 HMAC 状态文件；重复 seq 幂等。</p>
+          <div class="ops-form">
+            <label>sleep（秒）</label><input id="ops-sleep" type="number" min="1" max="86400" value="5">
+            <label>jitter（%）</label><input id="ops-jitter" type="number" min="0" max="90" value="20">
+          </div>
+          <div class="ops-actions"><button class="sm" id="ops-cfg-load">读取当前配置</button><button class="sm primary" id="ops-cfg-apply">应用热配置</button></div>
+          <div class="ops-stat" id="ops-cfg-st"></div>
+        </div>
+        <div class="ops-card wide">
+          <h3>环境画像与对抗建议 <span class="tag">F7</span></h3>
+          <p class="desc">查看载荷上报的 OS / 权限 / 域 / 安全产品 / VM / 调试器 / 硬件画像，以及服务端规则引擎给出的风险等级、ops_plan 与持久化建议。</p>
+          <div class="ops-actions"><button class="primary" id="ops-profile-btn">读取画像与建议</button><span class="ops-kv" id="ops-profile-kv"></span></div>
+          <div id="ops-profile-out" class="ops-stat"></div>
+        </div>
+      </div>
     </div>
 
     <!-- ---------- 文件 ---------- -->
