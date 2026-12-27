@@ -242,6 +242,7 @@ namespace Yj
         static extern uint SendInput(uint n, INPUT[] inputs, int size);
         [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
+        [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
 
         const uint MOVE = 0x0001, ABS = 0x8000, LEFTDOWN = 0x0002, LEFTUP = 0x0004;
@@ -258,16 +259,11 @@ namespace Yj
 
         static void Key(ushort vk, bool down)
         {
-            var inp = new INPUT[1];
-            inp[0].type = 1; inp[0].ki.wVk = vk;
-            uint sc = MapVirtualKey(vk, 0);
-            inp[0].ki.wScan = (ushort)sc;
-            uint f = down ? 0 : KEYUP;
+            uint f = down ? 0u : KEYUP;
             if (vk == 0x25 || vk == 0x26 || vk == 0x27 || vk == 0x28 ||
                 vk == 0x21 || vk == 0x22 || vk == 0x23 || vk == 0x24 ||
                 vk == 0x2D || vk == 0x2E || vk == 0x5B) f |= Extended;
-            inp[0].ki.dwFlags = f;
-            SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+            keybd_event((byte)vk, 0, f, UIntPtr.Zero);
         }
 
         static ushort ModVk(string m)

@@ -177,6 +177,15 @@ try:
     st, cand = api_get("/api/sessions/%s/relay_candidates" % sa.id)
     chk("GET relay_candidates 返回同 build 可中继节点", st == 200 and any(
         c.get("session_id") == sa.id and c.get("relay_port") == RA for c in cand.get("candidates", [])), cand)
+    if sc:
+        pb.kill()
+        try:
+            pb.wait(timeout=3)
+        except Exception:
+            pass
+        s2 = wait_for(lambda: next((s for s in srv.registry.all() if s.alive and s.pid == pc.pid
+                                    and s.parent_id == sa.id), None), 30, 0.25)
+        chk("中间父 B 掉线后 C 自动切换候选父 A", bool(s2))
     # 父故障后端点池调度到第二候选（纯调度验证；真实断线检测由载荷心跳负责）。
     from yitian.implant.endpoints import EndpointPool
     pool = EndpointPool(augment_endpoints({"endpoints": [], "relay_port": 0,
