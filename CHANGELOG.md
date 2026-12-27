@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.5
+
+- **CLI 新功能子命令补齐**：新增 `config <session> [--sleep N --jitter N] [--wake]`（F9 GET/PATCH/wake）、`xfer get|put <session> <remote> [local] [--enc]`（F5 轮询进度）、`term open|input|close|list|status`（F4 REST 操作）、`desk open|input|tune|close|status`（F8 REST 操作）；此前已有 `update`、`profile`、`gen --endpoints/--rhythm/--mesh/...`。至此控制台/CLI 的新功能接入缺口补齐。
+
 ## 1.3.4
 
 - **剩余审计项收尾**：

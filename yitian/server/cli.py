@@ -3,7 +3,7 @@
 from .cli_common import *  # noqa: F401,F403
 from .cli_common import _mask_secret  # noqa: F401
 from .cli_commands import (cmd_gen, cmd_bait, delivery_kinds, cmd_deliver, cmd_packs, cmd_extend, cmd_sessions, cmd_task, _wait_task, cmd_result, ApiBridge, _mk_server, _require_session, cmd_pull, cmd_push, cmd_grab, cmd_collect, cmd_loot, _human, cmd_watch, cmd_console)  # noqa: F401
-from .cli_extra import cmd_update, cmd_profile  # noqa: E402,F401
+from .cli_extra import cmd_update, cmd_profile, cmd_config, cmd_xfer, cmd_term, cmd_desk  # noqa: E402,F401
 
 
 def cmd_serve(args):
@@ -297,6 +297,39 @@ def main(argv=None):
     pf2 = sub.add_parser("profile", help="F7 查询会话环境画像与对抗建议")
     pf2.add_argument("session")
     pf2.set_defaults(func=cmd_profile)
+
+    cfp = sub.add_parser("config", help="F9 查询/热更新会话 sleep/jitter 或 wake")
+    cfp.add_argument("session")
+    cfp.add_argument("--sleep", type=int, default=None)
+    cfp.add_argument("--jitter", type=int, default=None)
+    cfp.add_argument("--wake", action="store_true")
+    cfp.set_defaults(func=cmd_config)
+
+    xp = sub.add_parser("xfer", help="F5 分块 gzip 传输")
+    xp.add_argument("direction", choices=["get", "put"])
+    xp.add_argument("session")
+    xp.add_argument("remote")
+    xp.add_argument("local", nargs="?", default="")
+    xp.add_argument("--enc", choices=["gzip", "raw"], default="gzip")
+    xp.add_argument("-t", "--timeout", type=int, default=300)
+    xp.set_defaults(func=cmd_xfer)
+
+    tp = sub.add_parser("term", help="F4 PTY 终端 REST 操作")
+    tp.add_argument("action", choices=["open", "input", "close", "list", "status"])
+    tp.add_argument("session", nargs="?", default="")
+    tp.add_argument("--shell", default="cmd")
+    tp.add_argument("--data", default="")
+    tp.set_defaults(func=cmd_term)
+
+    dkp = sub.add_parser("desk", help="F8 实时桌面 API 操作")
+    dkp.add_argument("action", choices=["open", "input", "tune", "close", "status"])
+    dkp.add_argument("session", nargs="?", default="")
+    dkp.add_argument("--fps", type=float, default=2)
+    dkp.add_argument("--quality", type=int, default=60)
+    dkp.add_argument("--width", type=int, default=1280)
+    dkp.add_argument("--input", action="store_true", default=True)
+    dkp.add_argument("--events", default="[]")
+    dkp.set_defaults(func=cmd_desk)
 
     pp = sub.add_parser("packs", help="列出可下发的运行时能力包")
     pp.set_defaults(func=cmd_packs)
