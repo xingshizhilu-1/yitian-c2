@@ -7,6 +7,14 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.4.3
+
+- **Android 开机/定时拉起链路加固**：
+  - 新增 `Agent.Wake` 广播接收器 + 单次 `AlarmManager` 唤醒（允许精确闹钟时用 `setExactAndAllowWhileIdle`，否则 `setAndAllowWhileIdle`），每次触发自动重排 15 分钟后的下一次唤醒并拉起前台服务。
+  - 新增 `Agent.GateJob` (`JobService`)，以 `periodic 15min + setPersisted(true) + NETWORK_TYPE_ANY` 注册，系统重启后自动恢复；作为 BOOT_COMPLETED 被厂商拦截时的第二梯队。
+  - `Agent.Boot` 处理 `BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED / USER_PRESENT` 时同时重排 Alarm 与 JobScheduler 并拉起服务；`Main`/`Svc` 启动时也会自动布置持久化，不必依赖操作员先发 `persist`。
+  - `persist` 返回 Alarm/JobScheduler/电池优化白名单状态；Manifest 增加 `FOREGROUND_SERVICE_DATA_SYNC`、`SCHEDULE_EXACT_ALARM`、`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`。拉起服务前短暂持有 `PARTIAL_WAKE_LOCK` 15 秒。
+
 ## 1.4.2
 
 - **修复 F1 热更新默认下载地址**：`UpdateManager._default_base()` 优先使用配置 `public_url` / `update_url_base`；`deploy_srv.py` 部署时把 `https://<YJ_DOMAIN>` 写入 `public_url`。此前生产 `https_port=0` 时默认拼出 `http://payload.x5m.pro:18080`（HTTP 传输监听器，不提供 `/u/` 票据），导致不带 `url_base` 的更新直接下载失败；现在默认走 Caddy 公网 HTTPS 入口。

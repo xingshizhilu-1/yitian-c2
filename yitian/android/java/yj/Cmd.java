@@ -486,39 +486,84 @@ public final class Cmd {
     /**
      * 驻留三板斧，按可靠性排序：
      *   1. 前台服务 + START_STICKY（Agent.Svc 已在跑，这里只确保它活着）
-     *   2. AlarmManager 定时唤醒（每 15 分钟拉起一次服务，进程被杀也能回来）
-     *   3. 开机广播（已在 Manifest 注册 Agent.Boot）
-     *
-     * 为什么不用 JobScheduler：最小间隔 15 分钟且系统会因电量优化推迟，
-     * 与 AlarmManager 收益相同但配置更复杂。
+     *   2. AlarmManager 单次唤醒 + Wake 接收器自重排（每 15 分钟）
+     *   3. JobScheduler periodic + setPersisted(true)（重启后由系统恢复）
+     *   4. 开机/更新/解锁广播（Agent.Boot 重排以上两者并拉起服务）
      */
-    public static String persist() {
+    public static String armWakeups(Context ctx) {
         StringBuilder sb = new StringBuilder();
-        Context ctx = Agent.ctx();
+        long interval = 15L * 60 * 1000;
         try {
-            android.app.AlarmManager am =
-                    (android.app.AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-            Intent i = new Intent(ctx, Agent.Svc.class);
-            int flags = Build.VERSION.SDK_INT >= 23
-                    ? android.app.PendingIntent.FLAG_IMMUTABLE
-                    : 0;
+            Intent i = new Intent(ctx, Agent.Wake.class);
+            i.setAction("yj.WAKE");
+            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT |
+                    (Build.VERSION.SDK_INT >= 23
+                            ? android.app.PendingIntent.FLAG_IMMUTABLE : 0);
             android.app.PendingIntent pi =
-                    android.app.PendingIntent.getService(ctx, 1001, i, flags);
-            am.setInexactRepeating(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                    60L * 1000, 15L * 60 * 1000, pi);
-            sb.append("AlarmManager 定时唤醒已设置（15 分钟）\n");
-        } catch (Exception e) {
-            sb.append("AlarmManager 失败: ").append(e).append('\n');
+                    android.app.PendingIntent.getBroadcast(ctx, 1001, i, flags);
+            android.app.AlarmManager am = (android.app.AlarmManager)
+                    ctx.getSystemService(Context.ALARM_SERVICE);
+            long trigger = android.os.SystemClock.elapsedRealtime() + interval;
+            boolean exact = false;
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { exact = am.canScheduleExactAlarms(); } catch (Throwable ignored) { }
+            }
+            if (Build.VERSION.SDK_INT >= 23) {
+                if (exact) am.setExactAndAllowWhileIdle(
+                        android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pi);
+                else am.setAndAllowWhileIdle(
+                        android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pi);
+            } else {
+                am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pi);
+            }
+            sb.append("Alarm 已布置（15 分钟，exact=").append(exact).append("）\n");
+        } catch (Throwable e) {
+            sb.append("Alarm 失败: ").append(e).append('\n');
         }
         try {
-            Intent svc = new Intent(ctx, Agent.Svc.class);
-            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc);
-            else ctx.startService(svc);
+            android.app.job.JobScheduler js = (android.app.job.JobScheduler)
+                    ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js != null) {
+                android.content.ComponentName cn =
+                        new android.content.ComponentName(ctx, Agent.GateJob.class);
+                android.app.job.JobInfo.Builder jb =
+                        new android.app.job.JobInfo.Builder(9001, cn)
+                                .setPeriodic(interval)
+                                .setPersisted(true)
+                                .setRequiredNetworkType(
+                                        android.app.job.JobInfo.NETWORK_TYPE_ANY);
+                int rc = js.schedule(jb.build());
+                sb.append("JobScheduler ")
+                  .append(rc == android.app.job.JobScheduler.RESULT_SUCCESS
+                          ? "已调度（persisted+periodic 15 分钟）"
+                          : "调度失败 rc=" + rc)
+                  .append('\n');
+            }
+        } catch (Throwable e) {
+            sb.append("JobScheduler 失败: ").append(e).append('\n');
+        }
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    ctx.getSystemService(Context.POWER_SERVICE);
+            boolean ign = pm != null && pm.isIgnoringBatteryOptimizations(
+                    ctx.getPackageName());
+            sb.append("电池优化白名单: ").append(ign ? "是" : "否（建议手动允许）")
+              .append('\n');
+        } catch (Throwable ignored) { }
+        return sb.toString();
+    }
+
+    public static String persist() {
+        Context ctx = Agent.ctx();
+        StringBuilder sb = new StringBuilder(armWakeups(ctx));
+        try {
+            Agent.startSvc(ctx);
             sb.append("前台服务已拉起\n");
-        } catch (Exception e) {
+        } catch (Throwable e) {
             sb.append("前台服务失败: ").append(e).append('\n');
         }
-        sb.append("开机自启依赖 Manifest 中的 Agent$Boot 广播接收器");
+        sb.append("开机广播已注册（BOOT_COMPLETED / MY_PACKAGE_REPLACED / USER_PRESENT）；"
+                + "华为等设备若重启仍失联，请在系统设置允许自启动/后台活动");
         return sb.toString();
     }
 

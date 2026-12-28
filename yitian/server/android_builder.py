@@ -79,17 +79,17 @@ _JAVA_GLOBS = [
 ]
 
 MANIFEST_TMPL = '''<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="%(pkg)s"
-    android:versionCode="%(ver_code)d"
-    android:versionName="%(ver_name)s">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%(pkg)s" android:versionCode="%(ver_code)d" android:versionName="%(ver_name)s">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -99,37 +99,29 @@ MANIFEST_TMPL = '''<?xml version="1.0" encoding="utf-8"?>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <application
-        android:label="%(label)s"
-        android:allowBackup="false"
-        android:usesCleartextTraffic="true"
-        android:supportsRtl="true">
+    <application android:label="%(label)s" android:allowBackup="false" android:usesCleartextTraffic="true" android:supportsRtl="true">
 
-        <activity
-            android:name="yj.Agent$Main"
-            android:exported="true"
-            android:theme="@android:style/Theme.NoDisplay"
-            android:excludeFromRecents="true">
+        <activity android:name="yj.Agent$Main" android:exported="true" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <service
-            android:name="yj.Agent$Svc"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+        <service android:name="yj.Agent$Svc" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="yj.Agent$GateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <receiver
-            android:name="yj.Agent$Boot"
-            android:exported="true"
-            android:enabled="true">
+        <receiver android:name="yj.Agent$Boot" android:exported="true" android:enabled="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name="yj.Agent$Wake" android:exported="false">
+            <intent-filter>
+                <action android:name="yj.WAKE" />
             </intent-filter>
         </receiver>
         <receiver android:name="yj.UpdateReceiver" android:exported="false"><intent-filter><action android:name="yj.UPDATE_STATUS" /></intent-filter></receiver>
