@@ -111,7 +111,7 @@ namespace Yj
                 // 随后 Update 把最终值锁进 Rhythm 字段。
                 bool hasRhythm = applied.ContainsKey("rhythm");
                 Dictionary<string, object> block = hasRhythm
-                    ? (Dictionary<string, object>)applied["rhythm"] : _rhythmPolicy;
+                    ? MergePolicy(_rhythmPolicy, (Dictionary<string, object>)applied["rhythm"]) : _rhythmPolicy;
                 Rhythm tmp = new Rhythm(Sleep, Jitter, block);
                 Sleep = tmp.Sleep;
                 Jitter = tmp.Jitter;
@@ -145,6 +145,21 @@ namespace Yj
             var d = new Dictionary<string, object>();
             if (src != null) foreach (KeyValuePair<string, object> kv in src) d[kv.Key] = kv.Value;
             return d;
+        }
+
+        static Dictionary<string, object> MergePolicy(Dictionary<string, object> baseD, Dictionary<string, object> patch)
+        {
+            Dictionary<string, object> outD = CopyDict(baseD);
+            if (patch == null) return outD;
+            foreach (KeyValuePair<string, object> kv in patch)
+            {
+                Dictionary<string, object> pv = kv.Value as Dictionary<string, object>;
+                Dictionary<string, object> bv = outD.ContainsKey(kv.Key)
+                    ? outD[kv.Key] as Dictionary<string, object> : null;
+                if (pv != null && bv != null) outD[kv.Key] = MergePolicy(bv, pv);
+                else outD[kv.Key] = kv.Value;
+            }
+            return outD;
         }
 
         void RememberAppliedLocked(Dictionary<string, object> applied)

@@ -5,6 +5,19 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.7
+
+- **1.3.6 全面审计高优先级修复批次**：
+  - H6 Linux `.pyz` 补入 `yitian/implant/post.py`（正式包 loot 不再 ModuleNotFoundError），mkpayload 同步。
+  - H1 服务端 `TeamServer.send` 在 `sess.io_lock` 内完成 seal+send，避免并发线程密文序号与写 socket 顺序脱钩；v4 通道接收端增加未来序号窗口（legacy Python 保持仅回看，由发送端串行保证顺序）。
+  - H2 HTTP 未认证握手新建的 Session 先 `alive=False`，不占存活会话容量；首帧加密验证经 core.handle touch 后才 alive。
+  - H3 `Store.requeue_sent()`：REGISTER 时无条件把所有 SENT 未回结果任务退回待发（含 HTTP/DNS，快速重连不再卡死）；TCP/relay 立即补投，拉模式下次 POLL 取。
+  - H4 rekey 迁移 `tasks.session_id`（`Store.migrate_session`）与 relay 子会话 `parent_id`（`Registry.migrate_parent`）。
+  - H5 Python F9 组合 patch：rhythm 分支以当前 agent.sleep/jitter 补齐未在 rhythm 块中出现的值，`sleep:30,jitter:10,rhythm` 不再被旧 rhythm 值回滚；拆出 `_merge_rhythm_patch`。
+  - H7 C# TLS1.2 改用 `(SecurityProtocolType)3072`，兼容真实 .NET 4.0 引用集。
+  - H8 桌面鼠标：移除 SetCursorPos 后错误的 ABS MOVE（不再把多屏光标改写到主屏）；`mouse_button` 带 x/y 时先移动坐标；保留按所选 monitor Bounds 归一化。
+  - 本轮另修复 F6 真实父故障唤醒（watchdog set `_wake`）、F8 组合键 keybd_event 时序（Shift+B 真实验证）、F11 token bucket、控制台传输/运维/PTY UI、CLI 新子命令（v1.3.4–1.3.6 已发布）。
+
 ## 1.3.6
 
 - **F8 组合键注入加固 + 传输/运维/PTY 控制台 UI 优化**：

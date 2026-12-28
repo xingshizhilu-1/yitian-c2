@@ -400,6 +400,17 @@ class Store:
             c.commit()
             return cur.rowcount or 0
 
+    def requeue_sent(self, session_id):
+        """会话重新 REGISTER：该会话所有未回结果的 SENT 任务立即退回待发。"""
+        with self._lock:
+            c = self._conn(); cur = c.execute("UPDATE tasks SET status=0, sent=NULL WHERE session_id=? AND status=1", (session_id,))
+            c.commit(); return cur.rowcount or 0
+
+    def migrate_session(self, old_id, new_id):
+        """rekey：把旧会话 id 的排队/历史任务迁到新会话 id。"""
+        with self._lock:
+            c = self._conn(); c.execute("UPDATE tasks SET session_id=? WHERE session_id=?", (new_id, old_id)); c.commit()
+
     def append_output(self, tid, chunk: bytes):
         with self._lock:
             c = self._conn()

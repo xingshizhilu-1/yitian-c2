@@ -73,7 +73,7 @@ namespace Yj
                 {
                     ServicePointManager.ServerCertificateValidationCallback =
                         delegate { return true; };
-                    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
                     long have = File.Exists(temp) ? new FileInfo(temp).Length : 0;
                     if (have > size) { File.Delete(temp); have = 0; }
                     if (have == size && size > 0) return true;

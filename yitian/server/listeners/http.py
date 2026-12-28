@@ -221,6 +221,9 @@ class HttpListener:
                     while srv.registry.get(new_sid) is not None:
                         new_sid = uuid.uuid4().hex[:16]
                 sess = Session(new_sid)
+                # 未完成加密首帧验证前不占「存活会话」名额；首帧解密后
+                # core.handle → registry.touch 才置 alive=True。
+                sess.alive = False
                 sess.build_id = build_hex
                 sess.transport = "http"
                 sess.ip = ip
@@ -243,7 +246,6 @@ class HttpListener:
             sess.ip = ip
             if host_hex:
                 sess.host_uid = host_hex
-            sess.alive = True
             sess.last_seen = time.time() * 1000
             srv.store.log("info", sess.id, "HTTP 握手 %s" % ip)
             return 200, ack

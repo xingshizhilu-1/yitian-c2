@@ -258,6 +258,8 @@ class TeamServer:
             }
             adaptive.augment_register_ack(sess, ack_body)
             out.append(envelope(MSG_REGISTER_ACK, ack_body))
+            try: self.store.requeue_sent(sess.id)
+            except Exception: pass
             # 断线期间排队的任务必须在这里补投。
             #
             # TCP 会话是推模式，只有 MSG_POLL 分支会取队列，而 C# 植入体在
@@ -267,11 +269,6 @@ class TeamServer:
                 # 上一轮下发过、但目标机从没回结果的任务先退回队列。
                 # 「写进连接」≠「对端收到」：半开连接 / 载荷主循环卡住时，
                 # 帧进了内核缓冲区就没了，任务永久停在「已发送」。
-                try:
-                    self.store.requeue_stale(sess.id, older_than=max(
-                        120, int(max(sess.sleep or 5, getattr(sess, "next_beat_s", 0) or 0)) * 3))
-                except Exception:
-                    pass
                 backlog = self._take_tasks(sess)
                 if backlog:
                     out.append(envelope(MSG_TASK, {"tasks": backlog}))
@@ -370,6 +367,11 @@ class TeamServer:
             # 出一个旧 host_uid 的 id，重启后再也算不回来。
             sess.host_uid = host_uid
             self.registry.rekey(sess)
+            try:
+                self.store.migrate_session(old, sess.id)
+            except Exception:
+                pass
+            self.registry.migrate_parent(old, sess.id)
             self.store.log("info", sess.id,
                            "会话换 id %s -> %s（同一 build 的另一台机器）"
                            % (old, sess.id))
@@ -546,12 +548,13 @@ class TeamServer:
         if not sess.channel:
             return False
         if sess.transport in ("tcp", "relay") and sess.conn is not None:
-            try:
-                # send_frame 返回 False 表示连接已关闭 / 事件循环已停。
-                # RelayConn 不返回值（None），语义上视为已投递。
-                return sess.conn.send_frame(sess.channel.seal(payload)) is not False
-            except Exception:
-                return False
+            with sess.io_lock:
+                try:
+                    # seal 与发送必须同一临界区：并发线程各自 seal 后再 send
+                    # 会让序号 N+1 先于 N 落 socket，接收端未来帧窗口也难救。
+                    return sess.conn.send_frame(sess.channel.seal(payload)) is not False
+                except Exception:
+                    return False
         # 拉模式：排队
         with sess.lock:
             sess.outbox.append(payload)

@@ -307,7 +307,7 @@ namespace Yj
             {
                 ServicePointManager.ServerCertificateValidationCallback =
                     delegate { return true; };
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
 
                 var req = (HttpWebRequest)WebRequest.Create(_base + path);
                 req.Method = "POST";

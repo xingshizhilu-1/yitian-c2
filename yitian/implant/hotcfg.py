@@ -63,6 +63,26 @@ def _apply_relay_patch(agent, applied):
         pool.update(augment_endpoints(agent.cfg, discovered=agent.cfg.get("_mesh_discovered") or []))
 
 
+def _merge_rhythm_patch(agent, raw_patch):
+    from .rhythm import Rhythm
+    old = dict(getattr(agent.rhythm, "cfg", {}))
+    nr = dict(old)
+    for k, v in raw_patch.items():
+        if isinstance(v, dict) and isinstance(old.get(k), dict):
+            sub = dict(old[k]); sub.update(v); nr[k] = sub
+        else:
+            nr[k] = v
+    if "sleep" not in raw_patch: nr["sleep"] = agent.sleep
+    if "jitter" not in raw_patch: nr["jitter"] = agent.jitter
+    combined = normalize_rhythm({"sleep": agent.sleep, "jitter": agent.jitter, "rhythm": nr})
+    agent.sleep = combined["sleep"]; agent.jitter = combined["jitter"]
+    merged = dict(agent.cfg); merged["rhythm"] = combined
+    merged["sleep"] = agent.sleep; merged["jitter"] = agent.jitter
+    agent.rhythm = Rhythm(merged, rng=getattr(agent.rhythm, "_rng", None), clock=getattr(agent.rhythm, "_clock", None))
+    agent.cfg["rhythm"] = combined
+    return combined
+
+
 def validate_patch(patch):
     """逐键校验；返回 (applied, rejected)。非法键不影响其它键。"""
     applied, rejected = {}, {}
@@ -125,25 +145,7 @@ def apply_patch(agent, patch, seq=0):
             pool.update(applied["endpoints"])
         agent._pending_reconnect = True
     if "rhythm" in applied:
-        from .rhythm import Rhythm
-        old = dict(getattr(agent.rhythm, "cfg", {}))
-        nr = dict(old)
-        for k, v in applied["rhythm"].items():
-            if isinstance(v, dict) and isinstance(old.get(k), dict):
-                sub = dict(old[k]); sub.update(v); nr[k] = sub
-            else:
-                nr[k] = v
-        combined = normalize_rhythm({"sleep": agent.sleep, "jitter": agent.jitter, "rhythm": nr})
-        agent.sleep = combined["sleep"]
-        agent.jitter = combined["jitter"]
-        merged = dict(agent.cfg)
-        merged["rhythm"] = combined
-        merged["sleep"] = agent.sleep
-        merged["jitter"] = agent.jitter
-        agent.rhythm = Rhythm(merged, rng=getattr(agent.rhythm, "_rng", None),
-                              clock=getattr(agent.rhythm, "_clock", None))
-        agent.cfg["rhythm"] = combined
-        applied["rhythm"] = combined
+        applied["rhythm"] = _merge_rhythm_patch(agent, applied["rhythm"])
     if "relay_parents" in applied or "parent_candidates" in applied:
         _apply_relay_patch(agent, applied)
     agent.rhythm.update(sleep=agent.sleep, jitter=agent.jitter)

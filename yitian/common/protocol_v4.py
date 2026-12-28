@@ -199,6 +199,14 @@ class V4SecureChannel:
             if pt is not None:
                 self._mark_seen(cand)
                 return pt
+        for ahead in range(1, _gen.REORDER_WINDOW + 1):
+            cand = self.rx_seq + ahead
+            if self._already_seen(cand):
+                continue
+            pt = self._try_decrypt(cand, sealed, aad)
+            if pt is not None:
+                self._mark_seen(cand)
+                return pt
         raise _protocol_error("解密失败：密钥不匹配或重放")
 
     def _already_seen(self, seq):

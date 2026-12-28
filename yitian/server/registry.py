@@ -325,6 +325,13 @@ class Registry:
         self.publish("session_update", sess.info())
         return sess
 
+    def migrate_parent(self, old_id, new_id):
+        """rekey：relay 子会话的 parent_id 跟着父会话新 id 迁移。"""
+        with self._lock:
+            for s in self._sessions.values():
+                if s.parent_id == old_id:
+                    s.parent_id = new_id
+
     def remove(self, sid, reason="disconnect"):
         with self._lock:
             s = self._sessions.pop(sid, None)

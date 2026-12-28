@@ -282,9 +282,6 @@ namespace Yj
             vw = Math.Max(1, vw); vh = Math.Max(1, vh);
             int sx = vx + (int)Math.Round(x * vw), sy = vy + (int)Math.Round(y * vh);
             SetCursorPos(sx, sy);
-            int nx = (int)Math.Round((sx - vx) * 65535.0 / Math.Max(1, vw - 1));
-            int ny = (int)Math.Round((sy - vy) * 65535.0 / Math.Max(1, vh - 1));
-            Mouse(MOVE | ABS, nx, ny, 0);
         }
 
         static double D(Dictionary<string, object> e, string k, double def)
@@ -320,6 +317,8 @@ namespace Yj
                 }
                 else if (type == "mouse_button")
                 {
+                    if (e.ContainsKey("x") || e.ContainsKey("y"))
+                        MoveNormalized(D(e, "x", 0), D(e, "y", 0), vx, vy, vw, vh);
                     string btn = Convert.ToString(e.ContainsKey("button") ? e["button"] : "left");
                     bool down = !e.ContainsKey("down") || Convert.ToBoolean(e["down"]);
                     uint f = btn == "right" ? (down ? RIGHTDOWN : RIGHTUP) :
