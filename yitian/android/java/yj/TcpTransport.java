@@ -42,7 +42,9 @@ public final class TcpTransport implements Agent.Transport {
         sock = new Socket();
         sock.setTcpNoDelay(true);
         sock.connect(new InetSocketAddress(Cfg.HOST, Cfg.PORT), Cfg.CONNECT_TIMEOUT_MS);
-        sock.setSoTimeout(0);            // 0 = 无限等待，长连接必须有
+        // 读超时用于心跳看门狗：15 秒无数据交给 sessionLoop 发 PING，
+        // 40 秒仍无任何回包则断开重连，避免服务端重启后 socket 半开挂死。
+        sock.setSoTimeout(15000);
         in = sock.getInputStream();
         out = sock.getOutputStream();
 
@@ -84,7 +86,12 @@ public final class TcpTransport implements Agent.Transport {
     public Map<Object, Object> readEnvelope() throws Exception {
         while (pending.isEmpty()) {
             byte[] buf = new byte[65536];
-            int n = in.read(buf);
+            int n;
+            try {
+                n = in.read(buf);
+            } catch (java.net.SocketTimeoutException te) {
+                return null;   // 超时标记：由 sessionLoop 决定是否发 PING / 重连
+            }
             if (n <= 0) return null;
             byte[] chunk = new byte[n];
             System.arraycopy(buf, 0, chunk, 0, n);

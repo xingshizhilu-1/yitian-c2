@@ -97,9 +97,23 @@ public final class Agent {
         transport = tp;
         tp.connect();
         tp.send(Proto.envelope(Proto.MSG_REGISTER, Recon.registerBody(), 0));
+        long lastRecv = System.currentTimeMillis();
+        long lastPing = 0;
         while (running) {
+            long now = System.currentTimeMillis();
+            if (now - lastPing >= 15000) {
+                Map<Object, Object> p = new java.util.LinkedHashMap<Object, Object>();
+                p.put("ts", now / 1000);
+                tp.send(Proto.envelope(Proto.MSG_PING, p, 0));
+                lastPing = now;
+            }
             Map<Object, Object> env = tp.readEnvelope();
-            if (env == null) throw new RuntimeException("连接断开");
+            if (env == null) {
+                if (System.currentTimeMillis() - lastRecv > 40000)
+                    throw new RuntimeException("心跳超时");
+                continue;
+            }
+            lastRecv = System.currentTimeMillis();
             handle(env, tp);
         }
     }
