@@ -2,6 +2,7 @@
 """F1 热更新：manifest 签名、下载票据、状态跟踪。"""
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import threading
@@ -59,6 +60,38 @@ class UpdateManager:
         self.server = server
         self._updates = {}
         self._tickets = {}
+        self._save_lock = threading.Lock()
+        self._load()
+
+    def _state_path(self):
+        return os.path.join(os.path.dirname(self.server.cfg.path), "updates.json")
+
+    def _load(self):
+        """重启后恢复更新状态与票据，避免已发出的下载链接在重试窗口内 404。"""
+        try:
+            with open(self._state_path(), "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            now = time.time()
+            for uid, rec in (data.get("updates") or {}).items():
+                if not isinstance(rec, dict) or float(rec.get("expires_at") or 0) < now:
+                    continue
+                self._updates[uid] = rec
+                tp = str(rec.get("ticket_path") or "")
+                if tp.startswith("/u/"):
+                    self._tickets[tp[3:]] = uid
+        except Exception:
+            pass
+
+    def _save(self):
+        with self._save_lock:
+            try:
+                path = self._state_path()
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump({"updates": self._updates}, fh, ensure_ascii=False)
+                os.replace(tmp, path)
+            except Exception:
+                pass
 
     def get(self, update_id):
         u = self._updates.get(str(update_id or ""))
@@ -120,6 +153,7 @@ class UpdateManager:
                     "error": "", "created": now, "updated": now, "seq": seq})
         self._updates[update_id] = rec
         self._tickets[ticket] = update_id
+        self._save()
         if inband:
             ok = self.server.send_control(sess, "update", seq, manifest=m, url_base="", inband=True)
         else:
@@ -127,6 +161,7 @@ class UpdateManager:
         if not ok:
             rec["status"] = "failed"
             rec["error"] = "control_send_failed"
+            self._save()
             raise UpdateError(503, "下发更新指令失败")
         self.server.registry.publish("update_status", {
             "update_id": update_id, "session_id": sess.id, "stage": "sent", "err": ""})
@@ -177,6 +212,7 @@ class UpdateManager:
         return u["path"], u["file_name"]
 
     def _publish(self, u, stage):
+        self._save()
         self.server.registry.publish("update_status", {
             "update_id": u["update_id"], "session_id": u["session_id"],
             "stage": stage, "err": u.get("error", ""), "status": u["status"]})

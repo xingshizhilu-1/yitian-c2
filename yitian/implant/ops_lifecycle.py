@@ -272,7 +272,10 @@ def _u_cron(m, done, failed):
 
 
 def _u_systemd(m, done, failed):
-    _run(["systemctl", "--user", "disable", "--now", "dbus-broker-helper"])
+    # 只 disable 不 --now：hide 流程会先 unpersist 再 persist 新路径，
+    # --now 发 SIGTERM 给 MainPID（就是当前进程自己），来不及重装持久化。
+    # 停掉正在运行的旧实例由调用方/进程自身负责，不在这里自杀。
+    _run(["systemctl", "--user", "disable", "dbus-broker-helper"])
     try:
         os.remove(m.get("unit", ""))
         done.append("systemd")
@@ -379,4 +382,3 @@ def unpersist():
     if not done and not failed:
         return ["无痕迹"], []
     return (done or ["无成功项"]), failed
-

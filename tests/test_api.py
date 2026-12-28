@@ -192,7 +192,12 @@ except Exception as exc:
     print("[8] WS 异常: %s" % exc)
     fail.append("WS 异常")
 
-proc.kill()
+if os.name == "nt":
+    # C# 载荷会拉起看门狗子进程，只杀主进程会留下 api1.exe 锁住下次构建产物。
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                   capture_output=True)
+else:
+    proc.kill()
 
 
 def _shutdown():

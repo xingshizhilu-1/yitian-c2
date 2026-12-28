@@ -401,15 +401,10 @@ class Store:
             return cur.rowcount or 0
 
     def requeue_sent(self, session_id):
-        """会话重新 REGISTER：该会话所有未回结果的 SENT 任务立即退回待发。"""
-        with self._lock:
-            c = self._conn(); cur = c.execute("UPDATE tasks SET status=0, sent=NULL WHERE session_id=? AND status=1", (session_id,))
-            c.commit(); return cur.rowcount or 0
+        with self._lock: c = self._conn(); cur = c.execute("UPDATE tasks SET status=0, sent=NULL WHERE session_id=? AND status=1", (session_id,)); c.commit(); return cur.rowcount or 0
 
     def migrate_session(self, old_id, new_id):
-        """rekey：把旧会话 id 的排队/历史任务迁到新会话 id。"""
-        with self._lock:
-            c = self._conn(); c.execute("UPDATE tasks SET session_id=? WHERE session_id=?", (new_id, old_id)); c.commit()
+        with self._lock: c = self._conn(); c.execute("UPDATE tasks SET session_id=? WHERE session_id=?", (new_id, old_id)); c.commit()
 
     def append_output(self, tid, chunk: bytes):
         with self._lock:
@@ -449,6 +444,10 @@ class Store:
         r = self._conn().execute(
             "SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()
         return int(r[0]) if r is not None and r[0] is not None else None
+
+    def task_owner(self, tid):
+        r = self._conn().execute("SELECT session_id, status FROM tasks WHERE id=?", (tid,)).fetchone()
+        return (r[0], int(r[1] or 0)) if r is not None else (None, None)
 
     def count_tasks(self, session_id=None):
         """只数行数，不读 output。

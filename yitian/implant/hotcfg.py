@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """运行时热配置（F9）：校验 patch、应用到 Agent、本地持久化并生成 config_ack。"""
 import datetime
+import time
 
 from ..common.protocol import MSG_EVENT, envelope
 from .rhythm import normalize_rhythm
@@ -61,6 +62,26 @@ def _apply_relay_patch(agent, applied):
     pool = getattr(agent, "endpoint_pool", None)
     if pool is not None:
         pool.update(augment_endpoints(agent.cfg, discovered=agent.cfg.get("_mesh_discovered") or []))
+
+
+def _apply_kill_date(agent, kd):
+    agent.kill_date = kd
+    if kd and time.strftime("%Y-%m-%d") > kd:
+        agent.running = False
+        wake = getattr(agent, "_wake", None)
+        if wake is not None:
+            try: wake.set()
+            except Exception: pass
+
+
+def _apply_endpoints_patch(agent, eps):
+    from .mesh import augment_endpoints
+    agent.cfg["endpoints"] = eps
+    pool = getattr(agent, "endpoint_pool", None)
+    if pool is not None:
+        pool.update(augment_endpoints(agent.cfg,
+                                      discovered=agent.cfg.get("_mesh_discovered") or []))
+    agent._pending_reconnect = True
 
 
 def _merge_rhythm_patch(agent, raw_patch):
@@ -137,13 +158,9 @@ def apply_patch(agent, patch, seq=0):
     if "jitter" in applied:
         agent.jitter = applied["jitter"]
     if "kill_date" in applied:
-        agent.kill_date = applied["kill_date"]
+        _apply_kill_date(agent, applied["kill_date"])
     if "endpoints" in applied:
-        agent.cfg["endpoints"] = applied["endpoints"]
-        pool = getattr(agent, "endpoint_pool", None)
-        if pool is not None:
-            pool.update(applied["endpoints"])
-        agent._pending_reconnect = True
+        _apply_endpoints_patch(agent, applied["endpoints"])
     if "rhythm" in applied:
         applied["rhythm"] = _merge_rhythm_patch(agent, applied["rhythm"])
     if "relay_parents" in applied or "parent_candidates" in applied:

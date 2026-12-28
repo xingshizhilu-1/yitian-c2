@@ -300,7 +300,10 @@ namespace Yj
                         Log("ntpatch: " + pn);
                     }
                     catch (Exception ex) { Log("ntpatch 抛出: " + ex.GetType().Name); }
-                    if (ep.Mode == "session" && Tr is TcpTransport)
+                    // TCP 是全双工长连接：服务端只在 REGISTER/POLL 时下发，
+                    // 不存在「发一帧再等一帧」的 beacon 语义。beacon 配置落到
+                    // TCP 时也走 SessionLoop，否则永远收不到 REGISTER_ACK/任务。
+                    if (Tr is TcpTransport)
                         SessionLoop();
                     else
                         BeaconLoop();

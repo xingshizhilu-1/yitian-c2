@@ -98,10 +98,26 @@ namespace Yj
                 {
                     if (Cfg.Debug) { try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "yj_cs.log"), "update restart target: " + ex.Message + "\r\n"); } catch (Exception) { } }
                 }
+                // 新 target 已启动但拉起失败：用备份恢复旧版本，避免磁盘上
+                // 留下一个没有运行过的新文件让下次重启撞上。
+                try { if (File.Exists(target + ".yjbak")) File.Copy(target + ".yjbak", target, true); } catch (Exception) { }
             }
-            // 复制/拉起失败：以 target.new 继续运行并上报 updated_from，至少保持在线。
-            if (uid.Length > 0) UpdatedFrom = uid;
+            // 复制/拉起失败时绝不写 UpdatedFrom：否则服务端会按「新版本已上线」
+            // 标记 done，而磁盘 target 其实还是旧版；下次重启即回退。
             return false;
+        }
+
+        static void CleanupUpdateNew()
+        {
+            try
+            {
+                string p = Util.SelfPath() + ".new";
+                for (int i = 0; i < 10 && File.Exists(p); i++)
+                {
+                    try { File.Delete(p); } catch (Exception) { Thread.Sleep(200); }
+                }
+            }
+            catch (Exception) { }
         }
 
         /// <summary>
@@ -343,6 +359,12 @@ namespace Yj
         public static void Main(string[] args)
         {
             if (HandleUpdateArgs(args)) return;
+            if (UpdatedFrom.Length > 0)
+            {
+                var cu = new Thread(CleanupUpdateNew);
+                cu.IsBackground = true;
+                cu.Start();
+            }
             // 看门狗模式：/wd。由主进程跑起来之后自己拉起，只做一件事：
             // 盯着「本 build 是否还有活实例」，没有就把同一份文件重新拉起来。
             //

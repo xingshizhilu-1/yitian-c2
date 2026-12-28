@@ -30,6 +30,8 @@ import os
 import secrets
 import subprocess
 import tempfile
+import threading
+import functools
 
 from .. import __version__
 from .cs_toolchain import CSC_CANDIDATES, REFS_CANDIDATES, REFS_NEEDED, find_csc, find_refs  # noqa: F401
@@ -185,6 +187,20 @@ def _resolve_p256_pub(server, spec_dict, pub_override):
     return None
 
 
+_CS_BUILD_LOCK = threading.Lock()
+
+
+def _serial_build(fn):
+    @functools.wraps(fn)
+    def wrapped(*a, **kw):
+        # csc/加壳器共用同名的 out_path / out_path.pk；同名并发构建会互相
+        # 截断对方正在写的 PE。构建属于低频重操作，直接全局串行最稳。
+        with _CS_BUILD_LOCK:
+            return fn(*a, **kw)
+    return wrapped
+
+
+@_serial_build
 def build_cs(server, spec_dict, spec_obj=None):
     """编译一个 C# 植入体，返回与 linux_builder.build_linux 同构的结果字典。
 
@@ -406,13 +422,10 @@ def build_cs(server, spec_dict, spec_obj=None):
                                  keep_plain=bool(os.environ.get("YJ_KEEP_PLAIN")))
         except Exception as ex:
             pack_err = str(ex)
-            # 加壳失败时把内层 dll 直接改名为 exe 交出去：
-            # dll 加 /win32icon 和 .exe 后缀后仍可被双击运行（CLR 认 COR 头），
-            # 但为了不留一个行为诡异的产物，这里明确记录失败原因。
-            try:
-                os.replace(inner_path, out_path)
-            except Exception:
-                pass
+            # 加壳失败必须显式失败：把 /target:library 的 DLL 改名成 .exe
+            # 没有 native 入口 stub，Start-Process 会报「不是有效的 Win32 应用
+            # 程序」，不能把这种产物当成功交付。
+            raise RuntimeError("C# 加壳失败: %s" % pack_err)
         finally:
             try:
                 if os.path.exists(inner_path):

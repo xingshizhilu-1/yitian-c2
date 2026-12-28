@@ -340,7 +340,7 @@ class DnsTransport(Transport):
     def _fetch_pages(self, first_records):
         data, more = self._assemble(first_records, 0)
         page = 1
-        while more and page < 16:
+        while more and page < 64:
             recs = self._query_raw("%s.%02x.p.x.%s" % (self.sid, page, self.domain))
             if not recs:
                 break

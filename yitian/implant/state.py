@@ -32,7 +32,7 @@ def state_path(build_id_b64):
     cache = os.path.join(home, ".cache", "fontconfig")
     if os.path.isdir(cache):
         return os.path.join(cache, ".fc-cache-%s.state" % tag)
-    return os.path.join(home, ".yj_state.json")
+    return os.path.join(home, ".yj_state_%s.json" % tag)
 
 
 def _mac(key, obj):

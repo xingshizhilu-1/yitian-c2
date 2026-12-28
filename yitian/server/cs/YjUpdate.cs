@@ -233,6 +233,19 @@ namespace Yj
             bool last = false;
             object lv;
             if (body.TryGetValue("last", out lv)) try { last = Convert.ToBoolean(lv); } catch (Exception) { }
+            if (seq == 0 && st.NextSeq != 0)
+            {
+                // 服务端重新从 0 推同一 update_id：截断重下，而不是永久失败。
+                try { st.Fs.Seek(0, SeekOrigin.Begin); st.Fs.SetLength(0); }
+                catch (Exception ex)
+                {
+                    lock (_updateInbandLock) _updateInband.Remove(uid);
+                    try { st.Fs.Dispose(); } catch (Exception) { }
+                    UpdateStatus(uid, "failed", "inband reset: " + ex.Message);
+                    return;
+                }
+                st.NextSeq = 0;
+            }
             if (seq != st.NextSeq)
             {
                 lock (_updateInbandLock) _updateInband.Remove(uid);
@@ -251,6 +264,7 @@ namespace Yj
             {
                 lock (_updateInbandLock) _updateInband.Remove(uid);
                 try { st.Fs.Dispose(); } catch (Exception) { }
+                try { File.Delete(st.Temp); } catch (Exception) { }
                 UpdateStatus(uid, "failed", "inband write: " + ex.Message);
                 return;
             }

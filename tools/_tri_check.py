@@ -61,6 +61,7 @@ FILES = [
     "yitian/server/api/routes_update.py",
     "yitian/implant/transports.py",
     "yitian/implant/executor.py",
+    "yitian/implant/proc.py",
     "yitian/implant/identity.py",
     "yitian/implant/agent_core.py",
     "yitian/common/protocol_v4.py",

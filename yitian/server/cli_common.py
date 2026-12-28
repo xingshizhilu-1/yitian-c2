@@ -27,6 +27,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from ..common.config import Config, ConfigError, validate_config
@@ -65,6 +66,21 @@ class ApiClient:
         except urllib.error.URLError as e:
             raise SystemExit("[!] 无法连接 %s (%s)\n    先运行: python -m yitian.server.cli serve"
                              % (self.base, e.reason))
+
+    def download(self, path, dest, timeout=60):
+        """下载 API 返回的二进制（例如 /api/loot/<name>）到本机路径。"""
+        req = urllib.request.Request(self.base + path,
+                                     headers={"Authorization": "Bearer " + self.token})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                parent = os.path.dirname(os.path.abspath(dest))
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                with open(dest, "wb") as fh:
+                    shutil.copyfileobj(resp, fh, 1024 * 1024)
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", "replace")
+            raise SystemExit("[!] download %s -> %s: %s" % (path, e.code, raw))
 
 
 # ---------------------------------------------------------------------- serve --

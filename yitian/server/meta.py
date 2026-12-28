@@ -67,5 +67,6 @@ def update_register_meta(sess, body):
     meta = dict(getattr(sess, "meta", None) or {})
     meta.update(incoming)
     meta["caps"] = parse_caps(meta.get("caps"))
-    sess.meta = meta
+    # 内存中的 meta 与落库口径一致，避免畸形/超大 REGISTER 撑爆内存。
+    sess.meta = load_meta(dump_meta(meta))
     return meta

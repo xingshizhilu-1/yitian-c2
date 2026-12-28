@@ -298,10 +298,15 @@ def main(argv=None):
     pf2.add_argument("session")
     pf2.set_defaults(func=cmd_profile)
 
-    cfp = sub.add_parser("config", help="F9 查询/热更新会话 sleep/jitter 或 wake")
+    cfp = sub.add_parser("config", help="F9 查询/热更新会话配置（sleep/jitter/rhythm/endpoints/kill_date）或 wake")
     cfp.add_argument("session")
     cfp.add_argument("--sleep", type=int, default=None)
     cfp.add_argument("--jitter", type=int, default=None)
+    cfp.add_argument("--rhythm", default="", help="rhythm 策略 JSON")
+    cfp.add_argument("--endpoints", default="", help="端点列表 JSON")
+    cfp.add_argument("--relay-parents", dest="relay_parents", default="", help="候选父节点 JSON 列表")
+    cfp.add_argument("--kill-date", dest="kill_date", default=None, help="到期日期 YYYY-MM-DD，空串清除")
+    cfp.add_argument("--force-reconnect", action="store_true")
     cfp.add_argument("--wake", action="store_true")
     cfp.set_defaults(func=cmd_config)
 
@@ -315,15 +320,19 @@ def main(argv=None):
     xp.set_defaults(func=cmd_xfer)
 
     tp = sub.add_parser("term", help="F4 PTY 终端 REST 操作")
-    tp.add_argument("action", choices=["open", "input", "close", "list", "status"])
-    tp.add_argument("session", nargs="?", default="")
+    tp.add_argument("action", choices=["open", "input", "close", "list", "status"],
+                    help="open: 目标是会话 id；input/close/status: 目标是流 id；list: 可按会话 id 过滤")
+    tp.add_argument("session", nargs="?", default="", metavar="SESSION_OR_STREAM",
+                    help="open 传会话 id；input/close/status 传 /api/term/open 返回的流 id；list 传可选会话 id")
     tp.add_argument("--shell", default="cmd")
     tp.add_argument("--data", default="")
     tp.set_defaults(func=cmd_term)
 
     dkp = sub.add_parser("desk", help="F8 实时桌面 API 操作")
-    dkp.add_argument("action", choices=["open", "input", "tune", "close", "status"])
-    dkp.add_argument("session", nargs="?", default="")
+    dkp.add_argument("action", choices=["open", "input", "tune", "close", "status"],
+                     help="open: 目标是会话 id；input/tune/close/status: 目标是桌面流 id")
+    dkp.add_argument("session", nargs="?", default="", metavar="SESSION_OR_STREAM",
+                     help="open 传会话 id；其它动作传 /api/desk/open 返回的 stream id")
     dkp.add_argument("--fps", type=float, default=2)
     dkp.add_argument("--quality", type=int, default=60)
     dkp.add_argument("--width", type=int, default=1280)

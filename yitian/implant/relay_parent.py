@@ -18,6 +18,9 @@ def start_relay_parent(agent, listen_port):
     """
     if not listen_port:
         return None
+    if getattr(agent, "_relay_parent_started", False):
+        return listen_port
+    agent._relay_parent_started = True
     mesh = agent.cfg.get("mesh") if isinstance(agent.cfg.get("mesh"), dict) else {}
     max_children = int(mesh.get("max_children") or 16)
     active = {"n": 0}
@@ -29,6 +32,7 @@ def start_relay_parent(agent, listen_port):
             s.bind(("0.0.0.0", int(listen_port)))
             s.listen(16)
         except Exception as exc:
+            agent._relay_parent_started = False
             if agent.cfg.get("debug"):
                 sys.stderr.write("[agent] relay listen 失败: %s\n" % exc)
             return

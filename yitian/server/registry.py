@@ -138,6 +138,16 @@ class Registry:
         也不能把正在工作的主机挤下线。
         """
         with self._lock:
+            old = self._sessions.get(sess.id)
+            if old is not None and old is not sess:
+                for c in (getattr(old, "conn", None), getattr(old, "pending_conn", None)):
+                    if c is not None:
+                        try:
+                            c.close()
+                        except Exception:
+                            pass
+                old.conn = None
+                old.pending_conn = None
             if len(self._sessions) >= self.max_sessions:
                 # 只回收「刚好够用」的条数，不要一次清光。
                 # 死会话在 KEEP_DEAD 期内仍可被重连复用（会话 id 不变、
@@ -337,6 +347,15 @@ class Registry:
             s = self._sessions.pop(sid, None)
         if s:
             s.alive = False
+            for c in (s.conn, s.pending_conn):
+                if c is not None:
+                    try:
+                        c.close()
+                    except Exception:
+                        pass
+            s.conn = None
+            s.pending_conn = None
+            s.pending_channel = None
             self.publish("session_lost", {"id": sid, "reason": reason})
         return s
 

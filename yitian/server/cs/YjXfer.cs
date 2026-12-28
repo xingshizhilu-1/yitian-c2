@@ -249,7 +249,7 @@ namespace Yj
                             return;
                         }
                         retries++;
-                        if (retries > 20) { x.State = "failed"; x.Error = "chunk ack timeout"; return; }
+                        if (retries > 20) { x.State = "failed"; x.Error = "chunk ack timeout"; XferRemove(x); return; }
                     }
                     if (!advanced) return;
                     if (x.RateKbps > 0)
@@ -285,10 +285,10 @@ namespace Yj
                 {
                     object okv;
                     bool ok = data.TryGetValue("ok", out okv) && Convert.ToBoolean(okv);
-                    if (!ok) { x.State = "failed"; x.Error = TermStr(data, "err"); return -1; }
+                    if (!ok) { x.State = "failed"; x.Error = TermStr(data, "err"); XferRemove(x); return -1; }
                 }
                 retries++;
-                if (retries > 45) { x.State = "failed"; x.Error = "waiting resume timeout"; return -1; }
+                if (retries > 45) { x.State = "failed"; x.Error = "waiting resume timeout"; XferRemove(x); return -1; }
                 if (retries % 3 == 0) XferSendRaw(x.Id, meta);
             }
             return -1;
@@ -330,7 +330,7 @@ namespace Yj
                     return;
                 }
                 retries++;
-                if (retries > 20) { x.State = "failed"; x.Error = "done timeout"; return; }
+                if (retries > 20) { x.State = "failed"; x.Error = "done timeout"; XferRemove(x); return; }
             }
         }
 
@@ -354,7 +354,7 @@ namespace Yj
             var d = new Dictionary<string, object>();
             d["action"] = "done"; d["ok"] = false; d["err"] = err; d["next_offset"] = x.NextOffset;
             XferSendRaw(x.Id, d);
-            XferCloseFh(x, true);
+            XferCloseFh(x, false);
             XferRemove(x);
         }
 

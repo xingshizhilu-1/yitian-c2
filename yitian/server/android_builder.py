@@ -90,6 +90,7 @@ MANIFEST_TMPL = '''<?xml version="1.0" encoding="utf-8"?>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
@@ -163,7 +164,6 @@ public final class Cfg {
     public static final String VER = %(ver)s;
 }
 '''
-
 
 def _ver_code():
     """versionName 的整数形式：1.0.1 -> 10001，应用市场按它判断升级。"""
@@ -413,7 +413,7 @@ def build_apk(server, spec_dict, spec_obj=None):
             k: v for k, v in spec_dict.items()
             if k in ("name", "host", "port", "transport", "mode", "sleep", "jitter",
                      "uri_poll", "user_agent", "kill_date", "debug",
-                     "build_token")})
+                     "build_id", "build_token")})
 
     transport = spec.transport
     if transport not in ("tcp", "http", "https"):

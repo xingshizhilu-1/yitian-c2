@@ -367,14 +367,10 @@ class TeamServer:
             # 出一个旧 host_uid 的 id，重启后再也算不回来。
             sess.host_uid = host_uid
             self.registry.rekey(sess)
-            try:
-                self.store.migrate_session(old, sess.id)
-            except Exception:
-                pass
+            try: self.store.migrate_session(old, sess.id)
+            except Exception: pass
             self.registry.migrate_parent(old, sess.id)
-            self.store.log("info", sess.id,
-                           "会话换 id %s -> %s（同一 build 的另一台机器）"
-                           % (old, sess.id))
+            self.store.log("info", sess.id, "会话换 id %s -> %s（同一 build 的另一台机器）" % (old, sess.id))
         sess.host_uid = host_uid
         sess.hostname = hostname
         sess.username = username
@@ -453,6 +449,9 @@ class TeamServer:
         status = _clamp_int(body.get("status"), 0, 0, 255)
         if not tid:
             return
+        owner, cur_status = self.store.task_owner(tid)
+        if owner is None or owner != sess.id or cur_status not in (0, 1):
+            return
         if isinstance(data, str):
             data = data.encode("utf-8", "surrogatepass")
         if data:
@@ -522,17 +521,17 @@ class TeamServer:
         sess = self.registry.get(session_id)
         if not sess:
             raise KeyError("会话不存在: %s" % session_id)
-        tid = self.store.add_task(session_id, cmd, args or {})
-        # session 模式：主动推送，不等轮询（relay 子会话同样走推送）
-        if sess.transport in ("tcp", "relay") and sess.alive:
-            sent = self.send(sess, envelope(MSG_TASK, {"tasks": [
-                {"id": tid, "cmd": cmd, "args": args or {}}]}))
-            # 只有真正写进连接才算「已下发」。写失败（半开连接 / 对端已断）
-            # 时保持 status=0，载荷重连后由 _on_register 的补投逻辑取走。
-            # 早期无条件 mark_sent，任务就永久卡在「已发送」且永不重发，
-            # 控制台表现为命令一直排队直到超时。
-            if sent:
-                self.store.mark_sent(tid)
+        # 入队/推送与 _take_tasks 共用会话锁，避免同一条命令双投递。
+        with sess.lock:
+            tid = self.store.add_task(session_id, cmd, args or {})
+            # session 模式：主动推送，不等轮询（relay 子会话同样走推送）
+            if sess.transport in ("tcp", "relay") and sess.alive:
+                sent = self.send(sess, envelope(MSG_TASK, {"tasks": [
+                    {"id": tid, "cmd": cmd, "args": args or {}}]}))
+                # 只有真正写进连接才算「已下发」。写失败（半开连接 / 对端已断）
+                # 时保持 status=0，载荷重连后由 _on_register 的补投逻辑取走。
+                if sent:
+                    self.store.mark_sent(tid)
         self.registry.publish("task_new", {
             "task_id": tid, "session_id": session_id, "cmd": cmd, "args": args or {}})
         return tid
@@ -547,7 +546,9 @@ class TeamServer:
         """
         if not sess.channel:
             return False
-        if sess.transport in ("tcp", "relay") and sess.conn is not None:
+        if sess.transport in ("tcp", "relay"):
+            if sess.conn is None:
+                return False
             with sess.io_lock:
                 try:
                     # seal 与发送必须同一临界区：并发线程各自 seal 后再 send

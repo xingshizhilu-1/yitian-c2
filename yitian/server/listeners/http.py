@@ -268,8 +268,6 @@ class HttpListener:
         frames = FrameReader().feed(body)
         if not frames:
             return 400, b""
-        sess.last_seen = time.time() * 1000
-        srv.registry.touch(sess.id)
         resp = []
         # 串行化整段「解密 → 分派 → 加密」。并发轮询下 SecureChannel 的
         # 序号状态不是原子的，两条请求同时处理同一帧会让同一条命令被执行

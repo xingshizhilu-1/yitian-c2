@@ -157,12 +157,25 @@ class TermSession:
     def _start_pipe(self):
         env = dict(os.environ)
         env.update(self.env)
-        comspec = os.environ.get("COMSPEC") or "cmd.exe"
+        shell = self.shell.strip()
+        low = shell.lower()
+        if low in ("powershell", "powershell.exe"):
+            argv = [shutil.which("powershell.exe") or "powershell.exe",
+                    "-NoLogo", "-NoProfile"]
+        elif low in ("pwsh", "pwsh.exe"):
+            argv = [shutil.which("pwsh.exe") or shutil.which("pwsh") or "pwsh.exe",
+                    "-NoLogo", "-NoProfile"]
+        elif low in ("bash", "bash.exe"):
+            argv = [shutil.which("bash.exe") or shutil.which("bash") or "bash.exe"]
+        elif low in ("", "cmd", "cmd.exe"):
+            argv = [os.environ.get("COMSPEC") or "cmd.exe"]
+        else:
+            argv = [shutil.which(shell) or shell]
         cwd = os.path.expanduser(self.cwd) if self.cwd else None
         if cwd and not os.path.isdir(cwd):
             cwd = None
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        self.proc = subprocess.Popen([comspec], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, bufsize=0, cwd=cwd, env=env,
                                      creationflags=flags)
         self.pid = self.proc.pid

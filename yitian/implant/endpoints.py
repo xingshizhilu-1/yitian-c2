@@ -52,7 +52,27 @@ class EndpointPool:
         return cd
 
     def update(self, endpoints):
-        self.__init__(endpoints, clock=self.clock)
+        eps = [dict(e) for e in (endpoints or []) if isinstance(e, dict)]
+        old = {self._key(s["cfg"]): s for s in self.eps}
+        self.eps = []
+        for i, e in enumerate(eps):
+            prev = old.get(self._key(e))
+            if prev is not None:
+                prev["cfg"] = e
+                prev["idx"] = i
+                self.eps.append(prev)
+            else:
+                self.eps.append({"cfg": e, "fail": 0, "until": 0.0,
+                                 "healthy": False, "idx": i})
+        if self.current is not None:
+            key = self._key(self.current["cfg"])
+            self.current = next((s for s in self.eps if self._key(s["cfg"]) == key), None)
+
+    @staticmethod
+    def _key(ep):
+        keys = ("host", "port", "transport", "mode", "uri_poll", "user_agent",
+                "dns_domain", "resolver", "resolver_port")
+        return tuple(str(ep.get(k, "")) for k in keys)
 
     def cfg_for(self, slot):
         ep = slot["cfg"] if slot else {}

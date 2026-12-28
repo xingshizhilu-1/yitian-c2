@@ -5,6 +5,15 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.8
+
+- **1.3.6 全面审计中严重度修复批次**：
+  - 服务端：HTTP/DNS/TCP 未认证握手不再提前刷新 last_seen/alive，首帧 AEAD 解密成功后才激活；`_on_result` 校验任务归属与终态幂等；`task()` 与 `_take_tasks` 共用会话锁消除双投递；TCP 无连接时 send 返回 False 不再错误堆 outbox；内存 meta 与落库一样按 16KB 截断；DNS 单响应分页上限 16→64（51200B 截断修复，客户端同步）；Registry 重复 id 覆盖/remove 时关闭旧连接；DNS 新建会话先 alive=False。
+  - Python：`proc.py` 独立子进程泵 + 真实超时 kill；relay_parent 重连不叠加监听；无 fontconfig cache 时 state 按 build tag 隔离；xfer 超时清理 manager 任务/PUT 失败清理临时文件；hotcfg kill_date 到点立即停机、endpoints patch 重新 augment mesh；EndpointPool.update 保留相同端点健康/冷却状态；systemd unpersist 不再 `--now` 误杀自身；HTTPS 自签更新下载可用（完整性仍由 manifest HMAC+sha256 校验）；inband seq 0 可重启重下并清理旧文件；Windows 管道终端遵从 shell 请求（powershell/pwsh/bash/cmd）。
+  - C#：TCP 一律走 SessionLoop（tcp+beacon 不再失能）；xfer 各超时分支清理 `_xfers`，PUT 失败清理 `.yjpart/.json`；自适应计划正确识别「失败/无法/不支持」等结果，UHook 不再无条件 applied；/update 复制或拉起失败时恢复旧目标且不写 UpdatedFrom（不再假 done），成功启动后清理 `.new`；inband seq 0 重置；同名并发构建全局串行；加壳失败显式报错，不再把 DLL 改名 exe 当成功交付。
+  - 管理面：`/api/v2/builds` 支持 reuse_build 并透传完整 spec 给 oneliner；Android builder 复用 build_id；UpdateManager 更新状态/票据落盘 `updates.json`，重启不失效；CLI `term status` 修正、`config` 支持 rhythm/endpoints/relay_parents/kill_date/force_reconnect、`xfer get` local 真正下载到本地路径。
+  - 真机验证：华为 nova 7 Pro 5G（Android 12）成功安装 APK、上线 TCP 会话、执行 shell/ls，并完成一次真实的签名 manifest 校验 → 下载 → PackageInstaller 安装 → 重新上线报告 `updated_from` → 服务端 `done` 的热更新全链路；同时补上 Android 8+ 必需的 `REQUEST_INSTALL_PACKAGES` 清单权限。
+
 ## 1.3.7
 
 - **1.3.6 全面审计高优先级修复批次**：

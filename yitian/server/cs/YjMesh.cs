@@ -285,13 +285,13 @@ namespace Yj
             d["load"] = (long)_meshActive;
             d["max_children"] = (long)Cfg.MeshMaxChildren;
             d["max_hops"] = (long)Cfg.MeshMaxHops;
-            d["can_relay"] = Cfg.RelayPort > 0;
+            d["can_relay"] = Cfg.RelayPort > 0 && (Tr is TcpTransport);
             return d;
         }
 
         void StartMeshRelay()
         {
-            if (Cfg.RelayPort <= 0) return;
+            if (Cfg.RelayPort <= 0 || !(Tr is TcpTransport)) return;
             lock (_meshLock)
             {
                 if (_meshStarted) return;
@@ -307,12 +307,21 @@ namespace Yj
                     _meshListener = listener;
                     Log("mesh relay listen :" + Cfg.RelayPort);
                 }
-                catch (Exception ex) { Log("mesh relay listen failed: " + ex.Message); return; }
+                catch (Exception ex)
+                {
+                    Log("mesh relay listen failed: " + ex.Message);
+                    lock (_meshLock) _meshStarted = false;
+                    return;
+                }
                 while (Running && object.ReferenceEquals(_meshListener, listener))
                 {
                     TcpClient c = null;
                     try { c = listener.AcceptTcpClient(); }
-                    catch (Exception) { break; }
+                    catch (Exception)
+                    {
+                        lock (_meshLock) _meshStarted = false;
+                        break;
+                    }
                     string rid = "r" + Guid.NewGuid().ToString("N").Substring(0, 8);
                     bool full = false;
                     lock (_meshLock)

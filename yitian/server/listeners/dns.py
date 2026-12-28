@@ -183,7 +183,8 @@ class DnsListener:
         sess.ip = addr[0]
         if host_hex:
             sess.host_uid = host_hex
-        sess.alive = True
+        # 首帧加密验证通过后才由 core.handle 的 registry.touch 激活。
+        sess.alive = False
         sess.last_seen = time.time() * 1000
         self.server.store.log("info", sess.id, "DNS 握手 %s" % addr[0])
         return self._reply_pages(tid, question, key, ack)
@@ -228,6 +229,7 @@ class DnsListener:
             while self.server.registry.get(new_sid) is not None:
                 new_sid = uuid.uuid4().hex[:16]
         sess = Session(new_sid)
+        sess.alive = False
         sess.build_id = build_hex
         sess.transport = "dns"
         sess.ip = addr[0]
@@ -243,8 +245,6 @@ class DnsListener:
         frames = FrameReader().feed(payload)
         if not frames:
             return self._empty_reply(tid, question)
-        sess.last_seen = time.time() * 1000
-        self.server.registry.touch(sess.id)
         out = []
         for sealed in frames:
             ch = sess.pending_channel
@@ -281,7 +281,7 @@ class DnsListener:
         # 页数上限必须与客户端 DnsTransport._fetch_pages 的 `page < 16` 对齐。
         # 客户端最多只会来拉 16 页，服务端缓存再多也没人取，只会白占内存
         # （键是 (sid, peer_ip)，UDP 源地址可伪造，缓存本身就是攻击面）。
-        max_pages = 16
+        max_pages = 64
         chunk = self.MAX_TXT * self.MAX_RECORDS
         pages = [blob[i:i + chunk] for i in range(0, len(blob), chunk)][:max_pages]
         if not pages:

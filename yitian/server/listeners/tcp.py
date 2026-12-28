@@ -175,14 +175,10 @@ class TcpListener:
                     sess.host_uid = host_hex
                 sess.pending_channel = ch
                 sess.pending_conn = my_conn
-                sess.alive = True
-                sess.last_seen = time.time() * 1000
-                # 老通道还活着就继续用它收发，等新连接解出第一帧再切。
+                # 老通道还活着就继续用它收发；新连接必须先解出一帧加密帧
+                # 才能升级通道并刷新 last_seen/alive，明文 HELLO 不算活。
                 if sess.channel is None:
-                    sess.channel = ch
-                    sess.conn = my_conn
-                    sess.pending_channel = None
-                    sess.pending_conn = None
+                    sess.alive = False
                 self.server.registry.publish("session_update", sess.info())
             else:
                 sess = Session()
@@ -190,8 +186,9 @@ class TcpListener:
                 sess.ip = ip
                 sess.host_uid = host_hex
                 sess.transport = "tcp"
-                sess.channel = ch
-                sess.conn = my_conn
+                sess.alive = False
+                sess.pending_channel = ch
+                sess.pending_conn = my_conn
                 if not self.server.registry.add(sess):
                     return
             self.server.store.log("info", sess.id, "TCP 连接建立 %s" % ip)

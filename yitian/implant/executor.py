@@ -69,7 +69,7 @@ class Executor:
         except Exception as exc:
             emit(("启动失败: %s" % exc).encode(), eof=True, status=3)
             return
-        self._pump(p, emit, timeout)
+        __import__("yitian.implant.proc", fromlist=["pump_with_timeout"]).pump_with_timeout(self, p, emit, timeout)
         emit(b"", eof=True, status=0)
 
     def _pump(self, p, emit, timeout=0):

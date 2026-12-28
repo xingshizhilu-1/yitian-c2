@@ -51,6 +51,10 @@ class XferTask:
             self.sig_data = dict(data)
             self.cv.notify_all()
 
+    def _fail(self, msg):
+        self.state, self.error = "failed", str(msg)[:300]
+        self.manager.remove(self.xid, self)
+
     def wait_signal(self, timeout=2.0):
         with self.cv:
             if self.sig_kind is None and self.state not in ("done", "failed", "cancelled"):
@@ -116,7 +120,7 @@ class XferTask:
                 return None
             retries += 1
             if retries > 45:
-                self.state, self.error = "failed", "waiting resume timeout"
+                self._fail("waiting resume timeout")
                 return None
             if retries % 3 == 0:
                 self._send({"action": "meta", "dir": "get", "name": self.name, "path": self.path,
@@ -172,7 +176,7 @@ class XferTask:
                         return
                     retries += 1
                     if retries > 20:
-                        self.state, self.error = "failed", "chunk ack timeout"
+                        self._fail("chunk ack timeout")
                         return
                 if not advanced:
                     return
@@ -200,7 +204,7 @@ class XferTask:
                 return
             retries += 1
             if retries > 20:
-                self.state, self.error = "failed", "done timeout"
+                self._fail("done timeout")
                 return
 
     # ------------------------------------------------------------ put 接收 --
@@ -255,7 +259,7 @@ class XferTask:
         self._send({"action": "done", "ok": False, "err": self.error,
                     "next_offset": self.next_offset})
         self.manager.remove(self.xid, self)
-        self._close_fh(keep=True)
+        self._close_fh(keep=False)
 
     def _close_fh(self, keep=False):
         if self.fh is not None:

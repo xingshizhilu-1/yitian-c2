@@ -131,8 +131,9 @@ class V2RoutesMixin:
                 v = body.get(k)
                 if v is not None and not isinstance(v, str):
                     return h._send(400, {"error": "%s 必须是字符串" % k})
-            if not (body.get("host") or "").strip():
-                body["host"] = srv.cfg.get("default_payload_host") or ""
+            prep_err = self._v2_prepare_build(srv, body)
+            if prep_err:
+                return h._send(404, {"error": prep_err})
             lang = (body.get("lang") or "cs").strip().lower()
             if lang == "cs":
                 from ..cs_builder import build_cs
@@ -140,7 +141,7 @@ class V2RoutesMixin:
                 body.setdefault("console", False)
                 result = build_cs(srv, body)
                 self.cancel_pending_for(result.get("name") or body.get("name") or "")
-                self._attach_oneliner(h, result, "windows")
+                self._attach_oneliner(h, result, "windows", body)
                 return h._send(200, _jsonable(result))
             if lang == "apk":
                 from ..android_builder import build_apk
@@ -148,13 +149,13 @@ class V2RoutesMixin:
                 body.setdefault("label", "系统更新")
                 result = build_apk(srv, body)
                 self.cancel_pending_for(result.get("name") or body.get("name") or "")
-                self._attach_oneliner(h, result, "android")
+                self._attach_oneliner(h, result, "android", body)
                 return h._send(200, _jsonable(result))
             if lang in ("linux", "sh", "elf"):
                 from ..linux_builder import build_linux
                 result = build_linux(srv, body)
                 self.cancel_pending_for(result.get("name") or body.get("name") or "")
-                self._attach_oneliner(h, result, "linux")
+                self._attach_oneliner(h, result, "linux", body)
                 return h._send(200, _jsonable(result))
             return h._send(400, {"error": "未知 lang=%s，可选 cs / linux / apk" % lang})
 
@@ -162,6 +163,11 @@ class V2RoutesMixin:
             return h._send(200, self._v2_state(srv)["stats"])
 
         raise KeyError("未知接口: %s" % path)
+
+    def _v2_prepare_build(self, srv, body):
+        if not (body.get("host") or "").strip():
+            body["host"] = srv.cfg.get("default_payload_host") or ""
+        return self._apply_reuse_build(srv, body)
 
     # -------------------------------------------------------- v2 图形界面 --
     def _v2_session(self, s):
