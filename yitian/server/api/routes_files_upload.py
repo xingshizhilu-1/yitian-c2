@@ -77,15 +77,29 @@ class FileUploadMixin:
             line = line.rstrip()
             if not line.strip():
                 continue
+            # 兼容旧 Android 载荷的 ls 输出：
+            #   2026-12-28 22:22   17  name
+            #   <DIR>            -  name/
+            m = re.match(r"^\s*(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\s+(\d+)\s+(.+?)\s*$", line)
+            if m:
+                entries.append({"name": m.group(4).strip(), "dir": False,
+                                "size": int(m.group(3)),
+                                "mtime": m.group(1) + " " + m.group(2), "raw": line})
+                continue
+            m = re.match(r"^\s*<DIR>\s+-\s+(.+?)/?\s*$", line)
+            if m:
+                entries.append({"name": m.group(1).strip(), "dir": True,
+                                "size": 0, "mtime": "", "raw": line})
+                continue
             # 日期列自带一个空格（"2026-01-02 03:04"），所以必须切 5 段
             # 而不是 4 段，否则时间会粘到文件名上。
             parts = line.split(None, 4)
             if len(parts) < 5:
-                entries.append({"name": line.strip(), "dir": False, "size": 0,
-                                "mtime": "", "raw": line})
                 continue
             kind, size, date, clock, name = parts
-            is_dir = kind.startswith("d")
+            if kind not in ("d", "-", "l"):
+                continue
+            is_dir = kind in ("d", "l")
             try:
                 size_i = int(size)
             except ValueError:

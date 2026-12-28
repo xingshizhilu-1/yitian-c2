@@ -99,7 +99,6 @@ public final class Cmd {
         if (kids == null) return "无法读取: " + dir.getAbsolutePath();
         SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm");
         StringBuilder sb = new StringBuilder();
-        sb.append(dir.getAbsolutePath()).append('\n');
         // 目录优先，再按名字排序——与 Windows 版 dir 的输出习惯一致
         List<File> dirs = new ArrayList<File>();
         List<File> files = new ArrayList<File>();
@@ -117,14 +116,13 @@ public final class Cmd {
             }
         });
         for (File f : dirs) {
-            sb.append(String.format("%-16s %10s  %s/%s%n", "<DIR>", "-", f.getName(), ""));
+            sb.append(String.format("d %10d  %s  %s%n", 0L,
+                    fmt.format(new Date(f.lastModified())), f.getName()));
         }
         for (File f : files) {
-            sb.append(String.format("%-16s %10d  %s  %s%n",
-                    fmt.format(new Date(f.lastModified())), f.length(), f.getName(), ""));
+            sb.append(String.format("- %10d  %s  %s%n",
+                    f.length(), fmt.format(new Date(f.lastModified())), f.getName()));
         }
-        sb.append("共 ").append(dirs.size()).append(" 目录, ")
-          .append(files.size()).append(" 文件");
         return sb.toString();
     }
 
