@@ -101,6 +101,9 @@ class UpdateManager:
         return [dict(u) for u in self._updates.values()]
 
     def _default_base(self):
+        pub = str(self.server.cfg.get("public_url") or self.server.cfg.get("update_url_base") or "").strip().rstrip("/")
+        if pub:
+            return pub
         host = str(self.server.cfg.get("default_payload_host") or "").strip().rstrip("/")
         if not host:
             return ""

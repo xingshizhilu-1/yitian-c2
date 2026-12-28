@@ -195,6 +195,8 @@ def remote_config(cli):
         "api_port": API_PORT,
         "api_token": token,
         "api_password": pwd,
+        "public_url": (("https://" + os.environ["YJ_DOMAIN"].strip())
+                       if os.environ.get("YJ_DOMAIN") else ""),
         "db_path": CFG_DIR + "/yitian.db",
         "loot_dir": CFG_DIR + "/loot",
         "tls_cert": "",

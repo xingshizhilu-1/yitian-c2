@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.12
+
+- **修复 F1 热更新默认下载地址**：`UpdateManager._default_base()` 优先使用配置 `public_url` / `update_url_base`；`deploy_srv.py` 部署时把 `https://<YJ_DOMAIN>` 写入 `public_url`。此前生产 `https_port=0` 时默认拼出 `http://payload.x5m.pro:18080`（HTTP 传输监听器，不提供 `/u/` 票据），导致不带 `url_base` 的更新直接下载失败；现在默认走 Caddy 公网 HTTPS 入口。
+
 ## 1.3.11
 
 - **Android `ls` 输出对齐三轨协议**：Android `Cmd.ls` 改为 `d <size>  YYYY-MM-DD HH:mm  name` / `- <size>  YYYY-MM-DD HH:mm  name` 标准格式（与 C#/Python 一致）；服务端 `/api/ls` 同时兼容旧 Android `<DIR>` / 日期开头的四列格式，文件页列目录不再出现整行脏条目或把文件误判为目录。
