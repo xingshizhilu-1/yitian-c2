@@ -8,6 +8,7 @@ from .routes_core import CoreRoutesMixin
 from .routes_tasks import TaskRoutesMixin
 from .routes_builds import BuildRoutesMixin
 from .routes_files import FileRoutesMixin
+from .routes_files_upload import FileUploadMixin
 from .routes_env import EnvRoutesMixin
 from .routes_v2 import V2RoutesMixin
 from .routes_ops import OpsRoutesMixin
@@ -90,7 +91,7 @@ def _p_v2(method, path):
 
 
 class RouterMixin(CoreRoutesMixin, TaskRoutesMixin, BuildRoutesMixin,
-                  FileRoutesMixin, EnvRoutesMixin, V2RoutesMixin, OpsRoutesMixin,
+                  FileRoutesMixin, FileUploadMixin, EnvRoutesMixin, V2RoutesMixin, OpsRoutesMixin,
                   BootstrapRoutesMixin, TermRoutesMixin, XferRoutesMixin,
                   UpdateRoutesMixin, DeskRoutesMixin):
     _ROUTE_TABLE = (

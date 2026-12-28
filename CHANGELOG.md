@@ -5,6 +5,10 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.10
+
+- **修复 `/api/ls` 与 `/api/upload` 方法缺失**：`RouterMixin` 未混入 `FileUploadMixin`，导致文件页列目录与上传接口抛 `AttributeError: 'OperatorAPI' object has no attribute '_ls'`。已补入路由组合；配合 Android 默认工作目录改为应用专属外部目录、download JSON 头与错误状态码、`grab_android`，Android 文件页列表/上传/下载/打包全链路验证通过。
+
 ## 1.3.9
 
 - **Android 平台感知命令面板 + 真机联网直连验证**：

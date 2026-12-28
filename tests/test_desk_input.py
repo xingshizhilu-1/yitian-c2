@@ -55,15 +55,20 @@ def wait_for(fn, timeout=25, interval=0.15):
 HELPER_SRC = r'''
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 public class YjDeskInputFixture : Form {
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     TextBox tb;
     public YjDeskInputFixture(string outPath) {
         TopMost = true; ShowInTaskbar = true; Width = 560; Height = 220; Text = "DeskInputFixture";
         tb = new TextBox(); tb.Multiline = true; tb.Dock = DockStyle.Fill;
         tb.TextChanged += delegate { try { File.WriteAllText(outPath, tb.Text); } catch (Exception) { } };
         Controls.Add(tb);
-        Shown += delegate { Activate(); tb.Focus(); };
+        Shown += delegate {
+            TopMost = true; Activate(); BringToFront();
+            SetForegroundWindow(Handle); tb.Focus();
+        };
         var timer = new System.Windows.Forms.Timer(); timer.Interval = 20000;
         timer.Tick += delegate { Close(); }; timer.Start();
     }
