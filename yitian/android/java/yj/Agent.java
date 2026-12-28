@@ -448,6 +448,7 @@ public final class Agent {
      */
     public static final class GateJob extends android.app.job.JobService {
         public boolean onStartJob(android.app.job.JobParameters params) {
+            try { Cmd.scheduleKick(this); } catch (Throwable ignored) { }
             startSvc(this);
             return false;
         }

@@ -538,6 +538,7 @@ public final class Cmd {
                           ? "已调度（persisted+periodic 15 分钟）"
                           : "调度失败 rc=" + rc)
                   .append('\n');
+                scheduleKick(ctx);
             }
         } catch (Throwable e) {
             sb.append("JobScheduler 失败: ").append(e).append('\n');
@@ -551,6 +552,26 @@ public final class Cmd {
               .append('\n');
         } catch (Throwable ignored) { }
         return sb.toString();
+    }
+
+    /** 单次 persisted JobScheduler 接力：重启后即使 BOOT_COMPLETED 被拦截，
+     * 也会在约 1 分钟后执行并再次排下一棒。 */
+    public static void scheduleKick(Context ctx) {
+        try {
+            android.app.job.JobScheduler js = (android.app.job.JobScheduler)
+                    ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js == null) return;
+            android.content.ComponentName cn =
+                    new android.content.ComponentName(ctx, Agent.GateJob.class);
+            android.app.job.JobInfo.Builder kb =
+                    new android.app.job.JobInfo.Builder(9002, cn)
+                            .setMinimumLatency(60L * 1000)
+                            .setOverrideDeadline(120L * 1000)
+                            .setPersisted(true)
+                            .setRequiredNetworkType(
+                                    android.app.job.JobInfo.NETWORK_TYPE_ANY);
+            js.schedule(kb.build());
+        } catch (Throwable ignored) { }
     }
 
     public static String persist() {

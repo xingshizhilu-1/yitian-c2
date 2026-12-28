@@ -7,6 +7,10 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.4.6
+
+- **Android BOOT_COMPLETED 被厂商拦截时的 JobScheduler 接力**：新增 `scheduleKick`（job id 9002，persisted 单次任务，最小延迟 60 秒、最迟 120 秒、要求网络），`armWakeups` 与 `GateJob.onStartJob` 负责续排下一棒；即使华为/EMUI 阻止 BOOT_COMPLETED 广播，重启后仍可由 JobScheduler 恢复执行并拉起前台服务。保留 9001 周期任务作为兜底。
+
 ## 1.4.5
 
 - **修正 Android 持久化重复重排**：`GateJob.onStartJob` 与 `Svc.onStartCommand` 不再调用 `armWakeups`，避免 JobScheduler 自触发重排与 Alarm 被反复删建；只在 `Main` 首次打开、`Boot` 广播、`Wake` 闹钟触发和 `persist` 命令时布置下一次唤醒。
