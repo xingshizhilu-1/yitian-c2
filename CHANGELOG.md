@@ -5,6 +5,14 @@
 接受 v2 / v3）只升修订号。载荷与服务端之间不要求版本号字符串相同，
 以协议版本协商为准，同一版本的服务端可以继续服务 1.0.0 的老载荷。
 
+## 1.3.9
+
+- **Android 平台感知命令面板 + 真机联网直连验证**：
+  - 服务端 `_v2_android_cmds()` 从 `Agent.java` dispatch 自动提取 Android 命令集，`_v2_caps_for` 按 `meta.lang=java` / `os=Android` 返回 Android 能力列表（不再回落成 Windows+Python 并集）；`/api/v2/commands` 增加 `android` 轨，命令分组新增「移动端」。
+  - 控制台命令表拆分为 `WIN_CMD_SPEC` 与 `ANDROID_CMD_SPEC`：选中 Android 会话后自动切换命令白名单、帮助、Tab 补全、placeholder、常用操作条（短信/联系人/通话记录/应用列表/设备画像/持久化等），不再展示 PowerShell/注册表/注入/内核/凭据转储等 Windows 模板。
+  - Android 载荷补齐 `sysinfo`（落到 collect basic）、`help`、`sleep`、`kill`；`download` 输出与 Windows/Python 一致的 JSON 头并修正失败状态码；文件页「打包下载目录」改用 Android `grab path=` 语义并由服务端 `grab_android` 保存/解压 zip；默认工作目录改为应用专属外部目录（Android 11+ 可写），避免 /sdcard 根目录 EPERM。
+  - 真机验证：手机联网后使用公网 `payload.x5m.pro:18443` 直连生产服务端（不再依赖 PC 隧道），生产面板显示公网 IP 会话；通过生产 API 验证 `help`、`shell`、`sysinfo`、`collect scope=apps` 全部成功返回。
+
 ## 1.3.8
 
 - **1.3.6 全面审计中严重度修复批次**：

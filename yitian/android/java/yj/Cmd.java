@@ -173,9 +173,18 @@ public final class Cmd {
 
     public static void download(String path, Agent.Emit emit) {
         File f = resolve(path);
-        if (!f.isFile()) { emit.text("不是文件: " + f.getAbsolutePath()); return; }
+        if (!f.isFile()) {
+            try {
+                emit.raw(("不是文件: " + f.getAbsolutePath()).getBytes("UTF-8"), true, 3);
+            } catch (Exception e) { emit.raw(new byte[0], true, 3); }
+            return;
+        }
         FileInputStream in = null;
         try {
+            String nm = f.getName().replace("\\", "\\\\").replace("\"", "\\\"");
+            byte[] hdr = ("{\"name\":\"" + nm + "\",\"size\":" + f.length() + "}\n")
+                    .getBytes("UTF-8");
+            emit.raw(hdr, false, 0);
             in = new FileInputStream(f);
             byte[] buf = new byte[CHUNK];
             int n;
@@ -186,7 +195,8 @@ public final class Cmd {
             }
             emit.raw(new byte[0], true, 0);
         } catch (Exception e) {
-            emit.text("下载失败: " + e);
+            try { emit.raw(("下载失败: " + e).getBytes("UTF-8"), true, 3); }
+            catch (Exception ignored) { emit.raw(new byte[0], true, 3); }
         } finally {
             try { if (in != null) in.close(); } catch (Exception e) { }
         }
@@ -222,7 +232,11 @@ public final class Cmd {
     public static void grab(Map<Object, Object> args, Agent.Emit emit) {
         String path = Agent.str(args.get("path"));
         File root = resolve(path);
-        if (!root.exists()) { emit.text("不存在: " + root.getAbsolutePath()); return; }
+        if (!root.exists()) {
+            try { emit.raw(("不存在: " + root.getAbsolutePath()).getBytes("UTF-8"), true, 3); }
+            catch (Exception e) { emit.raw(new byte[0], true, 3); }
+            return;
+        }
 
         if (root.isFile()) {
             download(root.getAbsolutePath(), emit);

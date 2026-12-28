@@ -255,6 +255,7 @@ def _jsonable(obj):
 # 改完 C# 立刻反映到接口上，没有中间状态。
 _V2_CS_CACHE = {"mtime": 0, "cmds": None}
 _V2_PY_CACHE = {"mtime": 0, "cmds": None}
+_V2_ANDROID_CACHE = {"mtime": 0, "cmds": None}
 
 # 命令分组。只影响 GUI 怎么摆按钮，不影响能不能调。
 _V2_GROUPS = [
@@ -277,6 +278,7 @@ _V2_GROUPS = [
     ("ctrl", "控制", ["sleep", "kill", "selfdestruct", "help", "packinfo",
                       "packs", "extend", "screenshot", "vs", "msgbox",
                       "wallpaper", "regread", "regwrite", "regdel", "hv"]),
+    ("mobile", "移动端", ["sms", "contacts", "calllog", "openurl", "toast"]),
 ]
 
 
@@ -330,6 +332,30 @@ def _v2_py_cmds():
     return cmds
 
 
+def _v2_android_cmds():
+    """Android 载荷支持的命令：从 Agent.java dispatch 的 equals(cmd) 抠。"""
+    import re as _re
+    base = os.path.dirname(SERVER_DIR)
+    p = os.path.join(base, "android", "java", "yj", "Agent.java")
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return set()
+    if _V2_ANDROID_CACHE["cmds"] is not None and _V2_ANDROID_CACHE["mtime"] == mt:
+        return _V2_ANDROID_CACHE["cmds"]
+    try:
+        with open(p, "r", encoding="utf-8") as fh:
+            src = fh.read()
+    except OSError:
+        return set()
+    m = _re.search(r"static void dispatch\(.*?\n    \}", src, _re.S)
+    block = m.group(0) if m else src
+    cmds = set(_re.findall(r'"([a-zA-Z_0-9]+)"\.equals\(cmd\)', block))
+    _V2_ANDROID_CACHE["mtime"] = mt
+    _V2_ANDROID_CACHE["cmds"] = cmds
+    return cmds
+
+
 def _v2_commands():
     """全部命令 + 每条在哪些载荷轨上可用。
 
@@ -339,13 +365,16 @@ def _v2_commands():
     """
     cs = _v2_cs_cmds()
     py = _v2_py_cmds()
+    android = _v2_android_cmds()
     out = []
-    for name in sorted(cs | py):
+    for name in sorted(cs | py | android):
         tracks = []
         if name in cs:
             tracks.append("cs")
         if name in py:
             tracks.append("py")
+        if name in android:
+            tracks.append("android")
         out.append({"name": name, "tracks": tracks,
                     "both": len(tracks) == 2})
     return out
@@ -353,7 +382,7 @@ def _v2_commands():
 
 def _v2_command_groups():
     """分组表，附上每组里实际存在的命令（源码里没有的自动剔除）。"""
-    known = _v2_cs_cmds() | _v2_py_cmds()
+    known = _v2_cs_cmds() | _v2_py_cmds() | _v2_android_cmds()
     seen = set()
     groups = []
     for gid, title, names in _V2_GROUPS:
@@ -376,10 +405,13 @@ def _v2_caps_for(sess):
     """
     cs = _v2_cs_cmds()
     py = _v2_py_cmds()
+    android = _v2_android_cmds()
     meta = sess.meta or {}
     lang = (meta.get("lang") or meta.get("track") or "").lower()
+    if lang in ("java", "apk", "android") or str(getattr(sess, "os", "")).lower().startswith("android"):
+        return sorted(android)
     if lang in ("cs", "csharp", "dotnet"):
         return sorted(cs)
     if lang in ("py", "python"):
         return sorted(py)
-    return sorted(cs | py)
+    return sorted(cs | py | android)

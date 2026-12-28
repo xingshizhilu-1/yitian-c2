@@ -767,6 +767,7 @@ function ago(iso) {
 function selectSession(id) {
   const changed = S.cur !== id;
   S.cur = id;
+  if (typeof syncCmdTrack === "function") syncCmdTrack();
   S.fsPath = "";
   S.fsHome = "";
   const s = S.sessions.find(x => x.id === id);
@@ -790,6 +791,7 @@ async function refresh() {
   const prevCur = S.sessions.find(s => s.id === S.cur) || null;
   const j = await api("/api/sessions");
   S.sessions = j.sessions || [];
+  if (typeof syncCmdTrack === "function") syncCmdTrack();
   renderSessions();
   // 当前选中的会话被换过 id（同一 build 的另一台机器上线时服务端会
   // rekey）之后，S.cur 指向一个已经不存在的 id：标题栏还挂着旧主机名，

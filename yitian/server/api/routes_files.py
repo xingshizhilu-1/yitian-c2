@@ -291,12 +291,7 @@ class FileRoutesMixin:
                 return h._send(400, {"error": "缺少 session"})
             from .. import transfer
             try:
-                r = transfer.grab_and_pull(
-                    srv, body["session"],
-                    body.get("patterns") or "*.docx;*.xlsx;*.pdf",
-                    root=body.get("root") or "",
-                    max_mb=_int(body.get("max_mb"), 50, 1, 2048),
-                    timeout=_int(body.get("timeout"), 600, 5, 3600))
+                r = self._grab_dispatch(srv, body)
             except transfer.TransferError as exc:
                 return h._send(400, {"error": str(exc)})
             return h._send(200, _jsonable(r))
@@ -315,6 +310,28 @@ class FileRoutesMixin:
                 return h._send(400, {"error": str(exc)})
             return h._send(200, _jsonable(r))
         return None
+
+    @staticmethod
+    def _grab_dispatch(srv, body):
+        from .. import transfer
+        sess = srv.registry.get(body["session"])
+        meta = (sess.meta or {}) if sess is not None else {}
+        lang = str(meta.get("lang") or meta.get("track") or "").lower()
+        is_android = lang in ("java", "apk", "android") or (
+            sess is not None and str(sess.os or "").lower().startswith("android"))
+        if is_android:
+            path = body.get("root") or body.get("path") or ""
+            if not path:
+                raise transfer.TransferError("Android 打包需要 root/path 参数")
+            return transfer.grab_android(
+                srv, body["session"], path,
+                timeout=_int(body.get("timeout"), 600, 5, 3600))
+        return transfer.grab_and_pull(
+            srv, body["session"],
+            body.get("patterns") or "*.docx;*.xlsx;*.pdf",
+            root=body.get("root") or "",
+            max_mb=_int(body.get("max_mb"), 50, 1, 2048),
+            timeout=_int(body.get("timeout"), 600, 5, 3600))
 
     def _deliver(self, h, body):
         """网页端一键生成投递形态（hta/iso/docm/...）。

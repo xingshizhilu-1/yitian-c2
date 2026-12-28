@@ -245,6 +245,23 @@ $("fs-mkdir").onclick = async () => {
 };
 $("fs-grab").onclick = async () => {
   if (!S.cur) { $("fs-info").textContent = "先选择会话"; return; }
+  if (typeof currentTrack === "function" && currentTrack() === "android") {
+    const path = prompt("要打包的 Android 文件或目录路径：", S.fsPath || ".");
+    if (!path) return;
+    $("fs-info").textContent = "打包中（Android 端压缩并回传）…";
+    try {
+      const j = await api("/api/grab", {method: "POST",
+        body: {session: S.cur, root: path, patterns: "", max_mb: 50}});
+      $("fs-info").innerHTML = "已打包 " + (j.count || "?") + " 个文件 → " +
+        esc(j.name) + " (" + fmtSize(j.size) + ') <a href="#" id="fs-goto-loot" ' +
+        'style="color:var(--acc)">去看看</a>';
+      const a = $("fs-goto-loot");
+      if (a) a.onclick = (ev) => { ev.preventDefault(); setFsMode("local"); };
+    } catch (e) {
+      $("fs-info").textContent = "打包失败: " + e.message;
+    }
+    return;
+  }
   const pats = prompt("要打包的文件通配符（分号分隔）：", "*.docx;*.xlsx;*.pdf");
   if (!pats) return;
   $("fs-info").textContent = "打包中（目标机压缩 + 回传，可能需要几分钟）…";
