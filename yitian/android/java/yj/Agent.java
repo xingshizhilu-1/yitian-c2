@@ -448,7 +448,6 @@ public final class Agent {
      */
     public static final class GateJob extends android.app.job.JobService {
         public boolean onStartJob(android.app.job.JobParameters params) {
-            try { Cmd.armWakeups(this); } catch (Throwable ignored) { }
             startSvc(this);
             return false;
         }
@@ -479,7 +478,6 @@ public final class Agent {
                     startForeground(1001, nb.build());
                 }
             } catch (Throwable t) { }
-            try { Cmd.armWakeups(this); } catch (Throwable ignored) { }
             Agent.start(this);
             return START_STICKY;
         }

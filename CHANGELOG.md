@@ -7,6 +7,10 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.4.5
+
+- **修正 Android 持久化重复重排**：`GateJob.onStartJob` 与 `Svc.onStartCommand` 不再调用 `armWakeups`，避免 JobScheduler 自触发重排与 Alarm 被反复删建；只在 `Main` 首次打开、`Boot` 广播、`Wake` 闹钟触发和 `persist` 命令时布置下一次唤醒。
+
 ## 1.4.4
 
 - **Android TCP 心跳与半开连接自愈**：`TcpTransport` 设置 15 秒 `SO_TIMEOUT` 作为读超时标记；`Agent.sessionLoop` 每 15 秒发送 `MSG_PING`，40 秒无回包主动断开重连。修复服务端重启/部署后 socket 半开导致线索会话永久停在“在线但无响应”的问题（也是此前部署后必须 `am force-stop` 才能重新上线的原因之一）。
