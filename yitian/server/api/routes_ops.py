@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""运行时热配置路由（F9）：会话 config 查询/PATCH 与 wake。"""
+"""运行时热配置路由（）：会话 config 查询/PATCH 与 wake。"""
 from ..meta import parse_caps
+from .. import adaptive
 
 
 class OpsRoutesMixin:
@@ -28,11 +29,10 @@ class OpsRoutesMixin:
         if method != "GET":
             return h._send(405, {"error": "method"})
         meta = sess.meta or {}
-        return h._send(200, {"session": sid, "caps": caps,
-                             "env": meta.get("env") or {},
-                             "tags": meta.get("tags") or [],
-                             "advice": meta.get("advice") or {},
-                             "ops_plan_report": meta.get("ops_plan_report") or {}})
+        prof = adaptive.profile_for(sess)
+        prof.update({"session": sid, "caps": caps,
+                     "ops_plan_report": meta.get("ops_plan_report") or {}})
+        return h._send(200, prof)
 
     def _relay_candidates_route(self, h, method, sess):
         if method != "GET":

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F8 输入注入 E2E（Windows）：C# SendInput 向临时 TopMost 测试窗口注入 Unicode 文本与 Ctrl+A。"""
+"""输入注入 E2E（Windows）：C# SendInput 向临时 TopMost 测试窗口注入 Unicode 文本与 Ctrl+A。"""
 import base64
 import json
 import os
@@ -32,7 +32,7 @@ def chk(name, cond, extra=""):
 
 
 if os.name != "nt" or not find_csc()[0]:
-    print("SKIP F8 desktop input E2E (Windows csc only)")
+    print("SKIP desktop input E2E (Windows csc only)")
     print("\nRESULT: ALL PASS")
     sys.exit(0)
 

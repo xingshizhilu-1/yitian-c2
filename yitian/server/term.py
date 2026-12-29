@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F4 交互式终端管理器：TermSession（流回调/回放环）与 TermManager。"""
+"""交互式终端管理器：TermSession（流回调/回放环）与 TermManager。"""
 import base64
 import secrets
 import threading

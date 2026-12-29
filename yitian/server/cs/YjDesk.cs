@@ -1,4 +1,4 @@
-// F8 实时桌面：C# 截屏 JPEG 帧流 + SendInput 鼠标键盘注入。
+// 实时桌面：C# 截屏 JPEG 帧流 + SendInput 鼠标键盘注入。
 using System;
 using System.Collections.Generic;
 using System.Drawing;

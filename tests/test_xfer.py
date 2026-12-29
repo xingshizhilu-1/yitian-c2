@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F5 分块传输 E2E：Windows C# / Linux Python 载荷，get/put/gzip/错误与取消。"""
+"""分块传输 E2E：Windows C# / Linux Python 载荷，get/put/gzip/错误与取消。"""
 import hashlib
 import json
 import os

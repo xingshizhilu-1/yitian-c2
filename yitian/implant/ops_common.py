@@ -291,7 +291,7 @@ def _unit_exec_target(unit_path):
 
 
 def update_target():
-    """F1：返回热更新应替换的持久化目标文件；无持久化时回退当前脚本。"""
+    """：返回热更新应替换的持久化目标文件；无持久化时回退当前脚本。"""
     if getattr(sys, "frozen", False):
         return os.path.abspath(sys.executable)
     marks = _load_marks()

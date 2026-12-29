@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F1 Python 热更新：验签下载、校验、备份、原子替换自身并重启。"""
+"""Python 热更新：验签下载、校验、备份、原子替换自身并重启。"""
 import base64
 import hashlib
 import hmac

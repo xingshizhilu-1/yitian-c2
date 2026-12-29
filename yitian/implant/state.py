@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""运行期配置覆盖的本地持久化（F9）：HMAC-SHA256 完整性保护 + 原子写。"""
+"""运行期配置覆盖的本地持久化（）：HMAC-SHA256 完整性保护 + 原子写。"""
 import base64
 import hashlib
 import hmac

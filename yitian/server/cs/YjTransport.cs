@@ -23,7 +23,7 @@ namespace Yj
         public byte[] BuildId;
         public byte[] Psk;
         public string SessionId = "";
-        // F2：由 Agent 按当前端点注入；参数less 构造保持旧行为（读 Cfg）。
+        // ：由 Agent 按当前端点注入；参数less 构造保持旧行为（读 Cfg）。
         public string Host = Cfg.Host;
         public int Port = Cfg.Port;
         public string Kind = Cfg.Transport_;
@@ -385,7 +385,7 @@ namespace Yj
             int st = Post(UriPollPath, blob, SessionId, out data);
             if (st != 200)
             {
-                // F2：不能把非 200 静默当成「本轮没有任务的空列表」，
+                // ：不能把非 200 静默当成「本轮没有任务的空列表」，
                 // 否则主端点被墙后 beacon 永远以为自己还活着。
                 LastOk = false;
                 throw new ProtocolException("poll HTTP " + st);

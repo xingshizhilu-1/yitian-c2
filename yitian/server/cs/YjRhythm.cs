@@ -1,4 +1,4 @@
-// 自适应节律引擎（F3）。纯计算 + 可注入随机源，默认配置与旧
+// 自适应节律引擎（）。纯计算 + 可注入随机源，默认配置与旧
 // sleep * (1 + U(0, jitter%)) 完全一致。C# 5 / .NET 4.0 语法。
 using System;
 using System.Collections;

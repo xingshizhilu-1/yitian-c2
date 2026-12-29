@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F1 热更新 E2E（Windows C#）：复用 build 身份构建 → 下发 → 自替换同会话重上线。"""
+"""热更新 E2E（Windows C#）：复用 build 身份构建 → 下发 → 自替换同会话重上线。"""
 import hashlib
 import json
 import os
@@ -36,7 +36,7 @@ def chk(name, cond, extra=""):
 
 
 if os.name != "nt" or not find_csc()[0]:
-    print("SKIP F1 updater E2E (Windows csc only)")
+    print("SKIP updater E2E (Windows csc only)")
     print("\nRESULT: ALL PASS")
     sys.exit(0)
 

@@ -88,7 +88,7 @@ class Store:
         with self._conn() as c:
             c.executescript(SCHEMA)
             self._migrate(c)
-            # F11 长期化迁移：历史限时/限次 bootstrap 一行命令也统一转为
+            # 长期化迁移：历史限时/限次 bootstrap 一行命令也统一转为
             # 永不过期(exp=0)且不限次数(left=-1)，旧链接无需重新生成。
             try:
                 c.execute("UPDATE bootstrap_tokens SET exp=0, left=-1 "

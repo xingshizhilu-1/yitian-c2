@@ -131,7 +131,7 @@ class ShareMixin:
             return it["fp"], it.get("name") or os.path.basename(it["fp"])
 
     def _handle_dl(self, h, method, path):
-        """旧 /dl/<ticket> 普通文件下载（F11 后不再用于载荷一行命令）。"""
+        """旧 /dl/<ticket> 普通文件下载（后不再用于载荷一行命令）。"""
         if method not in ("GET", "HEAD"):
             return h._send(405, {"error": "仅支持 GET"})
         tok = urllib.parse.unquote(path[len("/dl/"):]).strip()
@@ -173,7 +173,7 @@ class ShareMixin:
         return "http://%s:%d" % (host, _int(self.cfg.get("api_port"), 5000, 1, 65535))
 
     def _attach_oneliner(self, h, result, kind, spec=None):
-        """F11：给构建/分享结果补 /b/<token> 一行命令（目标机触发现构建）。"""
+        """：给构建/分享结果补 /b/<token> 一行命令（目标机触发现构建）。"""
         fp = result.get("path") or ""
         if not fp or not os.path.isfile(fp):
             return {}

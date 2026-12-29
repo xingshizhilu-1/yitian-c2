@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F5 传输 API：/api/xfer/get|put|list|cancel。"""
+"""传输 API：/api/xfer/get|put|list|cancel。"""
 import os
 
 from .common import _confine

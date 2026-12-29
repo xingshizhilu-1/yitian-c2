@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F4 交互式终端 API：/api/term/*。"""
+"""交互式终端 API：/api/term/*。"""
 import base64
 
 from ..term import TermError

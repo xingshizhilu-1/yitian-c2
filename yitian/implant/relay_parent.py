@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""P2P 父节点中继监听（自 agent_core 拆出，为 F2/F3/F9 腾出主循环空间）。"""
+"""P2P 父节点中继监听（自 agent_core 拆出，为 腾出主循环空间）。"""
 import os
 import socket
 import sys

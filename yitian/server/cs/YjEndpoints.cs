@@ -1,4 +1,4 @@
-// 多 C2 端点配置与冷却状态机（F2）。服务端端点的 cfg 字段与 Python
+// 多 C2 端点配置与冷却状态机（）。服务端端点的 cfg 字段与 Python
 // common/endpoints.py 对齐；C# 轨只实现 tcp/http/https（无 DNS）。
 using System;
 using System.Collections;

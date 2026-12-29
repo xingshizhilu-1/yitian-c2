@@ -15,7 +15,7 @@ import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
 
-/** F1 Android 热更新：manifest 验签、HTTPS 下载或带内分块、sha256 校验、PackageInstaller 会话。 */
+/** Android 热更新：manifest 验签、HTTPS 下载或带内分块、sha256 校验、PackageInstaller 会话。 */
 public final class Updater {
     private static final HashMap<String, ByteArrayOutputStream> BUFS = new HashMap<String, ByteArrayOutputStream>();
     private static final HashMap<String, Map<Object, Object>> META = new HashMap<String, Map<Object, Object>>();

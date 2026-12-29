@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F8 控制台桌面脚本逻辑测试（Node VM 模拟 DOM）：open/render frame/input/close。"""
+"""控制台桌面脚本逻辑测试（Node VM 模拟 DOM）：open/render frame/input/close。"""
 import os
 import shutil
 import subprocess

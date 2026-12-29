@@ -80,7 +80,7 @@ class BuildRoutesMixin:
 
     @staticmethod
     def _apply_reuse_build(srv, body):
-        """F1：reuse_build=旧 build hex 或 name → 复用 build_id/build_token。"""
+        """：reuse_build=旧 build hex 或 name → 复用 build_id/build_token。"""
         rb = str(body.pop("reuse_build", "") or "").strip()
         if not rb:
             return ""

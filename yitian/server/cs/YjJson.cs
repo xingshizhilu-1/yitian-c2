@@ -1,4 +1,4 @@
-// 轻量 JSON 解析/序列化（F9 状态文件）。.NET 4.0 没有 System.Text.Json，
+// 轻量 JSON 解析/序列化（状态文件）。.NET 4.0 没有 System.Text.Json，
 // 这里只实现 JSON 子集：对象/数组/字符串/数字/布尔/null，够状态文件与
 // 标准配置使用；canonical 输出与 Python json.dumps(sort_keys=True,
 // separators=(",", ":"), ensure_ascii=False) 对齐，MAC 才能跨端验证。
@@ -274,7 +274,7 @@ namespace Yj
         }
     }
 
-    /// <summary>F9 本地状态文件：HMAC-SHA256 保护 + 原子替换。</summary>
+    /// <summary>本地状态文件：HMAC-SHA256 保护 + 原子替换。</summary>
     public static class RuntimeStore
     {
         static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);

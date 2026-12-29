@@ -1,4 +1,4 @@
-// F1 热更新（C# 载荷）：验签、下载、sha256 校验、备份、.new 中继替换并重启。
+// 热更新（C# 载荷）：验签、下载、sha256 校验、备份、.new 中继替换并重启。
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

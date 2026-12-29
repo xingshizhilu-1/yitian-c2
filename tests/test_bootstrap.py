@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F11 一行命令现构建：token 语义、真实 Linux 载线上线、失败/断连回滚、并发。"""
+"""一行命令现构建：token 语义、真实 Linux 载线上线、失败/断连回滚、并发。"""
 import json
 import os
 import shutil
@@ -189,7 +189,7 @@ try:
     cfg.data["public_host"] = ""
     class _FH:
         headers = {"Host": "c2.example.com", "X-Forwarded-Proto": "https"}
-    chk("F11 URL 优先跟随访问域名而不是服务器 IP",
+    chk("URL 优先跟随访问域名而不是服务器 IP",
         api._public_base(_FH()) == "https://c2.example.com", api._public_base(_FH()))
     cfg.data["public_host"] = _old_pub
 

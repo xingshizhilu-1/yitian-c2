@@ -117,7 +117,7 @@ namespace Yj
                 return;
             }
 
-            // F4：term 流优先于 SOCKS slot 分派（两者共享 MSG_STREAM 命名空间）。
+            // ：term 流优先于 SOCKS slot 分派（两者共享 MSG_STREAM 命名空间）。
             if (HandleTermInput(sid, body)) return;
             if (HandleXferInput(sid, body)) return;
             if (HandleDeskInput(sid, body)) return;

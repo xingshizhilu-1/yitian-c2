@@ -59,7 +59,7 @@ from yitian.server.cs_builder import _cs_mesh_values  # noqa: E402
 vals = _cs_mesh_values(sp, {"relay_port": 39001})
 chk("H3 C# config 渲染 rhythm_json/mesh", "idle_backoff" in vals["rhythm_json"] and "mesh_mode" in vals)
 
-# H5 F9：恢复 endpoints/relay_parents；非法 endpoints 严格拒绝；rhythm 合并与 sleep 不被覆盖
+# H5 ：恢复 endpoints/relay_parents；非法 endpoints 严格拒绝；rhythm 合并与 sleep 不被覆盖
 restored = hotcfg.restore_cfg({"endpoints": [], "mesh": {"mode": "relay_only"}},
                               {"endpoints": [{"host": "1.2.3.4", "port": 443, "transport": "tcp"}],
                                "relay_parents": [{"host": "10.0.0.5", "port": 39001}], "sleep": 7})

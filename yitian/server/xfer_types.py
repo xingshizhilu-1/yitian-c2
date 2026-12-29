@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F5 传输状态对象与异常（从 xfer.py 拆出，保持大文件门禁）。"""
+"""传输状态对象与异常（从 xfer.py 拆出，保持大文件门禁）。"""
 import threading
 import time
 

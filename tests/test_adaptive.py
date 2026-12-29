@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F7 环境自适应：规则纯函数 + Python/C# 载荷画像上报、建议与 profile 命令。"""
+"""环境自适应：规则纯函数 + Python/C# 载荷画像上报、建议与 profile 命令。"""
 import json
 import os
 import shutil

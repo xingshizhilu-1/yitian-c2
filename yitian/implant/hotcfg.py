@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""运行时热配置（F9）：校验 patch、应用到 Agent、本地持久化并生成 config_ack。"""
+"""运行时热配置（）：校验 patch、应用到 Agent、本地持久化并生成 config_ack。"""
 import datetime
 import time
 
@@ -9,7 +9,7 @@ from .state import save_state
 
 
 def restore_cfg(cfg, patch):
-    """F9：启动时合并持久化覆盖（endpoints / relay_parents / rhythm 等）。"""
+    """：启动时合并持久化覆盖（endpoints / relay_parents / rhythm 等）。"""
     merged = dict(cfg)
     if not isinstance(patch, dict):
         return merged

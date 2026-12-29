@@ -1,4 +1,4 @@
-// F7 adaptive ops_plan：按服务端建议执行既有对抗函数，并回执 ops_plan_report。
+// adaptive ops_plan：按服务端建议执行既有对抗函数，并回执 ops_plan_report。
 using System;
 using System.Collections;
 using System.Collections.Generic;

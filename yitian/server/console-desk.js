@@ -1,4 +1,4 @@
-// F8 控制台实时桌面：WS desk_frame 渲染、鼠标/键盘/文本输入、tune。
+// 控制台实时桌面：WS desk_frame 渲染、鼠标/键盘/文本输入、tune。
 const DESK = { stream: null, session: null, info: null, lastMove: 0, lastPos: [0.5, 0.5] };
 
 function deskSetState(t) { const e = $("dk-state"); if (e) e.textContent = t || ""; }

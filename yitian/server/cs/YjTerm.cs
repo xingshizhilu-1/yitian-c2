@@ -1,4 +1,4 @@
-// F4 交互式终端（Phase 1）：重定向原始 stdio 字节的持久 shell 流。
+// 交互式终端（Phase 1）：重定向原始 stdio 字节的持久 shell 流。
 // 复用 MSG_STREAM：open/status/data/close + 输入/窗口/信号。C# 5 / .NET 4.0。
 using System;
 using System.Collections.Generic;

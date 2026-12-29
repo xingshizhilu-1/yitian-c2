@@ -125,7 +125,7 @@ class RelayPipe:
         self.buf.clear()
 
     def wait(self):
-        # F6：不再 3600s 超时硬摘活会话；循环等到 close 或父子会话已死。
+        # ：不再 3600s 超时硬摘活会话；循环等到 close 或父子会话已死。
         while not self.done.wait(30):
             sess = self.sess
             if sess is not None and (not sess.alive
@@ -145,7 +145,7 @@ def serve_relay(server, parent_sess, rid):
 
 
 def relay_admit(server, parent, rid, build_hex, host_hex):
-    """F6：返回子会话 relay_depth，超跳数/父容量/祖先环时返回 None。"""
+    """：返回子会话 relay_depth，超跳数/父容量/祖先环时返回 None。"""
     pm = dict(parent.meta or {})
     rinfo = pm.get("relay") if isinstance(pm.get("relay"), dict) else {}
     depth = int(pm.get("relay_depth") or 0) + 1

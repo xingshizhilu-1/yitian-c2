@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F8 实时桌面 API。"""
+"""实时桌面 API。"""
 from ..desk import DeskError
 
 

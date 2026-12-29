@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F1 热更新：manifest 签名、下载票据、状态跟踪。"""
+"""热更新：manifest 签名、下载票据、状态跟踪。"""
 import hashlib
 import hmac
 import json

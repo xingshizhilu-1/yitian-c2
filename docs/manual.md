@@ -1,6 +1,6 @@
 # 倚天剑 · 完整使用手册
 
-> 当前版本：1.4.6 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
+> 当前版本：1.4.7 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
 
 ## 目录
 
@@ -1264,13 +1264,13 @@ yitian/
 │   │   ├── ratelimit.py    登录限速 + 真实客户端 IP（LoginRateLimitMixin）
 │   │   ├── socks.py        SOCKS5 跳板（SocksServer / SocksStream）
 │   │   └── common.py / websocket.py / httpd.py
-│   ├── bootstrap.py        F11 构建模板 / token 生命周期 / 现构建（新增）
-│   ├── term.py             F4 交互式终端管理器 / 回放环 / 事件发布（新增）
-│   ├── xfer.py             F5 分块传输管理器（get/put/gzip/ack/续传）
-│   ├── updates.py          F1 热更新 manifest 签名 / /u 票据 / 状态跟踪
-│   ├── adaptive.py         F7 环境画像分类 / 对抗建议 / REGISTER_ACK ops_plan
-│   ├── hotupdate.py        F1 Python 自身热更新（验签下载 / 原子替换 / 重启）
-│   ├── ../android/java/yj/Updater.java  F1 Android 热更新（验签 / 下载或带内分块 / PackageInstaller）
+│   ├── bootstrap.py        构建模板 / token 生命周期 / 现构建（新增）
+│   ├── term.py             交互式终端管理器 / 回放环 / 事件发布（新增）
+│   ├── xfer.py             分块传输管理器（get/put/gzip/ack/续传）
+│   ├── updates.py          热更新 manifest 签名 / /u 票据 / 状态跟踪
+│   ├── adaptive.py         环境画像分类 / 对抗建议 / REGISTER_ACK ops_plan
+│   ├── hotupdate.py        Python 自身热更新（验签下载 / 原子替换 / 重启）
+│   ├── ../android/java/yj/Updater.java  Android 热更新（验签 / 下载或带内分块 / PackageInstaller）
 │   ├── cs_builder.py       C# 轨植入体生成（调 csc.exe / mcs）
 │   ├── cs_packer.py        C# 产物加壳（Deflate + ChaCha20 + 随机化 stub）
 │   ├── cs/                 C# 源码（编译进 exe；Generated/YjProtoGen.cs 为协议常量生成物）
@@ -1286,8 +1286,8 @@ yitian/
 │   ├── cli.py              命令行入口
 │   └── console.html        Web 控制台（单文件，无外部依赖）
 ├── implant/
-│   ├── term.py             F4 交互式终端（POSIX PTY / Windows 管道回退，新增）
-│   ├── xfer.py             F5 分块传输（get/put/gzip/chunk/ack/resume）
+│   ├── term.py             交互式终端（POSIX PTY / Windows 管道回退，新增）
+│   ├── xfer.py             分块传输（get/put/gzip/chunk/ack/resume）
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
 spec/                       协议单一事实来源 protocol.json + 黄金向量 test_vectors.json
@@ -1611,7 +1611,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 | `test_listeners_unit` | listeners 包 read_hello v2/v3/v4 回显与坏魔数/未知版本拒绝、_b32/_unb32 往返 |
 | `test_cli_commands_unit` | cli_commands 纯辅助函数、argparse --help 构建、旧导入符号保持 |
 | `test_implant_units` | implant 拆分模块门面导出、identity/ops/executor 纯函数路径 |
-| `test_rhythm_hotcfg` | F3 节律模式/空闲退避/活跃时段/门控；F9 状态 HMAC 与 hotcfg 校验/幂等/持久化 |
+| `test_rhythm_hotcfg` | 节律模式/空闲退避/活跃时段/门控；状态 HMAC 与 hotcfg 校验/幂等/持久化 |
 | `test_architecture` | 分层依赖方向与模块级循环检测（arch_check.py）；合成环识别自检 |
 | `test_quality_gate` | 质量棘轮门禁当前通过、基线存在、超复杂函数可被识别 |
 | `test_protocol_v4` | 协议 v4：P-256/HKDF/AES-GCM 原语、v4 握手与通道（重放/篡改）、Python 载荷 v4 E2E、Java/C# 跨语言向量对拍 |
@@ -1717,14 +1717,14 @@ python tools\bench.py --duration 10 --tasks-per-sec 50            # 更密的任
 
 | 能力 | 接口 / 入口 |
 |---|---|
-| F11 永久现构建 | 控制台构建面板固定一行命令；`POST/GET /api/bootstrap`、`DELETE /api/bootstrap/<token>`；`GET /b/<token>` 免鉴权现构建 |
-| F1 热更新 | `POST /api/update {session,payload_name,url_base?,inband?}`、`GET /api/update/<id>`；CLI `update <session> <payload> --inband` |
-| F2 多端点 | 构建 body `endpoints:[...]`；CLI `gen --endpoints '<json>'`；`PATCH /api/sessions/<id>/config {"patch":{"endpoints":[...]}}` |
-| F3 节律 | 构建 body `rhythm:{...}`；CLI `gen --rhythm '<json>'`；`PATCH .../config {"patch":{"rhythm":{...}}}` |
-| F9 热配置 | `GET/PATCH /api/sessions/<id>/config`、`POST /api/sessions/<id>/wake`；支持 sleep/jitter/rhythm/kill_date/endpoints/relay_parents |
-| F4 终端 | `POST /api/term/open|input|resize|signal|close`、`GET /api/term/<stream>`（REST/WS 流） |
-| F5 分块传输 | `POST /api/xfer/get|put|cancel`、`GET /api/xfer/<id>`；支持 gzip/CRC32/ack/连接级 resume |
-| F6 Mesh | 构建 `mesh:{mode,parent_candidates,discovery,max_hops,max_children}`、`relay_port`；`GET /api/topology`、`GET /api/sessions/<id>/relay_candidates`；UDP `YJR1/YJA1` |
-| F7 画像建议 | 载荷 REGISTER 上报 env；`GET /api/sessions/<id>/profile`；CLI `profile <session>`；构建 `auto_ops_level=adaptive` |
-| F8 实时桌面 | 控制台「桌面」标签页；`POST /api/desk/open|tune|input|close`、`GET /api/desk/<stream>`；WS `desk_frame/desk_info/desk_close` |
+| 永久现构建 | 控制台构建面板固定一行命令；`POST/GET /api/bootstrap`、`DELETE /api/bootstrap/<token>`；`GET /b/<token>` 免鉴权现构建 |
+| 热更新 | `POST /api/update {session,payload_name,url_base?,inband?}`、`GET /api/update/<id>`；CLI `update <session> <payload> --inband` |
+| 多端点 | 构建 body `endpoints:[...]`；CLI `gen --endpoints '<json>'`；`PATCH /api/sessions/<id>/config {"patch":{"endpoints":[...]}}` |
+| 节律 | 构建 body `rhythm:{...}`；CLI `gen --rhythm '<json>'`；`PATCH .../config {"patch":{"rhythm":{...}}}` |
+| 热配置 | `GET/PATCH /api/sessions/<id>/config`、`POST /api/sessions/<id>/wake`；支持 sleep/jitter/rhythm/kill_date/endpoints/relay_parents |
+| 终端 | `POST /api/term/open|input|resize|signal|close`、`GET /api/term/<stream>`（REST/WS 流） |
+| 分块传输 | `POST /api/xfer/get|put|cancel`、`GET /api/xfer/<id>`；支持 gzip/CRC32/ack/连接级 resume |
+| Mesh | 构建 `mesh:{mode,parent_candidates,discovery,max_hops,max_children}`、`relay_port`；`GET /api/topology`、`GET /api/sessions/<id>/relay_candidates`；UDP `YJR1/YJA1` |
+| 画像建议 | 载荷 REGISTER 上报 env；`GET /api/sessions/<id>/profile`；CLI `profile <session>`；构建 `auto_ops_level=adaptive` |
+| 实时桌面 | 控制台「桌面」标签页；`POST /api/desk/open|tune|input|close`、`GET /api/desk/<stream>`；WS `desk_frame/desk_info/desk_close` |
 | 命令自省 | `GET /api/v2/commands`、`/api/v2/command_groups`（读取两轨执行器源码） |

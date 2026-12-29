@@ -1,4 +1,4 @@
-// F6 C# mesh：静态候选父接入 EndpointPool；作为父节点监听并转发 MSG_RELAY；REGISTER 上报 relay。
+// C# mesh：静态候选父接入 EndpointPool；作为父节点监听并转发 MSG_RELAY；REGISTER 上报 relay。
 using System;
 using System.Collections;
 using System.Collections.Generic;

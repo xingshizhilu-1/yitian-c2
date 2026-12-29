@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""多 C2 端点规范化（F2）：BuildSpec / 热配置 / 载荷共用。"""
+"""多 C2 端点规范化（）：BuildSpec / 热配置 / 载荷共用。"""
 TRANSPORTS = ("tcp", "http", "https", "dns")
 MODES = ("session", "beacon")
 

@@ -1,4 +1,4 @@
-// F7 环境画像采集（Windows C#）：仅收集对抗所需信息，失败给空/默认。
+// 环境画像采集（Windows C#）：仅收集对抗所需信息，失败给空/默认。
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

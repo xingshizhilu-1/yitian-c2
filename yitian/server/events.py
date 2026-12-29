@@ -30,7 +30,7 @@ def dispatch_event(srv, sess, body):
 
 
 def handle_config_ack(srv, sess, body):
-    """热配置回执（F9）：更新会话展示值/runtime_config 并广播。"""
+    """热配置回执（）：更新会话展示值/runtime_config 并广播。"""
     applied = body.get("applied") or []
     if not isinstance(applied, list):
         applied = []

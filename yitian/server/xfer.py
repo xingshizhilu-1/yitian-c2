@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F5 分块传输（get 下载到 loot / put 上传到目标），gzip 可选、ack 流控、续传。"""
+"""分块传输（get 下载到 loot / put 上传到目标），gzip 可选、ack 流控、续传。"""
 import gzip
 import hashlib
 import json

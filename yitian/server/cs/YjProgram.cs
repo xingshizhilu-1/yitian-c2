@@ -50,7 +50,7 @@ namespace Yj
             return false;
         }
 
-        /// <summary>F1：识别 /updated_from 标记；/update 模式先等旧进程退出再原子替换目标 exe。</summary>
+        /// <summary>：识别 /updated_from 标记；/update 模式先等旧进程退出再原子替换目标 exe。</summary>
         static bool HandleUpdateArgs(string[] args)
         {
             if (args == null) return false;

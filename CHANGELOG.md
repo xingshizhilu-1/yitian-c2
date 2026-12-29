@@ -7,6 +7,12 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.4.7
+
+- **环境画像与对抗建议重构**：`advise()` 新增结构化字段 `risk_label`、`score`（0–100）、`platform`、`confidence`、`summary`、`findings`（环境信号）与 `recommendations`（按平台区分的建议动作），保留原有 `risk`/`ops_plan`/`persistence`/`notes` 兼容；非 Windows 平台不再下发 Windows 专用 `ops_plan`（Android 建议 `persist`、Linux 建议 `cron`）；新增 `profile_for()`，载荷未上报环境时以会话元数据兜底并标注低置信度。控制台画像卡片改为风险徽标、评分、元信息行、标签、环境信号/建议动作双栏与原始 JSON 折叠展示。
+- **热更新一键化**：运维面板移除 `payload_name`、`url_base`、`inband` 等设置，只保留「一键更新」按钮；服务端按会话平台（`.apk`/`.py`/`.exe`）自动选择最新匹配构建包（同 build 名称优先），成功后回显所选包名并轮询阶段；`POST /api/update` 的 `payload_name` 可省略，CLI `update` 位置参数改为可选。
+- **清理设计编号**：移除界面、注释、CLI 帮助、文档与更新日志中的功能编号标签，保留技术性十六进制/字体/格式化引用。
+
 ## 1.4.6
 
 - **Android BOOT_COMPLETED 被厂商拦截时的 JobScheduler 接力**：新增 `scheduleKick`（job id 9002，persisted 单次任务，最小延迟 60 秒、最迟 120 秒、要求网络），`armWakeups` 与 `GateJob.onStartJob` 负责续排下一棒；即使华为/EMUI 阻止 BOOT_COMPLETED 广播，重启后仍可由 JobScheduler 恢复执行并拉起前台服务。保留 9001 周期任务作为兜底。
@@ -29,7 +35,7 @@
 
 ## 1.4.2
 
-- **修复 F1 热更新默认下载地址**：`UpdateManager._default_base()` 优先使用配置 `public_url` / `update_url_base`；`deploy_srv.py` 部署时把 `https://<YJ_DOMAIN>` 写入 `public_url`。此前生产 `https_port=0` 时默认拼出 `http://payload.x5m.pro:18080`（HTTP 传输监听器，不提供 `/u/` 票据），导致不带 `url_base` 的更新直接下载失败；现在默认走 Caddy 公网 HTTPS 入口。
+- **修复 热更新默认下载地址**：`UpdateManager._default_base()` 优先使用配置 `public_url` / `update_url_base`；`deploy_srv.py` 部署时把 `https://<YJ_DOMAIN>` 写入 `public_url`。此前生产 `https_port=0` 时默认拼出 `http://payload.x5m.pro:18080`（HTTP 传输监听器，不提供 `/u/` 票据），导致不带 `url_base` 的更新直接下载失败；现在默认走 Caddy 公网 HTTPS 入口。
 
 ## 1.4.1
 
@@ -64,31 +70,31 @@
   - H2 HTTP 未认证握手新建的 Session 先 `alive=False`，不占存活会话容量；首帧加密验证经 core.handle touch 后才 alive。
   - H3 `Store.requeue_sent()`：REGISTER 时无条件把所有 SENT 未回结果任务退回待发（含 HTTP/DNS，快速重连不再卡死）；TCP/relay 立即补投，拉模式下次 POLL 取。
   - H4 rekey 迁移 `tasks.session_id`（`Store.migrate_session`）与 relay 子会话 `parent_id`（`Registry.migrate_parent`）。
-  - H5 Python F9 组合 patch：rhythm 分支以当前 agent.sleep/jitter 补齐未在 rhythm 块中出现的值，`sleep:30,jitter:10,rhythm` 不再被旧 rhythm 值回滚；拆出 `_merge_rhythm_patch`。
+  - H5 Python 组合 patch：rhythm 分支以当前 agent.sleep/jitter 补齐未在 rhythm 块中出现的值，`sleep:30,jitter:10,rhythm` 不再被旧 rhythm 值回滚；拆出 `_merge_rhythm_patch`。
   - H7 C# TLS1.2 改用 `(SecurityProtocolType)3072`，兼容真实 .NET 4.0 引用集。
   - H8 桌面鼠标：移除 SetCursorPos 后错误的 ABS MOVE（不再把多屏光标改写到主屏）；`mouse_button` 带 x/y 时先移动坐标；保留按所选 monitor Bounds 归一化。
-  - 本轮另修复 F6 真实父故障唤醒（watchdog set `_wake`）、F8 组合键 keybd_event 时序（Shift+B 真实验证）、F11 token bucket、控制台传输/运维/PTY UI、CLI 新子命令（v1.3.4–1.3.6 已发布）。
+  - 本轮另修复 真实父故障唤醒（watchdog set `_wake`）、组合键 keybd_event 时序（Shift+B 真实验证）、token bucket、控制台传输/运维/PTY UI、CLI 新子命令（v1.3.4–1.3.6 已发布）。
 
 ## 1.3.6
 
-- **F8 组合键注入加固 + 传输/运维/PTY 控制台 UI 优化**：
+- **组合键注入加固 + 传输/运维/PTY 控制台 UI 优化**：
   - C# `YjDesk.Key` 改用 `keybd_event` 并给按键 down/up 8ms 间隔、Unicode 每字符 2ms，修饰键使用 Left Ctrl/Alt/Shift 虚拟键；`tests/test_desk_input.py` 真实验证 Unicode 文本、普通虚拟键 `VK_B`、Backspace、组合键 `Shift+B` 产生大写 B、组合键后 Unicode 继续正常。
   - 控制台「传输」页重做为双卡片 GET/PUT：独立字段、loot 文件下拉、gzip/raw、PUT 限速、进度条、实时百分比与 wire/raw 字节、状态/保存路径/错误，完成 GET 自动刷新 loot 文件列表。
-  - 「运维」页重做为卡片仪表：F1 热更新（payload/url/inband、update_id/stage/error 轮询）、F9 热配置读取/应用、F7 画像风险徽标/标签/系统/权限/安全产品/对抗计划/持久化建议结构化展示 + 原始 JSON 折叠。
+  - 「运维」页重做为卡片仪表：热更新（payload/url/inband、update_id/stage/error 轮询）、热配置读取/应用、画像风险徽标/标签/系统/权限/安全产品/对抗计划/持久化建议结构化展示 + 原始 JSON 折叠。
   - PTY 页面样式优化，新增连接状态徽标与等宽滚动屏。
   - 新增 `console.css` 作用域样式，适配窄屏；`console-core.js` 接入 `opsTabChange`。
 
 ## 1.3.5
 
-- **CLI 新功能子命令补齐**：新增 `config <session> [--sleep N --jitter N] [--wake]`（F9 GET/PATCH/wake）、`xfer get|put <session> <remote> [local] [--enc]`（F5 轮询进度）、`term open|input|close|list|status`（F4 REST 操作）、`desk open|input|tune|close|status`（F8 REST 操作）；此前已有 `update`、`profile`、`gen --endpoints/--rhythm/--mesh/...`。至此控制台/CLI 的新功能接入缺口补齐。
+- **CLI 新功能子命令补齐**：新增 `config <session> [--sleep N --jitter N] [--wake]`（GET/PATCH/wake）、`xfer get|put <session> <remote> [local] [--enc]`（轮询进度）、`term open|input|close|list|status`（REST 操作）、`desk open|input|tune|close|status`（REST 操作）；此前已有 `update`、`profile`、`gen --endpoints/--rhythm/--mesh/...`。至此控制台/CLI 的新功能接入缺口补齐。
 
 ## 1.3.4
 
 - **剩余审计项收尾**：
-  - F6 真实断链换父修复：Python RX 看门狗在 read_loop 因 ConnectionReset 死亡时立即 shutdown/close transport 并 set `_wake`，解除主循环阻塞；实测杀掉中间父 B 后 C 自动通过 A relay 以新会话重新上线（`tests/test_mesh.py` 已恢复真实换父断言）。
-  - F8 输入注入真实验证：C# 键盘改用 `keybd_event` 虚拟键路径（解决 SendInput scancode 兼容问题）；新增 `tests/test_desk_input.py`：临时 TopMost WinForms 文本框窗口，API `/api/desk/input` 注入 `你好abc` 与后续 `X`，窗口实际收到 `你好abcX`；鼠标移动/滚轮 API 验证。新增 `tests/test_desk_ui.py`：Node VM 模拟 DOM 验证 console-desk.js open/frame 渲染/input/close。
-  - F11 永久 token 防滥用：`/b/<token>` 增加每 token 令牌桶（burst=2、持续 1.25 次/秒、内存表上限与过期清理），超限返回 429 + Retry-After，保留正常连续两次使用。
-  - 控制台接入补齐：新增「PTY」标签页（F4 REST/WS 终端）、「传输」标签页（F5 xfer get/put 与进度）、「运维」标签页（F1 热更新、F9 sleep/jitter 热配置、F7 profile 画像）；新增 `console-ops.js` 并接入资产白名单与 WS 事件；构建表单已支持 endpoints/rhythm/mesh/adaptive。
+  - 真实断链换父修复：Python RX 看门狗在 read_loop 因 ConnectionReset 死亡时立即 shutdown/close transport 并 set `_wake`，解除主循环阻塞；实测杀掉中间父 B 后 C 自动通过 A relay 以新会话重新上线（`tests/test_mesh.py` 已恢复真实换父断言）。
+  - 输入注入真实验证：C# 键盘改用 `keybd_event` 虚拟键路径（解决 SendInput scancode 兼容问题）；新增 `tests/test_desk_input.py`：临时 TopMost WinForms 文本框窗口，API `/api/desk/input` 注入 `你好abc` 与后续 `X`，窗口实际收到 `你好abcX`；鼠标移动/滚轮 API 验证。新增 `tests/test_desk_ui.py`：Node VM 模拟 DOM 验证 console-desk.js open/frame 渲染/input/close。
+  - 永久 token 防滥用：`/b/<token>` 增加每 token 令牌桶（burst=2、持续 1.25 次/秒、内存表上限与过期清理），超限返回 429 + Retry-After，保留正常连续两次使用。
+  - 控制台接入补齐：新增「PTY」标签页（REST/WS 终端）、「传输」标签页（xfer get/put 与进度）、「运维」标签页（热更新、sleep/jitter 热配置、profile 画像）；新增 `console-ops.js` 并接入资产白名单与 WS 事件；构建表单已支持 endpoints/rhythm/mesh/adaptive。
   - CLI 已支持新构建字段、update/profile；更完整的 term/desk/config/xfer CLI 仍未全部交互化（REST/Web 入口可用）。当前 48 套件。
 
 ## 1.3.3
@@ -97,80 +103,80 @@
   - H1：`Rhythm.max_delay_bound()` 统一计算 idle_backoff / active_hours / gate 上界；Python watchdog、session 收包自检、TcpTransport 读超时全部改用策略上界，避免高级节律被基础 sleep 阈值误杀。
   - H2：Python/C# mesh 候选自过滤改为 `(host∈本机地址, port==relay_port)` 才视为自身，同端口不同主机可正常成为父节点；UDP 应答同端口不再误丢。
   - H3：`BuildSpec` 接收并保存 `rhythm`（同步顶层 sleep/jitter）；Linux/C# builder 透传；C# `Cfg.RhythmJson` 在 InitRuntime 解析为初始节律策略。
-  - H4：`linux_builder._zipapp` 补入 `yitian/common/config.py`，正式 Linux 包 F9 relay_parents 不再 ImportError。
-  - H5：F9 Python 修复：`restore_cfg` 启动恢复 endpoints/relay_parents；rhythm 的 sleep/jitter 不再被旧值覆盖；rhythm 部分更新按块合并保留原策略；endpoints 全非法严格 rejected；endpoints 热更新先回执再关闭 transport 并触发外层重连（beacon 同样退出旧轮询）。
+  - H4：`linux_builder._zipapp` 补入 `yitian/common/config.py`，正式 Linux 包 relay_parents 不再 ImportError。
+  - H5：Python 修复：`restore_cfg` 启动恢复 endpoints/relay_parents；rhythm 的 sleep/jitter 不再被旧值覆盖；rhythm 部分更新按块合并保留原策略；endpoints 全非法严格 rejected；endpoints 热更新先回执再关闭 transport 并触发外层重连（beacon 同样退出旧轮询）。
   - H6：Python 端点连接失败改为 0.5–1.5s 短抖动快速切下一个，不等待长 backoff；HTTP 非 200 显式抛 ConnectionError，DNS/HTTP 失败会退出旧 transport 重选。
   - M1：更新默认基址 `https_port>0` 时使用 `https://`。
   - M2：Python systemd 更新通过目标目录 `.yj_updated_from` 标记让新进程 REGISTER 带 updated_from，服务端可闭环 done。
   - M4：C# Xfer get 成功/终止清理 `_xfers`，不再永久泄漏。
-  - M5：F8 桌面按当前选中 monitor 的 Bounds 归一化鼠标坐标，多屏不偏。
+  - M5：桌面按当前选中 monitor 的 Bounds 归一化鼠标坐标，多屏不偏。
   - M6：C# 仅热更 relay_parents 时保留 `_statePatch["endpoints"]` 已有端点。
   - M7：C# 终端 stdin 改为异步队列 + 独立 writer 线程，读线程不再被满管道卡死，关闭清理唤醒 writer。
-  - M8：Python relay_info 上报真实 load；移除启动同步 collect，发现统一走后台 serve_forever，避免与常驻发现抢 UDP 端口；F9 relay_parents 刷新保留已发现候选。
+  - M8：Python relay_info 上报真实 load；移除启动同步 collect，发现统一走后台 serve_forever，避免与常驻发现抢 UDP 端口；relay_parents 刷新保留已发现候选。
   - L1/L2/L3：C# sleep jitter 收敛到 90；FromRawList 缺 port 拒绝不再默认 1；profile 加入 Python/C# help 与 console 命令面板。
   - `/api/v2/commands` 改读 `executor.py` 与 `YjExecutorCore.cs`，命令自省恢复（CS 95 / PY 28 / 合并 97，含 profile）。
   - 接入：控制台构建表单新增 endpoints/rhythm/mesh 高级 JSON 与 C# auto_ops_level（safe/full/adaptive）；CLI `gen` 新增 --endpoints/--rhythm/--mesh/--evasion/--auto-ops/--auto-ops-level，新增 `update`、`profile` 子命令；`_tri_check` 补入审计缺失的 18 个关键文件。新增 `tests/test_audit_fixes.py`。当前 46 套件。
-  - 仍未处理：F7 Phase2（用户放弃）、Android 真机构建验证、F6 真实中间父退出后的自动换父回归、F11 无限 token CPU 滥用治理、F4/F5/F7/F10 按用户决定放弃/暂缓。
+  - 仍未处理：Phase2（用户放弃）、Android 真机构建验证、真实中间父退出后的自动换父回归、无限 token CPU 滥用治理、按用户决定放弃/暂缓。
 
 ## 1.3.2
 
-- **F6 收尾：C#/Python UDP 发现与断链看门狗**：C# `YjConfig` 内嵌 discovery port/interval/timeout；`YjMesh` 新增常驻 UDP 发现线程：HKDF(`yitian-relay-v1`)+HMAC `probe` 8 字节 tag，广播 `YJR1+tag+nonce`，作为父节点回 `YJA1+tag+nonce+port/load/max_children`，收集应答按 host/port 去重后动态刷新 EndpointPool（保留静态/F9 运行时候选）。Python `MeshDiscovery.serve_forever` 常驻 responder/prober，`start_discovery(agent)` 在 Agent 初始化时后台启动，新候选实时刷新端点池。新增 `implant/watchdog.py`：会话读线程入站静默超过 `max(12, sleep*4+5)` 秒时主动 shutdown+close transport 触发候选父重选；TcpTransport.close 增加 shutdown 解除阻塞 recv。`tests/test_mesh.py` 新增 Python/C# UDP responder 真实收包应答验证。说明：真实杀死中间父后的端到端自动换父在 Windows 本地回归仍会停留在旧 relay 会话（看门狗/平台 socket 行为未完全闭环），目前仍只验证候选池故障调度，不宣称该回归通过。
+- **收尾：C#/Python UDP 发现与断链看门狗**：C# `YjConfig` 内嵌 discovery port/interval/timeout；`YjMesh` 新增常驻 UDP 发现线程：HKDF(`yitian-relay-v1`)+HMAC `probe` 8 字节 tag，广播 `YJR1+tag+nonce`，作为父节点回 `YJA1+tag+nonce+port/load/max_children`，收集应答按 host/port 去重后动态刷新 EndpointPool（保留静态/运行时候选）。Python `MeshDiscovery.serve_forever` 常驻 responder/prober，`start_discovery(agent)` 在 Agent 初始化时后台启动，新候选实时刷新端点池。新增 `implant/watchdog.py`：会话读线程入站静默超过 `max(12, sleep*4+5)` 秒时主动 shutdown+close transport 触发候选父重选；TcpTransport.close 增加 shutdown 解除阻塞 recv。`tests/test_mesh.py` 新增 Python/C# UDP responder 真实收包应答验证。说明：真实杀死中间父后的端到端自动换父在 Windows 本地回归仍会停留在旧 relay 会话（看门狗/平台 socket 行为未完全闭环），目前仍只验证候选池故障调度，不宣称该回归通过。
 
 ## 1.3.1
 
-- **F1 收尾：inband update_chunk + Android 热更新**：服务端 `POST /api/update` 支持 `inband=true`（无需 url_base），`UpdateManager` 建立 manifest/签名记录后通过 `MSG_CONTROL update_chunk{update_id,seq,last,data}` ≤64KB 分块推送；C# `YjUpdate` 增加 UpdateInband 状态机（manifest 同步初始化避免首块竞态，校验 seq/size/sha256，写 `.yj_upd_*.part` 后复用 `.new` 中继替换重启）；Python `hotupdate` 增加 `handle_update_chunk`（内存外落盘、seq 校验、末块后 `_verify_apply` 同路径应用）；两者均支持无 url_base 的带内更新。Android 新增 `Updater.java`/`UpdateReceiver.java`：Recon caps 上报 `update`，支持 HTTPS 下载或带内分块、HKDF/HMAC manifest 验签、SHA-256/size 校验、PackageInstaller 全量安装会话 + PendingIntent 广播（拉起系统确认界面/失败回报），安装前持久 pending_uid，新进程启动读取并 REGISTER `updated_from`；manifest 注册 UpdateReceiver。新增 `tests/test_inband.py` 验证无 url_base 经 update_chunk 更新 Python 与 Windows C# 真载荷、同会话新进程、目标 sha256 更新。**说明**：Android 轨为按既定 JDK/Android API 源码实现，当前环境无 Android SDK/真机，未做 javac/d8/真机安装实测；仍遵循 PackageInstaller 用户确认机制。当前 45 套件。
+- **收尾：inband update_chunk + Android 热更新**：服务端 `POST /api/update` 支持 `inband=true`（无需 url_base），`UpdateManager` 建立 manifest/签名记录后通过 `MSG_CONTROL update_chunk{update_id,seq,last,data}` ≤64KB 分块推送；C# `YjUpdate` 增加 UpdateInband 状态机（manifest 同步初始化避免首块竞态，校验 seq/size/sha256，写 `.yj_upd_*.part` 后复用 `.new` 中继替换重启）；Python `hotupdate` 增加 `handle_update_chunk`（内存外落盘、seq 校验、末块后 `_verify_apply` 同路径应用）；两者均支持无 url_base 的带内更新。Android 新增 `Updater.java`/`UpdateReceiver.java`：Recon caps 上报 `update`，支持 HTTPS 下载或带内分块、HKDF/HMAC manifest 验签、SHA-256/size 校验、PackageInstaller 全量安装会话 + PendingIntent 广播（拉起系统确认界面/失败回报），安装前持久 pending_uid，新进程启动读取并 REGISTER `updated_from`；manifest 注册 UpdateReceiver。新增 `tests/test_inband.py` 验证无 url_base 经 update_chunk 更新 Python 与 Windows C# 真载荷、同会话新进程、目标 sha256 更新。**说明**：Android 轨为按既定 JDK/Android API 源码实现，当前环境无 Android SDK/真机，未做 javac/d8/真机安装实测；仍遵循 PackageInstaller 用户确认机制。当前 45 套件。
 
 ## 1.3.0
 
-- **F1 Python 载荷热更新闭环**：新增 `implant/hotupdate.py` 与 `ops_common.update_target()`：优先定位 systemd unit/cron/shellrc 实际持久化目标，否则回退当前脚本/.pyz；控制 `action=update` 后台执行，校验 target_build_id/lang/platform/arch 与 HKDF(`yitian-update-v1`)+HMAC manifest；urllib GET 下载支持 Range 简单断点、15s 超时、1/3/5s 重试，临时文件 `.yj_upd_<uid>.part` 落在目标同目录；校验 size/sha256/sig 任一失败删除临时并回 `verify_failed`，旧进程继续运行；通过后备份 `<target>.yjbak`、保持原 mode、`os.replace` 原子替换；释放单实例锁（POSIX flock / Windows Mutex handle），systemd 监管下退出让 Restart 拉起，否则用原解释器 `start_new_session` 拉起目标并注入 `YJ_UPDATED_FROM`，新进程 REGISTER 带 `updated_from` 标记服务端 done；重启失败尝试用 bak 回滚并回 failed。Python 载荷上报 `update` cap；打包清单同步。新增 `tests/test_pyupdate.py`：真实 .pyz v1 上线 → 同 build/token 构建 v2 → `/api/update` → 同 session_id 新进程上线、目标 sha 更新、bak 保留、shell 成功。**未做**：Android PackageInstaller 更新、inband `update_chunk` 备选模式。当前 44 套件。
+- **Python 载荷热更新闭环**：新增 `implant/hotupdate.py` 与 `ops_common.update_target()`：优先定位 systemd unit/cron/shellrc 实际持久化目标，否则回退当前脚本/.pyz；控制 `action=update` 后台执行，校验 target_build_id/lang/platform/arch 与 HKDF(`yitian-update-v1`)+HMAC manifest；urllib GET 下载支持 Range 简单断点、15s 超时、1/3/5s 重试，临时文件 `.yj_upd_<uid>.part` 落在目标同目录；校验 size/sha256/sig 任一失败删除临时并回 `verify_failed`，旧进程继续运行；通过后备份 `<target>.yjbak`、保持原 mode、`os.replace` 原子替换；释放单实例锁（POSIX flock / Windows Mutex handle），systemd 监管下退出让 Restart 拉起，否则用原解释器 `start_new_session` 拉起目标并注入 `YJ_UPDATED_FROM`，新进程 REGISTER 带 `updated_from` 标记服务端 done；重启失败尝试用 bak 回滚并回 failed。Python 载荷上报 `update` cap；打包清单同步。新增 `tests/test_pyupdate.py`：真实 .pyz v1 上线 → 同 build/token 构建 v2 → `/api/update` → 同 session_id 新进程上线、目标 sha 更新、bak 保留、shell 成功。**未做**：Android PackageInstaller 更新、inband `update_chunk` 备选模式。当前 44 套件。
 
 ## 1.2.9
 
-- **F8 控制台实时桌面前端**：新增 `console-desk.js` 与「桌面」标签页；WS `desk_frame` 以 `data:image/jpeg;base64` 实时刷新 `<img>`，显示流/分辨率/帧号状态；支持 fps/quality/max_width 下拉自动 `/api/desk/tune`；鼠标移动（45ms 节流）、左右中键按下/抬起、滚轮和键盘 keydown/keyup（Ctrl/Alt/Shift/Win 修饰）归一化坐标经 `/api/desk/input` 注入，Unicode 文本输入框 Enter 发送；离开桌面标签或切换会话自动关闭旧流；开始/停止按钮与错误提示。`console_assets.py` 白名单加入新脚本，`console-core.js`/`console-boot.js` 接入标签、会话与 WS 事件。至此 F8 规格的服务端、C# 载荷与前端闭环完成。
+- **控制台实时桌面前端**：新增 `console-desk.js` 与「桌面」标签页；WS `desk_frame` 以 `data:image/jpeg;base64` 实时刷新 `<img>`，显示流/分辨率/帧号状态；支持 fps/quality/max_width 下拉自动 `/api/desk/tune`；鼠标移动（45ms 节流）、左右中键按下/抬起、滚轮和键盘 keydown/keyup（Ctrl/Alt/Shift/Win 修饰）归一化坐标经 `/api/desk/input` 注入，Unicode 文本输入框 Enter 发送；离开桌面标签或切换会话自动关闭旧流；开始/停止按钮与错误提示。`console_assets.py` 白名单加入新脚本，`console-core.js`/`console-boot.js` 接入标签、会话与 WS 事件。至此 规格的服务端、C# 载荷与前端闭环完成。
 
 ## 1.2.8
 
-- **F8 实时桌面 / 远程输入（服务端 + C#）**：新增 `server/desk.py`（DeskSession 注册 `sess.streams`、接收 JPEG 帧、保留最新帧、`desk_frame/desk_info/desk_status/desk_error/desk_close` 广播）与 `api/routes_desk.py`（`POST /api/desk/open|tune|input|close`、`GET /api/desk/<stream>`），仅允许 TCP/relay 且 cap 含 `desktop`。C# 新增 `YjDesk.cs`：WinForms `Screen/SystemInformation.VirtualScreen` 抓屏，`Graphics.CopyFromScreen` + 高质量缩放 + JPEG 编码质量30–90、max_width320–3840、fps0.2–10；后台线程按节拍发 `frame`，支持 `tune` 动态改 fps/quality/max_width、`close` 停止；`SendInput` 实现鼠标移动/按键/滚轮与键盘/Unicode 输入（`mouse_move/mouse_button/mouse_click/mouse_wheel/key/key_press/text`）；C# 上报 `desktop` cap，断线清理桌面线程；新增 `tests/test_desk.py` 验证 Windows 真 C# 连续 JPEG 帧、info、tune 缩放、close 清理与旧载荷/HTTP 409。**未做**：控制台 Web 实时 `<img>`/输入前端、Python 轨桌面流（按规格为可选/仅 C# 声明）。当前 43 套件。
+- **实时桌面 / 远程输入（服务端 + C#）**：新增 `server/desk.py`（DeskSession 注册 `sess.streams`、接收 JPEG 帧、保留最新帧、`desk_frame/desk_info/desk_status/desk_error/desk_close` 广播）与 `api/routes_desk.py`（`POST /api/desk/open|tune|input|close`、`GET /api/desk/<stream>`），仅允许 TCP/relay 且 cap 含 `desktop`。C# 新增 `YjDesk.cs`：WinForms `Screen/SystemInformation.VirtualScreen` 抓屏，`Graphics.CopyFromScreen` + 高质量缩放 + JPEG 编码质量30–90、max_width320–3840、fps0.2–10；后台线程按节拍发 `frame`，支持 `tune` 动态改 fps/quality/max_width、`close` 停止；`SendInput` 实现鼠标移动/按键/滚轮与键盘/Unicode 输入（`mouse_move/mouse_button/mouse_click/mouse_wheel/key/key_press/text`）；C# 上报 `desktop` cap，断线清理桌面线程；新增 `tests/test_desk.py` 验证 Windows 真 C# 连续 JPEG 帧、info、tune 缩放、close 清理与旧载荷/HTTP 409。**未做**：控制台 Web 实时 `<img>`/输入前端、Python 轨桌面流（按规格为可选/仅 C# 声明）。当前 43 套件。
 
 ## 1.2.7
 
-- **F6 收尾：C# mesh/relay + UDP 发现 + F9 relay_parents**：C# 新增 `YjMesh.cs`，生成配置内嵌 `MeshMode/RelayPort/MeshParentCandidates`，EndpointPool 按 `auto/relay_only` 自动追加/替换候选父；父节点监听 `RelayPort`，子连接原始字节封装 `MSG_RELAY open/data/close` 上行，下行数据写入子 socket，连接断开关闭旧子连接，`max_children` 限流；REGISTER 上报 `relay{port,addrs,load,max_children,max_hops,can_relay}`。Python 新增 UDP 发现 `YJR1/YJA1` 报文、`relay_key=HKDF(psk, info=yitian-relay-v1)` 标签、nonce/port/load/maxchildren 解析、广播探测与应答收集；`relay_only/prefer_relay` 时自动收集发现候选，广播来源过滤自身。F9 运行时 patch 支持 `relay_parents`/`parent_candidates`：Python 更新 cfg.mesh 并刷新端点池，C# 校验并保存运行时候选到 EndpointPool。`tests/test_mesh.py` 扩展：UDP 报文闭环/错标签，以及 Windows 真 C# 父 A 监听 + 子 B `relay_only` 经 A 上线并执行 shell。C# 载荷发现使用静态候选 + F9 推荐（未实现 C# UDP 广播 responder）。当前 42 套件。
+- **收尾：C# mesh/relay + UDP 发现 + relay_parents**：C# 新增 `YjMesh.cs`，生成配置内嵌 `MeshMode/RelayPort/MeshParentCandidates`，EndpointPool 按 `auto/relay_only` 自动追加/替换候选父；父节点监听 `RelayPort`，子连接原始字节封装 `MSG_RELAY open/data/close` 上行，下行数据写入子 socket，连接断开关闭旧子连接，`max_children` 限流；REGISTER 上报 `relay{port,addrs,load,max_children,max_hops,can_relay}`。Python 新增 UDP 发现 `YJR1/YJA1` 报文、`relay_key=HKDF(psk, info=yitian-relay-v1)` 标签、nonce/port/load/maxchildren 解析、广播探测与应答收集；`relay_only/prefer_relay` 时自动收集发现候选，广播来源过滤自身。运行时 patch 支持 `relay_parents`/`parent_candidates`：Python 更新 cfg.mesh 并刷新端点池，C# 校验并保存运行时候选到 EndpointPool。`tests/test_mesh.py` 扩展：UDP 报文闭环/错标签，以及 Windows 真 C# 父 A 监听 + 子 B `relay_only` 经 A 上线并执行 shell。C# 载荷发现使用静态候选 + 推荐（未实现 C# UDP 广播 responder）。当前 42 套件。
 
 ## 1.2.6
 
-- **F6 P2P mesh（Python 轨静态候选/多跳）**：`BuildSpec.mesh` 规范化（mode off/auto/relay_only、parent_candidates≤16、max_hops、max_children、discovery 配置保留）；新增 `implant/mesh.py` 将候选父转为 TCP 端点，`auto` 直连优先失败后走候选、`relay_only` 只走候选；REGISTER 上报 `relay{port,addrs,load,max_children,max_hops,can_relay}`。父节点 `relay_parent.py` 增加子连接上限。服务端 `RelayPipe` 计算并保存 `relay_depth`，校验最大跳数、父容量与祖先环；新增 `GET /api/sessions/<id>/relay_candidates` 与 `GET /api/topology`。新增 `tests/test_mesh.py` 验证三节点 S←A←B←C 多跳上线、经 C 执行 shell、拓扑/候选 API 与候选池故障改选。**未做**：UDP 发现、C# 载荷 mesh/relay、C# 候选发现、F9 运行时 relay_parents 下发、真实中间父离线后的在线切换回归（仅验证候选池调度）。当前 42 套件。
+- **P2P mesh（Python 轨静态候选/多跳）**：`BuildSpec.mesh` 规范化（mode off/auto/relay_only、parent_candidates≤16、max_hops、max_children、discovery 配置保留）；新增 `implant/mesh.py` 将候选父转为 TCP 端点，`auto` 直连优先失败后走候选、`relay_only` 只走候选；REGISTER 上报 `relay{port,addrs,load,max_children,max_hops,can_relay}`。父节点 `relay_parent.py` 增加子连接上限。服务端 `RelayPipe` 计算并保存 `relay_depth`，校验最大跳数、父容量与祖先环；新增 `GET /api/sessions/<id>/relay_candidates` 与 `GET /api/topology`。新增 `tests/test_mesh.py` 验证三节点 S←A←B←C 多跳上线、经 C 执行 shell、拓扑/候选 API 与候选池故障改选。**未做**：UDP 发现、C# 载荷 mesh/relay、C# 候选发现、运行时 relay_parents 下发、真实中间父离线后的在线切换回归（仅验证候选池调度）。当前 42 套件。
 
 ## 1.2.5
 
-- **F7 环境自适应对抗（服务端 + Python/C# 画像）**：新增 `common/secprod.py`（安全产品进程名表，大小写不敏感）、`implant/envprobe.py`（Linux `/proc`、Windows Python ctypes/tasklist，上报 OS/权限/域/硬件/电池/空闲/VM/调试器/进程/安全产品）、`server/adaptive.py`（`classify` 标签、`advise` 风险/ops_plan/persistence/notes 启发式建议）。REGISTER 接受 `env`/`env_json`，写入 `meta.env/tags/advice`，新增 `GET /api/sessions/<id>/profile`；`REGISTER_ACK` 对 caps 含 `adaptive` 的载荷返回 `ops_plan/persist_plan`。C# 新增 `YjEnv.cs`（收集画像、`profile` 命令）与 `YjAdaptive.cs`（adaptive 级别跳过全量 AutoOps、按 ops_plan 调既有 `unhook/amsi/etw/pebmask/mask/syscall` 等函数并回执 `ops_plan_report`）。Python 新增 `profile` 命令。新增 `tests/test_adaptive.py`（规则单测 + Python/C# 真载荷注册画像与 profile 命令）。`auto_ops_level` 默认仍 `full`；Phase2 持久化计划目前仅建议并回执 `persist_plan`，未自动改写驻留。当前 41 套件。
+- **环境自适应对抗（服务端 + Python/C# 画像）**：新增 `common/secprod.py`（安全产品进程名表，大小写不敏感）、`implant/envprobe.py`（Linux `/proc`、Windows Python ctypes/tasklist，上报 OS/权限/域/硬件/电池/空闲/VM/调试器/进程/安全产品）、`server/adaptive.py`（`classify` 标签、`advise` 风险/ops_plan/persistence/notes 启发式建议）。REGISTER 接受 `env`/`env_json`，写入 `meta.env/tags/advice`，新增 `GET /api/sessions/<id>/profile`；`REGISTER_ACK` 对 caps 含 `adaptive` 的载荷返回 `ops_plan/persist_plan`。C# 新增 `YjEnv.cs`（收集画像、`profile` 命令）与 `YjAdaptive.cs`（adaptive 级别跳过全量 AutoOps、按 ops_plan 调既有 `unhook/amsi/etw/pebmask/mask/syscall` 等函数并回执 `ops_plan_report`）。Python 新增 `profile` 命令。新增 `tests/test_adaptive.py`（规则单测 + Python/C# 真载荷注册画像与 profile 命令）。`auto_ops_level` 默认仍 `full`；Phase2 持久化计划目前仅建议并回执 `persist_plan`，未自动改写驻留。当前 41 套件。
 
 ## 1.2.4
 
-- **修复 F11 固定命令指向服务器 IP 而非域名**：`_public_base(h)` 在未显式配置 `public_host` 时读取浏览器请求的 `Host` 与 `X-Forwarded-Proto`（缺失时参考 `Origin`），因此经 Caddy/反代访问 `https://c2.example.com/console` 时固定命令使用 `https://c2.example.com/b/<token>`，不再落到内网/公网 IP；显式配置 `public_host` 仍最高优先级。
+- **修复 固定命令指向服务器 IP 而非域名**：`_public_base(h)` 在未显式配置 `public_host` 时读取浏览器请求的 `Host` 与 `X-Forwarded-Proto`（缺失时参考 `Origin`），因此经 Caddy/反代访问 `https://c2.example.com/console` 时固定命令使用 `https://c2.example.com/b/<token>`，不再落到内网/公网 IP；显式配置 `public_host` 仍最高优先级。
 
 ## 1.2.3
 
-- **F1 热更新（服务端 + C# 轨道）**：`POST /api/builds` 支持 `reuse_build`（旧 build hex 或 name）复用同一 `build_id/build_token` 重建新包；新增 `server/updates.py`（HKDF `yitian-update-v1` 派生更新密钥、manifest HMAC-SHA256、`/u/<ticket>` 1 小时可重复下载票据、状态跟踪）与 `api/routes_update.py`（`POST/GET /api/update`、`GET /api/update/<id>`、免鉴权 `/u/<ticket>`）。C# 新增 `YjUpdate.cs` 和 `YjProgram` `/update <target> <oldpid> <uid>` 中继：上报 `update` cap、验签/大小/sha256 校验、15s 超时与 1/3/5s 重试下载、目标同目录 `.yj_upd_*.part`、备份 `.yjbak`、写 `target.new` 后由新进程等旧 PID 退出复制替换并重启，REGISTER 携带 `updated_from` 标记 done。`tests/test_update.py` 验证 Windows 真 C# 同会话升级、复用身份、篡改验签失败、过期票据、旧载荷 409。**未做**：Python 载荷热更新、Android 热更新、inband `update_chunk` 备选模式。当前 40 套件。
+- **热更新（服务端 + C# 轨道）**：`POST /api/builds` 支持 `reuse_build`（旧 build hex 或 name）复用同一 `build_id/build_token` 重建新包；新增 `server/updates.py`（HKDF `yitian-update-v1` 派生更新密钥、manifest HMAC-SHA256、`/u/<ticket>` 1 小时可重复下载票据、状态跟踪）与 `api/routes_update.py`（`POST/GET /api/update`、`GET /api/update/<id>`、免鉴权 `/u/<ticket>`）。C# 新增 `YjUpdate.cs` 和 `YjProgram` `/update <target> <oldpid> <uid>` 中继：上报 `update` cap、验签/大小/sha256 校验、15s 超时与 1/3/5s 重试下载、目标同目录 `.yj_upd_*.part`、备份 `.yjbak`、写 `target.new` 后由新进程等旧 PID 退出复制替换并重启，REGISTER 携带 `updated_from` 标记 done。`tests/test_update.py` 验证 Windows 真 C# 同会话升级、复用身份、篡改验签失败、过期票据、旧载荷 409。**未做**：Python 载荷热更新、Android 热更新、inband `update_chunk` 备选模式。当前 40 套件。
 
 ## 1.2.2
 
-- **F5 分块传输 / 断点续传 / gzip（服务端 + Python/C# 轨道）**：新增 `server/xfer.py`+`xfer_types.py`、`api/routes_xfer.py`（`/api/xfer/get|put|cancel|list|status`）；`MSG_STREAM` 新增 `kind=xfer` 的 open/meta/chunk/ack/end/done/resume/cancel 状态机，64KB 默认分块、逐块 CRC32+长度校验、gzip 压缩（不可压缩块回退 raw）、stop-and-wait ack、rate_kbps 限速、GET 落 `loot/.xfer` 临时文件校验后原子移入 loot、PUT 写目标 `.yjpart.<id>` 校验后原子落盘、失败/取消清理、连接重连 `resume(next_offset)`。C# 新增 `YjXfer.cs`（GZipStream+CRC32+FileStream），Python 新增 `implant/xfer.py`（POSIX/Windows 通用），上报 `xfer` cap 并加入打包清单；旧 `download/upload` 命令保持不变。新增 `tests/test_xfer.py`（Windows C# / Linux Python E2E；当前 39 套件）。说明：传输持久化状态文件已写入 `.xfer/*.json`/`.yjpart.*.json`，服务端进程重启后的自动恢复尚未实现（连接级重连续传已支持）。
+- **分块传输 / 断点续传 / gzip（服务端 + Python/C# 轨道）**：新增 `server/xfer.py`+`xfer_types.py`、`api/routes_xfer.py`（`/api/xfer/get|put|cancel|list|status`）；`MSG_STREAM` 新增 `kind=xfer` 的 open/meta/chunk/ack/end/done/resume/cancel 状态机，64KB 默认分块、逐块 CRC32+长度校验、gzip 压缩（不可压缩块回退 raw）、stop-and-wait ack、rate_kbps 限速、GET 落 `loot/.xfer` 临时文件校验后原子移入 loot、PUT 写目标 `.yjpart.<id>` 校验后原子落盘、失败/取消清理、连接重连 `resume(next_offset)`。C# 新增 `YjXfer.cs`（GZipStream+CRC32+FileStream），Python 新增 `implant/xfer.py`（POSIX/Windows 通用），上报 `xfer` cap 并加入打包清单；旧 `download/upload` 命令保持不变。新增 `tests/test_xfer.py`（Windows C# / Linux Python E2E；当前 39 套件）。说明：传输持久化状态文件已写入 `.xfer/*.json`/`.yjpart.*.json`，服务端进程重启后的自动恢复尚未实现（连接级重连续传已支持）。
 
 ## 1.2.1
 
-- **精简 F11 固定命令 UI**：回应「UI 太乱」反馈，删掉「落盘版」「certutil 备用」按钮与说明块；固定区域只保留一行等宽命令 + 一个小「复制」按钮，不再占大块高度。手动「生成载荷」的结果区不再重复显示第二份一行命令/说明；仅在选择/修改完成后刷新固定命令，不再每个按键都请求，界面不抖动。测试同步锁定精简后的 DOM/JS。
+- **精简 固定命令 UI**：回应「UI 太乱」反馈，删掉「落盘版」「certutil 备用」按钮与说明块；固定区域只保留一行等宽命令 + 一个小「复制」按钮，不再占大块高度。手动「生成载荷」的结果区不再重复显示第二份一行命令/说明；仅在选择/修改完成后刷新固定命令，不再每个按键都请求，界面不抖动。测试同步锁定精简后的 DOM/JS。
 
 ## 1.2.0
 
-- **F11 控制台改为固定展示一行命令**：移除「生成一行命令（目标机触发构建）」按钮与 `doBootstrap`；构建面板底部固定显示当前表单对应的长期可用命令，登录后自动加载，切换预设或修改语言/主机/端口/模式等字段时自动刷新并保持同一条命令；支持复制主命令、落盘版、certutil 备用。服务端 `create_token` 对相同 `(spec,lang,name)` 的永久 token 幂等复用，避免刷新/重载生成重复记录并保证链接固定。新增幂等与前端接线回归断言。
+- **控制台改为固定展示一行命令**：移除「生成一行命令（目标机触发构建）」按钮与 `doBootstrap`；构建面板底部固定显示当前表单对应的长期可用命令，登录后自动加载，切换预设或修改语言/主机/端口/模式等字段时自动刷新并保持同一条命令；支持复制主命令、落盘版、certutil 备用。服务端 `create_token` 对相同 `(spec,lang,name)` 的永久 token 幂等复用，避免刷新/重载生成重复记录并保证链接固定。新增幂等与前端接线回归断言。
 
 ## 1.1.9
 
-- **F11 历史限时链接一并转为永久可用**：`Store` 启动迁移把 `bootstrap_tokens` 旧行的 `exp/left` 统一改为 `0/-1` 并清空 `in_flight`，因此 1.1.8 之前已经发出去的 `/b/<token>` 一行命令也永久有效、不限次数，用户无需重新生成；新增迁移回归断言。
+- **历史限时链接一并转为永久可用**：`Store` 启动迁移把 `bootstrap_tokens` 旧行的 `exp/left` 统一改为 `0/-1` 并清空 `in_flight`，因此 1.1.8 之前已经发出去的 `/b/<token>` 一行命令也永久有效、不限次数，用户无需重新生成；新增迁移回归断言。
 
 ## 1.1.8
 
-- **F11 一行命令改为长期有效、不限次数**：按用户要求移除默认 30 分钟/1 次限制。`bootstrap_tokens` 新记录使用 `exp=0`（永不过期）与 `left=-1`（无限次）；`bootstrap_claim/finish` 支持无限 token 且保留旧有限 token 的兼容判定；并发占用、构建失败/断连回滚语义不变。`/api/bootstrap`、`/api/builds`、`/api/share` 返回的 `ttl/uses/share_ttl/share_uses/expires_at` 统一为 0 并带 `permanent/unlimited=true`，旧调用方传入的 ttl/uses 不再生效。控制台文案改为「长期有效、不过期 / 不限使用次数」。`tests/test_bootstrap.py` 增加同 token 重复使用、传旧限制参数仍永久、失败/断连后无限次数保持的断言。
+- **一行命令改为长期有效、不限次数**：按用户要求移除默认 30 分钟/1 次限制。`bootstrap_tokens` 新记录使用 `exp=0`（永不过期）与 `left=-1`（无限次）；`bootstrap_claim/finish` 支持无限 token 且保留旧有限 token 的兼容判定；并发占用、构建失败/断连回滚语义不变。`/api/bootstrap`、`/api/builds`、`/api/share` 返回的 `ttl/uses/share_ttl/share_uses/expires_at` 统一为 0 并带 `permanent/unlimited=true`，旧调用方传入的 ttl/uses 不再生效。控制台文案改为「长期有效、不过期 / 不限使用次数」。`tests/test_bootstrap.py` 增加同 token 重复使用、传旧限制参数仍永久、失败/断连后无限次数保持的断言。
 
 ## 1.1.7
 
@@ -178,28 +184,28 @@
 
 ## 1.1.6
 
-- **F4 交互式终端（服务端 + Python/C# 载荷）**：新增 `server/term.py`（TermSession/TermManager、256KB 回放环、term_data/term_exit/term_error 事件）与 `api/routes_term.py`（`/api/term/open|input|resize|signal|close`、列表与回放查询；HTTP/DNS 或无 `pty` cap 的旧载荷返回 409，未知会话 404）。C# 新增 `YjTerm.cs`：`cmd/powershell/pwsh` 原始 stdio 字节流、25ms/16KB 合并、序列号、退出码、signal/close/连接断开清理进程树；上报 `pty` cap。Python 新增 `implant/term.py`：POSIX PTY（bash/sh 回退、TIOCSWINSZ、Ctrl-C/EOF、进程组回收）与 Windows 重定向管道回退，并入 linux_builder/mkpayload 打包清单。新增 `tests/test_term.py`（Windows 真 C# 与 Linux Python PTY E2E；当前 38 套件）。
+- **交互式终端（服务端 + Python/C# 载荷）**：新增 `server/term.py`（TermSession/TermManager、256KB 回放环、term_data/term_exit/term_error 事件）与 `api/routes_term.py`（`/api/term/open|input|resize|signal|close`、列表与回放查询；HTTP/DNS 或无 `pty` cap 的旧载荷返回 409，未知会话 404）。C# 新增 `YjTerm.cs`：`cmd/powershell/pwsh` 原始 stdio 字节流、25ms/16KB 合并、序列号、退出码、signal/close/连接断开清理进程树；上报 `pty` cap。Python 新增 `implant/term.py`：POSIX PTY（bash/sh 回退、TIOCSWINSZ、Ctrl-C/EOF、进程组回收）与 Windows 重定向管道回退，并入 linux_builder/mkpayload 打包清单。新增 `tests/test_term.py`（Windows 真 C# 与 Linux Python PTY E2E；当前 38 套件）。
 
 ## 1.1.5
 
-- **F11 一行命令现构建（替换载荷 `/dl/` 上线命令）**：新增 `server/bootstrap.py`、`api/routes_bootstrap.py` 与 SQLite `bootstrap_tokens` 表。`POST /api/bootstrap` 只保存构建模板（含 ttl/uses/name/lang 校验），返回 `http://<base>/b/<token>` 的 Linux / PowerShell / certutil / adb 模板；目标机 `GET /b/<token>` 时才调用对应 builder 现生成全新 build_id，流式发送成功后删除服务器产物、保留 build 记录；并发占用返回 409+Retry-After，构建失败/客户端断开回滚 left 并清理产物。`/api/builds` 与 `/api/share` 的 `oneliner*` 改为 `/b/`；旧 `/dl/` 保留给普通文件分享；支持 `public_host` 带 scheme。控制台新增「生成一行命令（目标机触发构建）」按钮。新增 `tests/test_bootstrap.py`（当前 37 套件）。
+- **一行命令现构建（替换载荷 `/dl/` 上线命令）**：新增 `server/bootstrap.py`、`api/routes_bootstrap.py` 与 SQLite `bootstrap_tokens` 表。`POST /api/bootstrap` 只保存构建模板（含 ttl/uses/name/lang 校验），返回 `http://<base>/b/<token>` 的 Linux / PowerShell / certutil / adb 模板；目标机 `GET /b/<token>` 时才调用对应 builder 现生成全新 build_id，流式发送成功后删除服务器产物、保留 build 记录；并发占用返回 409+Retry-After，构建失败/客户端断开回滚 left 并清理产物。`/api/builds` 与 `/api/share` 的 `oneliner*` 改为 `/b/`；旧 `/dl/` 保留给普通文件分享；支持 `public_host` 带 scheme。控制台新增「生成一行命令（目标机触发构建）」按钮。新增 `tests/test_bootstrap.py`（当前 37 套件）。
 
 ## 1.1.4
 
-- **F2 多端点自动切换（Python + 服务端 + C# 轨）**：`common/endpoints.py` 端点规范化；`BuildSpec.endpoints` 透传（补齐 `resolver/resolver_port` 保存与 mkpayload 透传，避免默认 endpoint 覆盖顶层值把 DNS 打到 53）；Python `implant/endpoints.py` EndpointPool；服务端写入 `meta.active_endpoint`。C# 新增 `YjEndpoints.cs`（优先级/失败指数冷却/全冷却等待），`cs_builder` 生成 `Cfg.Endpoints`，Agent 按端点建传输、连接失败切换、断线同端点重试一次后再切、REGISTER 上报 `caps/endpoint`；热更新 `endpoints` 时先回执再在回执后切换，并持久化。修复 C# HTTP 轮询 sid3 派生与 HTTP 非 200 静默成功；HTTP API 实现 `do_PATCH` 让 F9 的 PATCH 路由可达。
-- **F9 运行时热配置（C# 轨）**：新增 `YjJson.cs`（轻量 JSON + 规范化序列化 + `RuntimeStore`）与 `YjAgentRuntime.cs`；支持 `MSG_CONTROL` 的 `config/wake`，逐键校验 `sleep/jitter/rhythm/kill_date/endpoints`，重复 seq 幂等，回执 `MSG_EVENT config_ack/wake_ack`；状态文件使用 HKDF+HMAC-SHA256 保护、原子写、重启后覆盖内嵌配置（与 Python `state.py` 跨端互验 MAC）；`sleep` 任务改走运行时 Rhythm 并即时唤醒。
-- **F3 自适应节律（C# 轨）**：新增 `YjRhythm.cs`，实现 upper/two_sided/gaussian、idle_backoff、active_hours（含跨午夜）、startup_delay、user_gate（GetLastInputInfo）、power_gate（GetSystemPowerStatus）；session PING / beacon POLL / REGISTER 带 `next`，REGISTER 带 `caps/rhythm`；看门狗与 TCP 读超时随节律上界调整，所有长等待走可中断 `SleepGate`。新增 `tests/test_cs_runtime.py`（C# 实机：端点故障切换、PATCH/ack、非法拒绝、idle_backoff、wake、热更新端点、重启持久化）。**未做**：F1/F4/F5/F6 完整组网/F7/F8/F10。
+- **多端点自动切换（Python + 服务端 + C# 轨）**：`common/endpoints.py` 端点规范化；`BuildSpec.endpoints` 透传（补齐 `resolver/resolver_port` 保存与 mkpayload 透传，避免默认 endpoint 覆盖顶层值把 DNS 打到 53）；Python `implant/endpoints.py` EndpointPool；服务端写入 `meta.active_endpoint`。C# 新增 `YjEndpoints.cs`（优先级/失败指数冷却/全冷却等待），`cs_builder` 生成 `Cfg.Endpoints`，Agent 按端点建传输、连接失败切换、断线同端点重试一次后再切、REGISTER 上报 `caps/endpoint`；热更新 `endpoints` 时先回执再在回执后切换，并持久化。修复 C# HTTP 轮询 sid3 派生与 HTTP 非 200 静默成功；HTTP API 实现 `do_PATCH` 让 的 PATCH 路由可达。
+- **运行时热配置（C# 轨）**：新增 `YjJson.cs`（轻量 JSON + 规范化序列化 + `RuntimeStore`）与 `YjAgentRuntime.cs`；支持 `MSG_CONTROL` 的 `config/wake`，逐键校验 `sleep/jitter/rhythm/kill_date/endpoints`，重复 seq 幂等，回执 `MSG_EVENT config_ack/wake_ack`；状态文件使用 HKDF+HMAC-SHA256 保护、原子写、重启后覆盖内嵌配置（与 Python `state.py` 跨端互验 MAC）；`sleep` 任务改走运行时 Rhythm 并即时唤醒。
+- **自适应节律（C# 轨）**：新增 `YjRhythm.cs`，实现 upper/two_sided/gaussian、idle_backoff、active_hours（含跨午夜）、startup_delay、user_gate（GetLastInputInfo）、power_gate（GetSystemPowerStatus）；session PING / beacon POLL / REGISTER 带 `next`，REGISTER 带 `caps/rhythm`；看门狗与 TCP 读超时随节律上界调整，所有长等待走可中断 `SleepGate`。新增 `tests/test_cs_runtime.py`（C# 实机：端点故障切换、PATCH/ack、非法拒绝、idle_backoff、wake、热更新端点、重启持久化）。**未做**：完整组网。
 
 ## 1.1.3
 
-- **F6 已知问题修复（部分）**：`RelayPipe.wait` 去掉 3600s 超时硬摘活会话（循环等 close 或会话已死）；`_on_register` 不再让 REGISTER 的 parent 覆盖 relay 管道确定的 parent_id。
+- **已知问题修复（部分）**：`RelayPipe.wait` 去掉 3600s 超时硬摘活会话（循环等 close 或会话已死）；`_on_register` 不再让 REGISTER 的 parent 覆盖 relay 管道确定的 parent_id。
 - **文档收敛**（不升版本）：删除 `docs/INDEX.md`、`docs/tools-inventory.md`、`docs/benchmarks.md`、
   `docs/adr/`、`docs/manual/`（11 章）与 `RELEASE_CHECKLIST.md`；统一为 `README.md` + `CHANGELOG.md` +
   `SECURITY.md` + `CONTRIBUTING.md`（合并发布流程与 tools 约定）+ `docs/manual.md`（单文件完整手册，
   含基准附录）+ `docs/api-v2.md` + `docs/architecture.md`（合并 ADR 0001/0002）。
 - 120s 基准结果移至 `tests/bench/results/1.0.8_120s.json`；`quality_gate.py` 版本口径检查改读
   `docs/manual.md` 与 `docs/architecture.md`。版本号保持 1.1.2。
-- **载荷增强（F9/F3 地基，Python + 服务端）**：`spec/protocol.json` 新增 `MSG_EVENT=12`（三端生成物同步）；
+- **载荷增强（地基，Python + 服务端）**：`spec/protocol.json` 新增 `MSG_EVENT=12`（三端生成物同步）；
   Session `caps()`/`next_beat_s` + meta 统一 JSON（16KB、兼容旧 `str(dict)` 恢复）；`core` 新增
   `send_control`、`MSG_EVENT`/`MSG_CONTROL` 分派与 `_note_beat`，`_restore_sessions`/relay 分支外移保持复杂度门禁；
   新增 `server/events.py`、`meta.py`、`relay_route.py`、`api/routes_ops.py`（`GET/PATCH /api/sessions/<id>/config`、
@@ -208,7 +214,7 @@
   `state.py`（HMAC 状态覆盖）、`hotcfg.py`（校验/应用/持久化/config_ack）、`relay_parent.py`（从 agent_core 拆出）；
   Agent 上送 `caps/rhythm/next`、可中断等待、空闲计数、响应 REGISTER_ACK 的 sleep/jitter/rhythm；Executor `sleep`
   命令真正生效；`Registry.sweep`/`requeue_stale` 按 `next_beat_s` 放宽判活。新增 `tests/test_rhythm_hotcfg.py`（34 套件）。
-  **未完成**：C#/Java 侧 F9/F3 对应实现，以及 F1/F2/F4/F5/F6/F7/F8/F10 全部功能。
+  **未完成**：C#/Java 侧 对应实现，以及 全部功能。
 
 
 ## 1.1.2
@@ -435,7 +441,7 @@
   即 2h/24h 运行，`--out` 落 JSON）、`tests/bench/soak_smoke.py`（3 秒冒烟，已接入 quality gates）
   与 `docs/manual.md`。开发机 3 秒冒烟：API p50≈14ms、任务 p50≈78ms、28 任务零错误。
 - **P2-6 外部静态门禁**：新增 `pyproject.toml`；`requirements-dev` 锁入 ruff 0.17.8 / bandit 1.9.4
-  （stevedore 固定 5.8.0 以兼容 Python 3.10）；CI quality gates 增加 `ruff check`（E9/F63/F7/F82）、
+  （stevedore 固定 5.8.0 以兼容 Python 3.10）；CI quality gates 增加 `ruff check`（E9/F63//F82）、
   `bandit -ll`（中高危 + 逐条有据 skips）、bench 冒烟。
 - **真实缺陷修复**：ruff F821 发现 `listeners.py` HTTP 会话名冲突兜底引用了未导入的
   `session_id_for_ip`，已补齐模块导入（此前只在同名冲突时 NameError）。

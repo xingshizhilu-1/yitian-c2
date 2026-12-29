@@ -1,4 +1,4 @@
-// F1/F4/F5/F7/F9 运维面板：热更新、PTY 终端、分块传输、画像、热配置。
+// 运维面板：热更新、PTY 终端、分块传输、画像、热配置。
 const OPS = { pty: null, updateTimer: null, xferTimer: null };
 const b64utf8 = s => btoa(unescape(encodeURIComponent(s)));
 const unb64 = s => { try { return new TextDecoder("utf-8").decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))); } catch (e) { return ""; } };
@@ -46,50 +46,77 @@ async function opsApplyCfg() {
 async function opsProfile() {
   if (!S.cur) return toast("先选择会话", true);
   const box = $("ops-profile-out");
+  opsStatus("ops-profile-kv", "读取中…");
   try {
     const j = await api("/api/sessions/" + S.cur + "/profile");
     const env = j.env || {}, advice = j.advice || {}, tags = j.tags || [];
     const risk = advice.risk || "unknown";
-    const sec = (env.security_products || []).map(p => p.name || p).join("、") || "无";
-    const plan = (advice.ops_plan || []).join(" → ") || "无（最轻上线）";
-    const persist = (advice.persistence || []).join(" / ") || "不落地";
-    opsKV("ops-profile-kv", "<span>risk <b>" + esc(risk.toUpperCase()) + "</b></span><span>tags <b>" + tags.length + "</b></span>");
+    const pname = {windows: "Windows", linux: "Linux", android: "Android"}[advice.platform] || "未知平台";
+    const src = j.profile_source === "payload" ? "载荷上报" : "会话元数据";
+    const conf = advice.confidence === "low" ? "低" : "高";
+    const score = typeof advice.score === "number" ? advice.score : 0;
+    const items = (list, cls) => (Array.isArray(list) && list.length)
+      ? list.map(it => '<div class="prof-item ' + cls + '">' +
+          '<span class="prof-lvl ' + esc(it.level || "info") + '">' + esc(String(it.level || "info").toUpperCase()) + '</span>' +
+          '<div><b>' + esc(it.title || "") + '</b>' + esc(it.detail || "") + '</div></div>').join("")
+      : '<div class="hint">暂无</div>';
+    const chips = (arr, empty) => (Array.isArray(arr) && arr.length)
+      ? arr.map(x => '<span class="prof-tag">' + esc(x) + '</span>').join("")
+      : '<span class="hint">' + esc(empty) + '</span>';
+    opsKV("ops-profile-kv", "<span>风险 <b>" + esc(advice.risk_label || risk) + "</b></span>" +
+      "<span>评分 <b>" + esc(score) + "</b>/100</span>");
     box.innerHTML =
-      '<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">' +
-      '<span class="ops-risk ' + esc(risk) + '">' + esc(String(risk).toUpperCase()) + '</span>' +
-      '<span>' + tags.map(t => '<code style="margin-right:4px">' + esc(t) + '</code>').join(" ") + '</span></div>' +
-      '<div class="ops-profile-grid">' +
-      '<dt>系统</dt><dd>' + esc((env.os || "?") + " " + (env.os_version || "") + " / " + (env.arch || "")) + '</dd>' +
-      '<dt>权限 / 域</dt><dd>' + (env.is_admin ? "管理员" : "普通用户") + " · " + (env.domain || "-") + '</dd>' +
-      '<dt>安全产品</dt><dd>' + esc(sec) + '</dd>' +
-      '<dt>风险</dt><dd>' + esc(String(risk)) + '</dd>' +
-      '<dt>对抗计划</dt><dd><code>' + esc(plan) + '</code></dd>' +
-      '<dt>持久化建议</dt><dd><code>' + esc(persist) + '</code></dd>' +
-      '<dt>说明</dt><dd>' + esc(advice.notes || "-") + '</dd>' +
-      '</div><details style="margin-top:8px"><summary class="hint">原始 JSON</summary>' +
-      '<pre style="white-space:pre-wrap;margin:6px 0 0">' + esc(JSON.stringify(j, null, 2)) + '</pre></details>';
+      '<div class="prof-head"><span class="ops-risk ' + esc(risk) + '">' + esc(advice.risk_label || risk) + '</span>' +
+      '<div class="prof-summary">' + esc(advice.summary || advice.notes || "暂无摘要") + '</div></div>' +
+      '<div class="prof-meta"><span>平台 <b>' + esc(pname) + '</b></span><span>来源 <b>' + esc(src) + '</b></span>' +
+      '<span>置信度 <b>' + esc(conf) + '</b></span><span>评分 <b>' + esc(score) + '</b>/100</span>' +
+      '<span>载荷 <b>' + esc((env.os || "?") + " " + (env.os_version || "") + " / " + (env.arch || "")) + '</b></span></div>' +
+      '<div class="prof-tags">' + tags.map(t => '<span class="prof-tag">' + esc(t) + '</span>').join("") + '</div>' +
+      '<div class="prof-cols">' +
+      '<div class="prof-panel"><h4>环境信号</h4>' + items(advice.findings, "prof-find") + '</div>' +
+      '<div class="prof-panel"><h4>建议动作</h4>' + items(advice.recommendations, "prof-rec") + '</div></div>' +
+      '<div class="prof-panel prof-plan" style="margin-top:12px">' +
+      '<div><span class="prof-plan-k">对抗计划 ops_plan</span>' + chips(advice.ops_plan, "无（保持轻量）") + '</div>' +
+      '<div style="margin-top:10px"><span class="prof-plan-k">持久化 persistence</span>' + chips(advice.persistence, "不落地") + '</div></div>' +
+      '<details class="prof-raw"><summary class="hint">原始 JSON 画像</summary>' +
+      '<pre>' + esc(JSON.stringify(j, null, 2)) + '</pre></details>';
   } catch (e) { toast("读取画像失败: " + e.message, true); }
 }
 async function opsUpdate() {
   if (!S.cur) return toast("先选择会话", true);
-  const name = $("ops-payload").value.trim();
-  if (!name) return toast("填写 payload_name", true);
-  const body = {session:S.cur, payload_name:name, inband:$("ops-inband").checked};
-  if ($("ops-url").value.trim()) body.url_base = $("ops-url").value.trim();
+  const btn = $("ops-upd-btn");
+  if (btn) btn.disabled = true;
+  const stages = {sent:"已下发", downloading:"下载中", verifying:"校验中", applying:"应用中",
+    restarting:"等待系统确认并重启", done:"已完成", failed:"失败", rejected:"被拒绝",
+    verify_failed:"校验失败"};
+  const terminal = ["done", "failed", "rejected", "verify_failed"];
   try {
-    const j = await api("/api/update", {method:"POST", body});
+    const j = await api("/api/update", {method:"POST", body:{session:S.cur}});
     const uid = j.update_id;
-    opsKV("ops-upd-kv", "update_id <b>" + esc(uid) + "</b>");
-    opsStatus("ops-upd-st", "已下发，等待载荷回报…");
+    opsKV("ops-upd-kv", "更新包 <b>" + esc(j.payload_name || "-") + "</b> · update_id <b>" + esc(uid) + "</b>");
+    opsStatus("ops-upd-st", "已下发更新 " + (j.payload_name || "") + "，等待载荷回报…");
     clearInterval(OPS.updateTimer);
     OPS.updateTimer = setInterval(async () => {
       try {
         const u = await api("/api/update/" + uid);
-        opsStatus("ops-upd-st", "status: " + u.status + "\nstage:  " + u.stage + (u.error ? "\nerror:  " + u.error : ""));
-        if (u.status === "done" || u.status === "failed") clearInterval(OPS.updateTimer);
-      } catch (e) { clearInterval(OPS.updateTimer); }
+        const st = String(u.stage || u.status || "");
+        let txt = "状态：" + (stages[st] || st) + "（" + String(u.status || "") + "）";
+        if (u.error) txt += "\n错误：" + u.error;
+        opsStatus("ops-upd-st", txt);
+        if (terminal.includes(String(u.status || "")) || terminal.includes(st)) {
+          clearInterval(OPS.updateTimer);
+          if (btn) btn.disabled = false;
+        }
+      } catch (e) {
+        clearInterval(OPS.updateTimer);
+        if (btn) btn.disabled = false;
+      }
     }, 1000);
-  } catch (e) { toast("热更新失败: " + e.message, true); }
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    opsStatus("ops-upd-st", "失败：" + e.message);
+    toast("热更新失败: " + e.message, true);
+  }
 }
 
 async function xferLoadLoot() {

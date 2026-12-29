@@ -1,4 +1,4 @@
-"""C# 载荷 F9/F3/F2 实机回归：热配置 + 持久化 + 节律 next + 端点故障切换。
+"""C# 载荷 实机回归：热配置 + 持久化 + 节律 next + 端点故障切换。
 
 只在 Windows 且能找到 csc.exe 时运行；其它平台视为通过（KPI 同 test_cs_build）。
 """
@@ -189,7 +189,7 @@ try:
         chk("状态含 kill_date", saved.get("kill_date") == "2099-12-31", saved)
         chk("状态含 rhythm 策略", ((saved.get("rhythm") or {}).get("idle_backoff") or {}).get("enabled") is True, saved)
 
-    # F3：idle_backoff 生效，PING 的 next 增长（服务端 _note_beat 记录）。
+    # ：idle_backoff 生效，PING 的 next 增长（服务端 _note_beat 记录）。
     def next_grew():
         s = srv.registry.get(sid)
         return s.next_beat_s if s and s.next_beat_s >= 3.5 else None

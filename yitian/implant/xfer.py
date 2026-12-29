@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F5 分块传输（Python 植入体）：get 发送本地文件 / put 接收远端文件。"""
+"""分块传输（Python 植入体）：get 发送本地文件 / put 接收远端文件。"""
 import gzip
 import hashlib
 import json

@@ -35,8 +35,9 @@ def cmd_profile(args):
 def cmd_update(args):
     cfg = Config().load()
     cli = ApiClient(cfg)
-    body = {"session": args.session, "payload_name": args.payload,
-            "inband": bool(args.inband)}
+    body = {"session": args.session, "inband": bool(args.inband)}
+    if args.payload:
+        body["payload_name"] = args.payload
     if args.url_base:
         body["url_base"] = args.url_base
     j = cli.call("/api/update", "POST", body)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F6 P2P mesh：静态候选、三节点多跳 S←A←B←C、拓扑 API、父故障切换。"""
+"""P2P mesh：静态候选、三节点多跳 S←A←B←C、拓扑 API、父故障切换。"""
 import json
 import os
 import shutil

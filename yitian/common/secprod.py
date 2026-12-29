@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F7 安全产品进程特征小表（大小写不敏感，按进程名匹配）。"""
+"""安全产品进程特征小表（大小写不敏感，按进程名匹配）。"""
 
 PRODUCTS = [
     {"name": "Microsoft Defender", "kind": "av", "vendor": "microsoft",

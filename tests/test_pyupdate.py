@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F1 Python 载荷热更新 E2E：同 build 身份重建 .pyz → 下载验签替换 → 新进程同会话上线。"""
+"""Python 载荷热更新 E2E：同 build 身份重建 .pyz → 下载验签替换 → 新进程同会话上线。"""
 import hashlib
 import json
 import os

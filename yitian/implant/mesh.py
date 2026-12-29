@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F6 mesh：静态候选 + UDP 发现 + REGISTER relay 能力。"""
+"""mesh：静态候选 + UDP 发现 + REGISTER relay 能力。"""
 import hashlib
 import hmac
 import os

@@ -175,7 +175,7 @@ namespace Yj
         {
             if (IsExpired()) return;
 
-            // F3 启动随机延迟：在首次对外动作之前可中断地等待。
+            // 启动随机延迟：在首次对外动作之前可中断地等待。
             double startup = CurrentRhythm.StartupDelay();
             if (startup > 0)
             {
@@ -317,7 +317,7 @@ namespace Yj
                     try { if (Tr != null) Tr.Close(); } catch (Exception) { }
                     try { CloseMeshRelayChildren(); } catch (Exception) { }
                     try { CloseAllDesks(); } catch (Exception) { }
-                    // F4：连接生命周期结束即结束终端子进程树，避免重连后
+                    // ：连接生命周期结束即结束终端子进程树，避免重连后
                     // 旧流继续往新通道写或遗留孤儿 shell。
                     try { TerminateAllTerms(); } catch (Exception) { }
                     bool forced = ForceReconnect;

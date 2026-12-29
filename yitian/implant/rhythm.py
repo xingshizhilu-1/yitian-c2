@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""自适应节律引擎（F3）：纯标准库、确定性可测，默认配置等价旧 sleep*(1+U(0,j))。"""
+"""自适应节律引擎（）：纯标准库、确定性可测，默认配置等价旧 sleep*(1+U(0,j))。"""
 import datetime
 import math
 import random

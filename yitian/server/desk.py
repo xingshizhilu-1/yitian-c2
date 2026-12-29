@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F8 实时桌面：DeskSession 接收 JPEG 帧并通过 WS 广播，API 管理流。"""
+"""实时桌面：DeskSession 接收 JPEG 帧并通过 WS 广播，API 管理流。"""
 import base64
 import json
 import os

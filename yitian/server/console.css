@@ -1073,7 +1073,7 @@ details.adv:not([open]) .advbody{display:none}
   .frow{flex-direction:column;gap:6px}
 }
 
-/* ================= F1/F4/F5/F7/F9 运维与传输面板 ================= */
+/* ================= 运维与传输面板 ================= */
 #p-ops,#p-xfer,#p-pty{padding:14px 16px;overflow:auto;gap:12px}
 .ops-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .ops-card{background:linear-gradient(180deg,var(--raise2),var(--raise));border:1px solid var(--hair2);
@@ -1112,3 +1112,28 @@ details.adv:not([open]) .advbody{display:none}
 .ops-risk.medium{color:var(--warn);background:rgba(240,166,60,.1);border:1px solid rgba(240,166,60,.35)}
 .ops-risk.high{color:var(--bad);background:rgba(255,92,104,.1);border:1px solid rgba(255,92,104,.35)}
 @media (max-width:980px){.ops-grid{grid-template-columns:1fr}.ops-form{grid-template-columns:1fr}.ops-form .full{grid-column:auto}}
+
+/* ---------- 环境画像与建议 ---------- */
+.prof-head{display:flex;gap:12px;align-items:flex-start;margin:6px 0 10px}
+.prof-summary{font-size:12px;line-height:1.65;color:var(--ink);flex:1}
+.prof-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--ink3);padding:8px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.prof-meta b{color:var(--brass);font-weight:600}
+.prof-tags{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0}
+.prof-tag{font:10.5px var(--font-mono);color:var(--ink2);background:var(--raise2);border:1px solid var(--hair2);border-radius:3px;padding:2px 6px}
+.prof-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.prof-panel{background:#0b0f15;border:1px solid var(--hair);border-radius:5px;padding:10px 12px;min-width:0}
+.prof-panel h4{margin:0 0 8px;font-size:10px;letter-spacing:.12em;color:var(--brass);font-weight:600}
+.prof-item{display:flex;gap:8px;padding:7px 0;border-top:1px solid rgba(35,44,56,.55);font-size:11px;line-height:1.55}
+.prof-item:first-of-type{border-top:none;padding-top:0}
+.prof-item b{color:var(--ink);font-weight:600;display:block;margin-bottom:2px}
+.prof-item div{color:var(--ink2);min-width:0;word-break:break-word}
+.prof-lvl{flex:0 0 auto;display:inline-block;height:16px;line-height:16px;padding:0 5px;border-radius:3px;font-size:9.5px;font-weight:700;letter-spacing:.04em;margin-top:1px}
+.prof-lvl.high{color:#ff8e97;background:rgba(255,92,104,.12);border:1px solid rgba(255,92,104,.35)}
+.prof-lvl.medium{color:#f0a63c;background:rgba(240,166,60,.1);border:1px solid rgba(240,166,60,.35)}
+.prof-lvl.low{color:#0af5cb;background:rgba(0,224,184,.1);border:1px solid var(--acc-line)}
+.prof-lvl.info{color:var(--ink3);background:var(--raise2);border:1px solid var(--hair2)}
+.prof-plan{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.prof-plan-k{display:block;font-size:10px;letter-spacing:.1em;color:var(--ink4);margin-bottom:6px}
+.prof-raw{margin-top:10px}
+.prof-raw pre{white-space:pre-wrap;margin:6px 0 0;max-height:260px;overflow:auto;font-size:10.5px;color:var(--ink3);background:#060a0d;border:1px solid var(--hair);border-radius:4px;padding:8px}
+@media (max-width:980px){.prof-cols,.prof-plan{grid-template-columns:1fr}}

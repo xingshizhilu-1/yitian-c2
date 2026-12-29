@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F8 实时桌面 E2E（Windows C#）：open/info/JPEG 帧/tune/close/旧载荷 409。"""
+"""实时桌面 E2E（Windows C#）：open/info/JPEG 帧/tune/close/旧载荷 409。"""
 import base64
 import json
 import os
@@ -35,7 +35,7 @@ def chk(name, cond, extra=""):
 
 
 if os.name != "nt" or not find_csc()[0]:
-    print("SKIP F8 C# desktop E2E (Windows csc only)")
+    print("SKIP C# desktop E2E (Windows csc only)")
     print("\nRESULT: ALL PASS")
     sys.exit(0)
 

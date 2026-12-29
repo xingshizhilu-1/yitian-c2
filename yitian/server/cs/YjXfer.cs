@@ -1,4 +1,4 @@
-// F5 分块传输（C# 5 / .NET 4.0）：get 发送 / put 接收，gzip 逐块压缩、CRC32、ack、续传。
+// 分块传输（C# 5 / .NET 4.0）：get 发送 / put 接收，gzip 逐块压缩、CRC32、ack、续传。
 using System;
 using System.Collections.Generic;
 using System.IO;

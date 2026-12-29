@@ -83,9 +83,9 @@
       <button data-tab="pivot" title="把目标机当跳板：本机起 SOCKS5，流量经目标机转发">跳板</button>
       <button data-tab="stress" title="让所有在线机器同时向同一个目标发起压测流量">压测</button>
       <button data-tab="desk" title="低帧率实时画面与远程鼠标键盘输入">桌面</button>
-      <button data-tab="pty" title="F4 交互式 PTY 终端（REST/WS）">PTY</button>
-      <button data-tab="xfer" title="F5 gzip/分块/CRC32 传输">传输</button>
-      <button data-tab="ops" title="F1 热更新 / F7 画像 / F9 热配置">运维</button>
+      <button data-tab="pty" title="交互式 PTY 终端（REST/WS）">PTY</button>
+      <button data-tab="xfer" title="分块加密传输">传输</button>
+      <button data-tab="ops" title="热更新 / 画像 / 热配置">运维</button>
     </div>
 
     <!-- ---------- 终端 ---------- -->
@@ -112,7 +112,7 @@
       </div>
     </div>
 
-    <!-- ---------- 实时桌面 F8 ---------- -->
+    <!-- ---------- 实时桌面 ---------- -->
     <div class="pane" id="p-desk">
       <div class="bar" style="gap:6px;flex-wrap:wrap">
         <button class="sm primary" id="dk-start">开始实时桌面</button>
@@ -131,10 +131,10 @@
       <div class="hint" style="padding:6px 2px">点击画面后可用键盘方向键/修饰键；鼠标移动、左/右/中键、滚轮实时注入。仅 TCP/relay 且 cap 含 desktop 的 C# 载荷可用。</div>
     </div>
 
-    <!-- ---------- F4 PTY ---------- -->
+    <!-- ---------- PTY ---------- -->
     <div class="pane" id="p-pty">
       <div class="ops-card">
-        <h3>交互式 PTY 终端 <span class="tag">F4</span></h3>
+        <h3>交互式 PTY 终端</h3>
         <p class="desc">真实 shell 进程流：输出通过 WebSocket 实时回传，输入经 <code>/api/term/input</code> Base64 发送。</p>
         <div class="ops-actions">
           <select id="pty-shell" style="width:150px"><option value="cmd">cmd</option><option value="powershell">PowerShell</option><option value="pwsh">pwsh</option><option value="bash">bash</option></select>
@@ -145,7 +145,7 @@
       <pre id="pty-out" class="pty-screen"></pre>
       <div class="bar"><input id="pty-input" placeholder="输入命令后 Enter（UTF-8 → Base64）" autocomplete="off"><button class="sm primary" id="pty-send">发送</button></div>
     </div>
-    <!-- ---------- F5 xfer ---------- -->
+    <!-- ---------- 分块传输 ---------- -->
     <div class="pane" id="p-xfer">
       <div class="ops-grid">
         <div class="ops-card">
@@ -181,22 +181,17 @@
         </div>
       </div>
     </div>
-    <!-- ---------- F1/F7/F9 Ops ---------- -->
+    <!-- ---------- 运维 ---------- -->
     <div class="pane" id="p-ops">
       <div class="ops-grid">
         <div class="ops-card">
-          <h3>载荷热更新 <span class="tag">F1</span></h3>
-          <p class="desc">向在线 C# / Python 载荷下发新构建包；同 build 身份替换后自动重启并以同一会话重新上线。</p>
-          <div class="ops-form">
-            <label>payload_name</label><input id="ops-payload" placeholder="payloads 目录中的新包文件名，如 yj_v2.exe">
-            <label>url_base（可空）</label><input id="ops-url" placeholder="OOB 留空用服务端默认；inband 无需填写">
-          </div>
-          <label class="ops-toggle"><input type="checkbox" id="ops-inband"> inband update_chunk（走当前 C2 通道，不依赖 HTTP 下载）</label>
-          <div class="ops-actions"><button class="primary" id="ops-upd-btn">下发更新</button><span class="ops-kv" id="ops-upd-kv"></span></div>
+          <h3>载荷热更新</h3>
+          <p class="desc">自动选取当前平台的最新构建包并下发更新，无需填写文件名、下载地址或传输方式；载荷完成后会保留同一会话身份重新上线。</p>
+          <div class="ops-actions"><button class="primary" id="ops-upd-btn">一键更新</button><span class="ops-kv" id="ops-upd-kv"></span></div>
           <div class="ops-stat" id="ops-upd-st"></div>
         </div>
         <div class="ops-card">
-          <h3>运行时热配置 <span class="tag">F9</span></h3>
+          <h3>运行时热配置</h3>
           <p class="desc">在线调整 sleep / jitter，经 MSG_CONTROL 下发并持久化到载荷 HMAC 状态文件；重复 seq 幂等。</p>
           <div class="ops-form">
             <label>sleep（秒）</label><input id="ops-sleep" type="number" min="1" max="86400" value="5">
@@ -206,9 +201,9 @@
           <div class="ops-stat" id="ops-cfg-st"></div>
         </div>
         <div class="ops-card wide">
-          <h3>环境画像与对抗建议 <span class="tag">F7</span></h3>
-          <p class="desc">查看载荷上报的 OS / 权限 / 域 / 安全产品 / VM / 调试器 / 硬件画像，以及服务端规则引擎给出的风险等级、ops_plan 与持久化建议。</p>
-          <div class="ops-actions"><button class="primary" id="ops-profile-btn">读取画像与建议</button><span class="ops-kv" id="ops-profile-kv"></span></div>
+          <h3>环境画像与对抗建议</h3>
+          <p class="desc">综合系统、权限、域、安全产品、虚拟化、调试器与沙箱信号给出风险评分、环境判断和按平台区分的动作建议；缺少载荷数据时会标注低置信度并提示补采。</p>
+          <div class="ops-actions"><button class="primary" id="ops-profile-btn">刷新画像与建议</button><span class="ops-kv" id="ops-profile-kv"></span></div>
           <div id="ops-profile-out" class="ops-stat"></div>
         </div>
       </div>
@@ -517,7 +512,7 @@
                 <div style="flex:1"><label>jitter %</label><input id="b-jitter" value="20"></div>
               </div>
               <details style="margin-top:8px">
-                <summary class="hint">高级策略（F2 多端点 / F3 节律 / F6 Mesh，可选 JSON）</summary>
+                <summary class="hint">高级策略（多端点 / 节律 / Mesh，可选 JSON）</summary>
                 <div style="margin-top:6px"><label>端点 endpoints（JSON 数组）</label>
                   <textarea id="b-endpoints" rows="2" style="width:100%" placeholder='[{"transport":"tcp","host":"1.2.3.4","port":443,"priority":10}]'></textarea></div>
                 <div style="margin-top:6px"><label>节律 rhythm（JSON 对象）</label>
@@ -525,7 +520,7 @@
                 <div style="margin-top:6px"><label>Mesh / P2P（JSON 对象，可含 relay_port）</label>
                   <textarea id="b-mesh" rows="2" style="width:100%" placeholder='{"mode":"auto","parent_candidates":[{"host":"10.0.0.5","port":39001}],"discovery":{"enabled":true}}'></textarea></div>
                 <div style="margin-top:6px"><label>C# 自动对抗等级</label>
-                  <select id="b-auto-level"><option value="full">full（默认全量）</option><option value="safe">safe</option><option value="adaptive">adaptive（F7 按画像建议）</option></select></div>
+                  <select id="b-auto-level"><option value="full">full（默认全量）</option><option value="safe">safe</option><option value="adaptive">adaptive（按画像建议）</option></select></div>
               </details>
               <div id="b-dnsbox" style="display:none">
                 <label>DNS 域（dns 传输时用）</label><input id="b-dns" value="cdn.example.com">

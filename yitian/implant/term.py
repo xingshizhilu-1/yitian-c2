@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F4 交互式终端（Python 植入体）：POSIX PTY / Windows 重定向管道。
+"""交互式终端（Python 植入体）：POSIX PTY / Windows 重定向管道。
 
 复用 MSG_STREAM：open/status/data/close；输入/窗口/信号由 TermManager 分派。
 """

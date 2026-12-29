@@ -72,7 +72,7 @@ namespace Yj
         public const string AutoOpsLevel = %(auto_ops_level)s;
         public const string Ver = %(ver)s;
         public const string RhythmJson = %(rhythm_json)s;
-        // F2 内嵌端点表：字段顺序固定（与 YjEndpoints.cs 对齐）：
+        // 内嵌端点表：字段顺序固定（与 YjEndpoints.cs 对齐）：
         // id, priority, transport, mode, host, port, uri_poll, user_agent,
         // dns_domain, resolver, resolver_port
         public static readonly string[][] Endpoints = new string[][] {

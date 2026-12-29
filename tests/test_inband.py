@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F1 inband update_chunk E2E：不传 url_base，经 MSG_CONTROL 分块更新 Python/C# 载荷。"""
+"""inband update_chunk E2E：不传 url_base，经 MSG_CONTROL 分块更新 Python/C# 载荷。"""
 import hashlib
 import json
 import os

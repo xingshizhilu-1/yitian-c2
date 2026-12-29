@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F11 一行命令现构建：模板校验、token 生命周期、长期可用模板与上传命令模板。
+"""一行命令现构建：模板校验、token 生命周期、长期可用模板与上传命令模板。
 
 流程：POST /api/bootstrap 只保存构建模板；目标机 GET /b/<token> 时才调用
 现有 builder 生成全新 build_id 的产物，响应流发送成功后删除服务器产物，
@@ -14,7 +14,7 @@ import time
 from ..common.config import BuildSpec
 from . import logs as yj_logs
 
-# 用户要求 F11 一行命令长期可用：不设过期时间、不限使用次数。
+# 用户要求 一行命令长期可用：不设过期时间、不限使用次数。
 # DB 里 exp=0 表示永不过期，left=-1 表示无限次；旧有限 token 仍兼容。
 PERMANENT_TTL = 0
 UNLIMITED_USES = -1

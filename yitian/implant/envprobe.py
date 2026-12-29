@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F7 环境画像采集（Linux / Windows Python 植入体，尽力而为，失败给空/默认）。"""
+"""环境画像采集（Linux / Windows Python 植入体，尽力而为，失败给空/默认）。"""
 import ctypes
 import getpass
 import locale

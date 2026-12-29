@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F11 一行命令：管理面 /api/bootstrap 与免鉴权 /b/<token> 现构建下载。"""
+"""一行命令：管理面 /api/bootstrap 与免鉴权 /b/<token> 现构建下载。"""
 import os
 import time
 import threading
@@ -14,7 +14,7 @@ _BOOT_RL_LOCK = threading.Lock()
 
 
 def _bootstrap_rate_ok(token, now, rate_per_s=1.25, burst=2.0):
-    """F11 永久 token 防滥用：每 token 令牌桶 burst=2、持续速率 1.25 次/秒。"""
+    """永久 token 防滥用：每 token 令牌桶 burst=2、持续速率 1.25 次/秒。"""
     with _BOOT_RL_LOCK:
         toks, last = _BOOT_RL.get(token, (burst, now))
         toks = min(burst, toks + max(0.0, now - last) * rate_per_s)

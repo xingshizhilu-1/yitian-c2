@@ -7,7 +7,7 @@ from .endpoints import normalize_endpoints
 
 
 def normalize_mesh(v):
-    """F6 mesh 配置规范化；缺省 off 保持旧行为。"""
+    """mesh 配置规范化；缺省 off 保持旧行为。"""
     d = v if isinstance(v, dict) else {}
     mode = str(d.get("mode") or "off").lower()
     if mode not in ("off", "auto", "relay_only"):
@@ -298,7 +298,7 @@ class BuildSpec:
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
         self.dns_domain = kw.get("dns_domain", "cdn.example.com")
-        # DNS 传输的 resolver/resolver_port 是独立于 host/port 的字段；F2
+        # DNS 传输的 resolver/resolver_port 是独立于 host/port 的字段；
         # 用它们合成默认 endpoint，必须在这里保存，不能只靠 builder 写 cfg，
         # 否则 endpoint 会以空 resolver/0 端口覆盖顶层值（DNS 会被打到 :53）。
         self.resolver = (kw.get("resolver") or "").strip()

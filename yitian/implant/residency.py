@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""首次驻留自举（自 agent_core 拆出，腾出主循环行数以容纳 F2/F3/F9）。"""
+"""首次驻留自举（自 agent_core 拆出，腾出主循环行数以容纳）。"""
 
 
 import sys

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F4 交互式终端端到端：Windows 真 C# 载荷 / Linux 真 Python PTY 载荷。"""
+"""交互式终端端到端：Windows 真 C# 载荷 / Linux 真 Python PTY 载荷。"""
 import base64
 import json
 import os

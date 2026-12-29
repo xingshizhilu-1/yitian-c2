@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F1 热更新 API：/api/update + 免鉴权 /u/<ticket> 下载。"""
+"""热更新 API：/api/update + 免鉴权 /u/<ticket> 下载。"""
 import os
 import urllib.parse
 
@@ -19,6 +19,55 @@ def _update_lang(path):
 
 
 class UpdateRoutesMixin:
+    @staticmethod
+    def _payload_exts(sess):
+        meta = sess.meta or {}
+        lang = str(meta.get("lang") or meta.get("track") or "").lower()
+        osname = str(getattr(sess, "os", "") or "").lower()
+        if lang in ("java", "apk", "android") or osname.startswith("android"):
+            return (".apk",)
+        if lang in ("py", "python", "linux"):
+            return (".py",)
+        return (".exe",)
+
+    @staticmethod
+    def _list_candidates(pdir, exts):
+        files = []
+        try:
+            names = os.listdir(pdir)
+        except OSError:
+            return files
+        for fn in names:
+            fp = os.path.join(pdir, fn)
+            if os.path.isfile(fp) and fn.lower().endswith(exts):
+                files.append(fp)
+        files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+        return files
+
+    @staticmethod
+    def _build_base(srv, sess):
+        try:
+            rec = srv.store.get_build(str(getattr(sess, "build_id", "") or ""))
+            return str((rec or {}).get("name") or "").strip()
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _auto_payload(srv, sess):
+        """一键更新：按会话平台自动选最新匹配的构建产物。"""
+        pdir = os.path.join(os.path.dirname(srv.cfg.path), "payloads")
+        if not os.path.isdir(pdir):
+            return None
+        files = UpdateRoutesMixin._list_candidates(pdir, UpdateRoutesMixin._payload_exts(sess))
+        if not files:
+            return None
+        base = UpdateRoutesMixin._build_base(srv, sess)
+        if base:
+            for p in files:
+                if os.path.splitext(os.path.basename(p))[0].startswith(base):
+                    return p
+        return files[0]
+
     def _route_update(self, h, method, path, qs):
         srv = self.server
         if path == "/api/update":
@@ -43,7 +92,10 @@ class UpdateRoutesMixin:
             return h._send(404, {"error": "会话不存在"})
         name = str(body.get("payload_name") or body.get("path") or "").strip()
         if not name:
-            return h._send(400, {"error": "缺少 payload_name"})
+            fp = self._auto_payload(srv, sess)
+            if not fp:
+                return h._send(400, {"error": "没有可用的更新包，请先生成当前平台的载荷"})
+            name = os.path.basename(fp)
         pdir = os.path.join(os.path.dirname(srv.cfg.path), "payloads")
         fp = _confine(pdir, name)
         if not fp or not os.path.isfile(fp):
@@ -64,6 +116,7 @@ class UpdateRoutesMixin:
                                       bool(body.get("inband", False)))
         except UpdateError as exc:
             return h._send(exc.status, {"error": exc.msg})
+        info["payload_name"] = os.path.basename(fp)
         return h._send(200, info)
 
     def _handle_update_download(self, h, method, path):
