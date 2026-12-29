@@ -132,6 +132,23 @@ try:
     sid = sess.id
     old_pid = PROC.pid
     chk("v1 caps 含 update", "update" in sess.caps(), sess.caps())
+    import yitian.server.cli_extra as cli_extra  # noqa: E402
+    from yitian.server.api.routes_update import UpdateRoutesMixin  # noqa: E402
+    rec1 = srv.store.get_build(old_bid) or {}
+    chk("build 记录 meta 写入产物 path",
+        json.loads(rec1.get("meta") or "{}").get("path") == old_path, rec1.get("meta"))
+    spec_reuse = {}
+    rid = cli_extra._apply_reuse_build(srv, spec_reuse, "upd_v1")
+    chk("--reuse-build 按名称复用 build 身份",
+        rid == old_bid and bytes.fromhex(old_bid) == spec_reuse.get("build_id")
+        and len(spec_reuse.get("build_token") or b"") == 32, spec_reuse)
+    class _AutoSess:
+        build_id = old_bid
+        meta = {"lang": "cs"}
+        os = "Windows"
+    picked = UpdateRoutesMixin._auto_payload(srv, _AutoSess())
+    chk("一键更新优先选同 build 产物",
+        os.path.realpath(picked or "") == os.path.realpath(old_path), picked)
 
     # 1) 签名单测：任意字段篡改失败
     psk = srv.psk_of(bytes.fromhex(old_bid))

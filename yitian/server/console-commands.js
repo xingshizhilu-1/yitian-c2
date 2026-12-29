@@ -727,13 +727,15 @@ function currentTrack() {
 /* 切换选中会话时同步命令表、示例、补全和常用操作条。 */
 function syncCmdTrack() {
   const tr = currentTrack();
-  if (tr === "android") {
-    applyCmdSpec(ANDROID_CMD_SPEC);
-    QUICK = ANDROID_QUICK;
-  } else {
-    applyCmdSpec(WIN_CMD_SPEC);
-    QUICK = WIN_QUICK;
-  }
+  const s = S.sessions.find(x => x.id === S.cur);
+  const can = s && Array.isArray(s.can) && s.can.length ? s.can : null;
+  let spec = tr === "android" ? ANDROID_CMD_SPEC : WIN_CMD_SPEC;
+  if (can) spec = spec.filter(c => can.indexOf(c.n) >= 0);
+  applyCmdSpec(spec);
+  const quick = tr === "android" ? ANDROID_QUICK : WIN_QUICK;
+  QUICK = can
+    ? quick.filter(q => can.indexOf(String(q[1]).split(" ")[0]) >= 0)
+    : quick;
   const inp = $("cmd");
   if (inp) {
     inp.placeholder = tr === "android"

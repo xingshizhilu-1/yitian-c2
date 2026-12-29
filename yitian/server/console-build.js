@@ -167,10 +167,62 @@ function renderSummary() {
     ["对抗", lang === "apk" ? "不适用"
         : (ev ? "反沙箱门禁" + ($("b-evasion-strict").checked ? " · 长休眠" : "")
               : "<em>关</em>")],
+    ["策略", advSummaryHtml()],
   ];
   el.innerHTML = rows.map(r =>
     '<span class="sk">' + r[0] + '</span><span class="sv">' + r[1] + "</span>"
   ).join("");
+}
+
+function advJsonValue(id, label, kind) {
+  const el = $(id);
+  const raw = el ? (el.value || "").trim() : "";
+  if (el) el.style.borderColor = "";
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    if (kind === "array" && !Array.isArray(v)) throw new Error("必须是 JSON 数组");
+    if (kind === "object" && (!v || typeof v !== "object" || Array.isArray(v))) {
+      throw new Error("必须是 JSON 对象");
+    }
+    return v;
+  } catch (e) {
+    if (el) el.style.borderColor = "var(--bad)";
+    throw new Error(label + " JSON 格式错误：" + e.message);
+  }
+}
+
+function advSummaryHtml() {
+  const parts = [];
+  try {
+    const ep = advJsonValue("b-endpoints", "端点", "array");
+    if (ep && ep.length) parts.push(esc("多端点 " + ep.length));
+  } catch (e) { parts.push('<em class="bad">端点 JSON 错误</em>'); }
+  try {
+    const rh = advJsonValue("b-rhythm", "节律", "object");
+    if (rh) parts.push("节律已启用");
+  } catch (e) { parts.push('<em class="bad">节律 JSON 错误</em>'); }
+  try {
+    const ms = advJsonValue("b-mesh", "Mesh", "object");
+    if (ms) parts.push(esc("Mesh " + (ms.mode || "已启用")));
+  } catch (e) { parts.push('<em class="bad">Mesh JSON 错误</em>'); }
+  const rv = ($("b-reuse") || {}).value || "";
+  if (rv) parts.push(esc("复用 build " + rv.slice(0, 8)));
+  return parts.length ? parts.join(" · ") : "<em>默认（无高级策略）</em>";
+}
+
+async function loadReuseBuilds() {
+  const sel = $("b-reuse");
+  if (!sel) return;
+  const keep = sel.value;
+  try {
+    const j = await api("/api/builds");
+    const list = j.builds || [];
+    sel.innerHTML = '<option value="">不复用（生成新 build 身份）</option>' +
+      list.map(b => '<option value="' + esc(b.id) + '">' + esc(b.name || "-") +
+        " · " + esc(String(b.id || "").slice(0, 8)) + "</option>").join("");
+    if (keep && Array.prototype.some.call(sel.options, o => o.value === keep)) sel.value = keep;
+  } catch (e) {}
 }
 
 /* 回连地址候选：从 /api/env 拉本机所有 IPv4，连同服务端默认域名一起
@@ -381,21 +433,23 @@ function buildFormBody() {
     jitter: parseInt($("b-jitter").value || "20"),
     lang: lang,
   };
-  try {
-    const ep = JSON.parse(($("b-endpoints") || {}).value || "null");
-    if (Array.isArray(ep) && ep.length) body.endpoints = ep;
-  } catch (e) {}
-  try {
-    const rh = JSON.parse(($("b-rhythm") || {}).value || "null");
-    if (rh && typeof rh === "object" && !Array.isArray(rh)) body.rhythm = rh;
-  } catch (e) {}
-  try {
-    const ms = JSON.parse(($("b-mesh") || {}).value || "null");
-    if (ms && typeof ms === "object" && !Array.isArray(ms)) {
-      body.mesh = ms;
-      if (ms.relay_port) body.relay_port = parseInt(ms.relay_port, 10) || 0;
-    }
-  } catch (e) {}
+  const errs = [];
+  let ep = null, rh = null, ms = null;
+  try { ep = advJsonValue("b-endpoints", "端点 endpoints", "array"); }
+  catch (e) { errs.push(e.message); }
+  try { rh = advJsonValue("b-rhythm", "节律 rhythm", "object"); }
+  catch (e) { errs.push(e.message); }
+  try { ms = advJsonValue("b-mesh", "Mesh", "object"); }
+  catch (e) { errs.push(e.message); }
+  if (errs.length) throw new Error(errs.join("；"));
+  if (ep && ep.length) body.endpoints = ep;
+  if (rh) body.rhythm = rh;
+  if (ms) {
+    body.mesh = ms;
+    if (ms.relay_port) body.relay_port = parseInt(ms.relay_port, 10) || 0;
+  }
+  const reuse = ($("b-reuse") || {}).value || "";
+  if (reuse) body.reuse_build = reuse;
   if (lang === "apk") {
     Object.assign(body, {
       pkg: $("b-pkg").value || "com.android.systemupdate",
@@ -485,7 +539,13 @@ function scheduleFixedOneliner(delay) {
 }
 
 async function doBuild() {
-  const req = buildFormBody();
+  let req;
+  try { req = buildFormBody(); }
+  catch (e) {
+    $("build-out").innerHTML = '<div class="bad">' + esc(e.message) + "</div>";
+    toast(e.message, true);
+    return;
+  }
   const lang = req.lang, body = req.body, hint = req.hint;
   if (!confirmPortMatch(req)) return;
   const btn = $("build");
@@ -530,29 +590,16 @@ async function doBuild() {
     // 与文件无关，所以服务器不留产物不会让载荷连不上。
     const autoDl = $("b-autodl").checked;
     const dlBtn = $("b-dl");
+    const url = "/api/payloads/" + encodeURIComponent(name);
+    dlBtn.onclick = () => dl(url).catch(e => toast("下载失败：" + e.message, true));
     if (autoDl) {
-      const url = "/api/payloads/" + encodeURIComponent(name);
       dlBtn.textContent = "下载中…";
       dlBtn.disabled = true;
-      // 不 await，避免阻塞后面的按钮绑定
-      dl(url, {deleteAfter: true}).then(ok => {
+      // 服务器副本必须保留：一键热更新/再次下载都要用，不再下载即删除
+      dl(url).then(ok => {
         dlBtn.disabled = false;
-        if (ok) {
-          // 副本已删，再点只会 404，改成终态
-          dlBtn.textContent = "已下载 · 服务器副本已删除";
-          dlBtn.disabled = true;
-          dlBtn.title = "产物已下载到本机，服务器上不再保留";
-        } else {
-          // 下载失败时服务器副本必须留着。deleteAfter 只在成功分支触发。
-          dlBtn.textContent = "重试下载";
-          dlBtn.title = "上次下载失败，服务器副本仍在";
-          dlBtn.onclick = () => dl(url, {deleteAfter: true})
-            .catch(e => toast("下载失败：" + e.message, true));
-        }
+        dlBtn.textContent = ok ? "已下载 · 再下载" : "重试下载";
       });
-    } else {
-      dlBtn.onclick = () => dl("/api/payloads/" + encodeURIComponent(name))
-        .catch(e => toast("下载失败：" + e.message, true));
     }
     $("b-again").onclick = () => {
       // 递增编号，避免连续生成同名文件互相覆盖
@@ -565,6 +612,7 @@ async function doBuild() {
       doBuild();
     };
     loadPayloads();
+    loadReuseBuilds();
   } catch (e) {
     $("build-out").innerHTML = '<div class="bad">失败: ' + esc(e.message) + "</div>";
   } finally {

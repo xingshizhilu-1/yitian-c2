@@ -183,6 +183,7 @@
     </div>
     <!-- ---------- 运维 ---------- -->
     <div class="pane" id="p-ops">
+      <div class="ops-target" id="ops-target">当前目标：未选择会话</div>
       <div class="ops-grid">
         <div class="ops-card">
           <h3>载荷热更新</h3>
@@ -513,6 +514,9 @@
               </div>
               <details style="margin-top:8px">
                 <summary class="hint">高级策略（多端点 / 节律 / Mesh，可选 JSON）</summary>
+                <div style="margin-top:6px"><label>复用于热更新（同 build 身份）</label>
+                  <select id="b-reuse"><option value="">不复用（生成新 build 身份）</option></select>
+                  <div class="hint" style="margin-top:3px">选旧构建：新包沿用同一 build_id/build_token，同会话一键更新才能通过验签；不选则只能用于全新上线。</div></div>
                 <div style="margin-top:6px"><label>端点 endpoints（JSON 数组）</label>
                   <textarea id="b-endpoints" rows="2" style="width:100%" placeholder='[{"transport":"tcp","host":"1.2.3.4","port":443,"priority":10}]'></textarea></div>
                 <div style="margin-top:6px"><label>节律 rhythm（JSON 对象）</label>
@@ -522,6 +526,10 @@
                 <div style="margin-top:6px"><label>C# 自动对抗等级</label>
                   <select id="b-auto-level"><option value="full">full（默认全量）</option><option value="safe">safe</option><option value="adaptive">adaptive（按画像建议）</option></select></div>
               </details>
+              <div class="row" style="margin-top:8px">
+                <label class="chk"><input type="checkbox" id="b-autodl">
+                  生成后自动下载（保留服务器副本，供热更新/再下载）</label>
+              </div>
               <div id="b-dnsbox" style="display:none">
                 <label>DNS 域（dns 传输时用）</label><input id="b-dns" value="cdn.example.com">
               </div>
@@ -540,10 +548,6 @@
                   <label class="chk"><input type="checkbox" id="b-pack" checked> 加壳</label>
                   <label class="chk"><input type="checkbox" id="b-autopersist" checked> 自动持久化</label>
                   <label class="chk"><input type="checkbox" id="b-autohide" checked> 自动隐藏</label>
-                </div>
-                <div class="row" style="margin-top:8px">
-                  <label class="chk"><input type="checkbox" id="b-autodl" checked>
-                    生成后自动下载并删除服务器副本</label>
                 </div>
                 <div class="hint" style="margin-top:4px">
                   全部默认开启。小马首次运行即自行完成：从 9 个 <code>%APPDATA%</code> 缓存类目录中

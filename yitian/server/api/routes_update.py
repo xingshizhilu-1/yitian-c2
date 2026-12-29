@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """热更新 API：/api/update + 免鉴权 /u/<ticket> 下载。"""
+import json
 import os
 import urllib.parse
 
@@ -53,12 +54,34 @@ class UpdateRoutesMixin:
             return ""
 
     @staticmethod
+    def _same_build_file(srv, sess, pdir, exts):
+        """优先取该会话同 build_id 的构建产物（热更新验签要求同身份）。"""
+        try:
+            rec = srv.store.get_build(str(getattr(sess, "build_id", "") or ""))
+            meta = json.loads((rec or {}).get("meta") or "{}")
+            raw = str(meta.get("path") or "")
+        except Exception:
+            return None
+        if not raw:
+            return None
+        path = os.path.realpath(raw)
+        if os.path.dirname(path) != os.path.realpath(pdir):
+            return None
+        if not path.lower().endswith(exts) or not os.path.isfile(path):
+            return None
+        return path
+
+    @staticmethod
     def _auto_payload(srv, sess):
         """一键更新：按会话平台自动选最新匹配的构建产物。"""
         pdir = os.path.join(os.path.dirname(srv.cfg.path), "payloads")
         if not os.path.isdir(pdir):
             return None
-        files = UpdateRoutesMixin._list_candidates(pdir, UpdateRoutesMixin._payload_exts(sess))
+        exts = UpdateRoutesMixin._payload_exts(sess)
+        same = UpdateRoutesMixin._same_build_file(srv, sess, pdir, exts)
+        if same:
+            return same
+        files = UpdateRoutesMixin._list_candidates(pdir, exts)
         if not files:
             return None
         base = UpdateRoutesMixin._build_base(srv, sess)

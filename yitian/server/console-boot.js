@@ -109,6 +109,7 @@ function boot() {
   connectWs();
   pollEvents();
   loadPayloads();
+  if (typeof loadReuseBuilds === "function") loadReuseBuilds();
   // 回连地址候选和真实端口都靠 /api/env 拿，而它需要 token。
   // 页面加载时那次 loadHosts() 跑在登录之前，必然 401，
   // 候选列表就是空的——以前得手动刷新一次页面才正常。
@@ -217,6 +218,20 @@ document.querySelectorAll("#presets button").forEach(b => {
 ["b-pkg", "b-label", "b-dns"].forEach(id => {
   const e = $(id); if (e) e.onchange = () => scheduleFixedOneliner();
 });
+const ADV_JSON = { "b-endpoints": ["端点", "array"], "b-rhythm": ["节律", "object"],
+                   "b-mesh": ["Mesh", "object"] };
+Object.keys(ADV_JSON).forEach(id => {
+  const e = $(id);
+  if (!e) return;
+  e.oninput = renderSummary;
+  e.onblur = () => {
+    try { advJsonValue(id, ADV_JSON[id][0], ADV_JSON[id][1]); }
+    catch (err) { toast(err.message, true); }
+    renderSummary();
+  };
+});
+const _reuseSel = $("b-reuse");
+if (_reuseSel) _reuseSel.onchange = () => { renderSummary(); scheduleFixedOneliner(); };
 $("fs-mode").onclick = () => {
   setFsMode(S.fsMode === "local" ? "remote" : "local");
 };
@@ -280,29 +295,29 @@ $("fs-grab").onclick = async () => {
 
 $("fs-collect").onclick = async () => {
   if (!S.cur) { $("fs-info").textContent = "先选择会话"; return; }
-  const sess = S.sessions.find(x => x.id === S.cur) || {};
-  if (sess.meta && sess.meta.lang === "cs") {
-    // C# 轨没有 collect 命令，改用 sysinfo 拿同等信息
-    $("fs-info").textContent = "C# 轨采集中…";
-    try {
-      const j = await api("/api/task", {method: "POST",
-        body: {session: S.cur, cmd: "sysinfo", args: {}}});
-      const t = await waitTask(j.task_id, 60000);
-      $("fs-info").textContent = "C# 轨情报见终端输出（" +
-        (t.status === 2 ? "成功" : "失败") + "）";
-      if (t.output) term(esc(t.output), "sys");
-    } catch (e) { $("fs-info").textContent = "失败: " + e.message; }
-    return;
-  }
   $("fs-info").textContent = "采集中（约 10~40 秒）…";
   try {
     const j = await api("/api/collect", {method: "POST",
       body: {session: S.cur, scope: "all", save: true}});
     const who = (j.report && j.report.hostname) ? j.report.hostname : "目标机";
-    $("fs-info").textContent = "已收集 " + who + (j.saved ? " → 回收区 " + j.saved : "");
-    if (S.tab === "loot") loadLoot();
+    $("fs-info").textContent = "已收集 " + who + (j.saved ? " → 回收区 " + j.saved : "（未落盘）");
+    if (S.tab === "files") loadFiles("");
   } catch (e) {
-    $("fs-info").textContent = "采集失败: " + e.message;
+    const msg = String(e.message || "");
+    if (!/未知命令|unknown|不支持|payload_too_old|not support/i.test(msg)) {
+      $("fs-info").textContent = "采集失败: " + msg;
+      return;
+    }
+    // 旧载荷没有 collect 命令：退回 sysinfo 文本输出并明确提示未落盘
+    $("fs-info").textContent = "当前载荷不支持结构化 collect，改用 sysinfo（不落盘）…";
+    try {
+      const j = await api("/api/task", {method: "POST",
+        body: {session: S.cur, cmd: "sysinfo", args: {}}});
+      const t = await waitTask(j.task_id, 60000);
+      $("fs-info").textContent = "sysinfo 结果见终端（" +
+        (t.status === 2 ? "成功" : "失败") + "，未落盘 recon JSON）";
+      if (t.output) term(esc(t.output), "sys");
+    } catch (e2) { $("fs-info").textContent = "失败: " + e2.message; }
   }
 };
 

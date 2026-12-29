@@ -7,6 +7,14 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.4.8
+
+- **热更新同身份闭环**：C# / Linux / Android 构建器在 build 记录 `meta.path` 写入产物路径；一键更新优先选同 `build_id` 的构建产物，再退回同名最新包与当前平台最新包；控制台构建面板新增「复用于热更新（同 build 身份）」旧 build 下拉，默认不再下载即删除服务器副本；CLI `gen` 新增 `--reuse-build`，并补齐 `--lang apk` 与 Android 构建分派。
+- **运维页会话隔离与能力守卫**：切换会话时关闭旧 PTY、清空配置/画像/更新状态并按需重载，顶部显示当前目标；必须先「读取当前配置」才能「应用热配置」；PTY、实时桌面、分块传输、热配置、热更新按钮按会话 `caps` 与 TCP/relay 传输禁用并显示中文原因；命令面板与快捷条按 `/api/v2/sessions` 的 `can` 清单过滤。
+- **文件页情报收集统一**：C# 也走 `/api/collect` 并落盘 `recon_*.json`；旧载荷不支持结构化 collect 时才回退 `sysinfo` 并提示未落盘。
+- **构建表单高级策略校验**：endpoints / rhythm / mesh 三段 JSON 失焦即校验并标红，生成前拦截并指出具体哪段错误；配置摘要新增「策略」行显示多端点数量、节律/Mesh 是否启用与复用的 build。
+- **文档同步**：手册补齐实时桌面、PTY、分块传输、运维四页与 CLI `update/profile/config/xfer/term/desk`、`gen --reuse-build` 示例，修正过时的 `lite`/套件计数；`docs/api-v2.md` 明确 v2 覆盖边界与计数。
+
 ## 1.4.7
 
 - **环境画像与对抗建议重构**：`advise()` 新增结构化字段 `risk_label`、`score`（0–100）、`platform`、`confidence`、`summary`、`findings`（环境信号）与 `recommendations`（按平台区分的建议动作），保留原有 `risk`/`ops_plan`/`persistence`/`notes` 兼容；非 Windows 平台不再下发 Windows 专用 `ops_plan`（Android 建议 `persist`、Linux 建议 `cron`）；新增 `profile_for()`，载荷未上报环境时以会话元数据兜底并标注低置信度。控制台画像卡片改为风险徽标、评分、元信息行、标签、环境信号/建议动作双栏与原始 JSON 折叠展示。

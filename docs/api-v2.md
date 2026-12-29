@@ -4,6 +4,31 @@
 定下来就不改，前端可以独立升级；`/api/*` 是跟着内置控制台页面长的，
 页面一改接口就动。
 
+## 覆盖范围（边界）
+
+`/api/v2` 只覆盖「只读状态 + 会话 + 命令清单 + 任务 + 构建 + 统计」，
+不是 v1 的全量镜像。内置控制台也是两者混用：状态/任务走 v2，运维交互走 v1。
+
+| 能力 | v2 接口 | v1 对应 |
+|---|---|---|
+| 自述 / 状态 | `GET /api/v2`、`GET /api/v2/state` | — |
+| 会话 | `GET /api/v2/sessions[/<id>]`、`DELETE /api/v2/sessions/<id>` | `/api/sessions...` |
+| 命令清单 | `GET /api/v2/commands` | `/api/commands` |
+| 任务 | `POST /api/v2/task`、`GET /api/v2/tasks[/<id>]` | `/api/task`、`/api/tasks` |
+| 构建 | `GET/POST /api/v2/builds`（支持 `reuse_build`） | `/api/builds` |
+| 统计 | `GET /api/v2/stats` | `/api/stats` |
+
+以下运维 / 交互能力**仍走 v1**，v2 不提供也不承诺字段稳定：
+
+- 热更新：`POST /api/update`、`GET /api/update/<id>`（免鉴权下载 `/u/<ticket>`）
+- 热配置 / 唤醒：`GET/PATCH /api/sessions/<id>/config`、`POST /api/sessions/<id>/wake`
+- 环境画像：`GET /api/sessions/<id>/profile`
+- PTY 终端：`/api/term/*`
+- 分块传输：`/api/xfer/*`
+- 实时桌面：`/api/desk/*`
+- 拓扑与中继候选：`GET /api/topology`、`GET /api/sessions/<id>/relay_candidates`
+- 现构建 / 投递：`/api/bootstrap`、`/api/deliver*`
+
 ## 连上之前
 
 服务端地址就是控制台地址。认证只认一个头：
@@ -91,7 +116,7 @@ Linux 取 `/etc/machine-id`，Android 取 `ANDROID_ID`）。同一份载荷投�
 老载荷（1.0.0）没有这个字段，值为空串。此时会话按 `build_id`（HTTP 再叠 IP）
 区分，同 NAT 多机会互顶——这是已知限制，不是接口 bug。
 
-`can` 是为了让按钮能灰掉。C# 载荷 94 条命令，Python 轨 27 条，
+`can` 是为了让按钮能灰掉。C# 载荷 95 条命令，Python 轨 28 条，Android 24 条，
 不分轨的话操作员在 Python 会话上点「内核层」，只会收到一句
 「kernel 只有 C# 载荷有」，白点一次。
 

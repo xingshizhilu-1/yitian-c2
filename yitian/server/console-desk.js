@@ -22,6 +22,10 @@ async function deskInput(events) {
 }
 async function deskStart() {
   if (!S.cur) { toast("先选择一条在线会话", true); return; }
+  if (typeof capReason === "function") {
+    const why = capReason(curSession(), "desktop", true);
+    if (why) { toast(why, true); deskSetState(why); return; }
+  }
   if (DESK.stream) await deskStop();
   try {
     const fps = Number(($("dk-fps") || {}).value || 2);
@@ -77,12 +81,18 @@ function deskOnEvent(k, d) {
 }
 function deskTabChange(name) {
   if (name === "desk") {
-    if (S.cur && !DESK.stream) deskStart();
+    if (!S.cur) return;
+    const why = (typeof capReason === "function") ? capReason(curSession(), "desktop", true) : "";
+    if (why) { deskSetState(why); return; }
+    if (!DESK.stream) deskStart();
   } else if (DESK.stream) deskStop();
 }
 function deskSessionChange(id) {
   if (DESK.stream && DESK.session !== id) deskStop();
-  if (S.tab === "desk" && id) deskStart();
+  if (S.tab === "desk" && id) {
+    const why = (typeof capReason === "function") ? capReason(curSession(), "desktop", true) : "";
+    if (why) deskSetState(why); else deskStart();
+  }
 }
 document.addEventListener("DOMContentLoaded", () => {
   const start = $("dk-start"), stop = $("dk-stop");

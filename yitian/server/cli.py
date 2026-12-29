@@ -203,9 +203,11 @@ def main(argv=None):
     gp.add_argument("--icon", default=None, help="exe 图标文件 (.ico)")
     gp.add_argument("--console", action="store_true",
                     help="exe 保留控制台窗口（默认无窗口，仅调试用）")
-    gp.add_argument("--lang", default="cs", choices=["cs", "linux"],
+    gp.add_argument("--lang", default="cs", choices=["cs", "linux", "apk"],
                     help="植入体形态: cs=C# 原生 exe(加壳约 156KB，需 .NET Framework 4.0+) / "
-                         "linux=单 .py（约 74KB，curl|python3 一行命令可跑）")
+                         "linux=单 .py（约 74KB，curl|python3 一行命令可跑）/ apk=Android APK")
+    gp.add_argument("--reuse-build", default="",
+                    help="复用旧 build 的 build_id/build_token（hex 或名称），生成可同身份热更新的包")
     gp.add_argument("--pkg", default=None,
                     help="apk 轨包名（默认 com.android.systemupdate）")
     gp.add_argument("--label", default=None,

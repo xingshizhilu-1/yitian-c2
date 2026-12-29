@@ -1,24 +1,80 @@
 // 运维面板：热更新、PTY 终端、分块传输、画像、热配置。
-const OPS = { pty: null, updateTimer: null, xferTimer: null };
+const OPS = { pty: null, updateTimer: null, xferTimer: null, cfgFor: "", updRunning: false };
 const b64utf8 = s => btoa(unescape(encodeURIComponent(s)));
 const unb64 = s => { try { return new TextDecoder("utf-8").decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))); } catch (e) { return ""; } };
 function opsLog(id, s) { const e = $(id); if (e) { e.textContent += s; e.scrollTop = e.scrollHeight; } }
 function opsStatus(id, s) { const e = $(id); if (e) e.textContent = s || ""; }
 function opsKV(id, s) { const e = $(id); if (e) e.innerHTML = s || ""; }
 
+function capReason(s, cap, needStream) {
+  if (!s) return "先选择会话";
+  if (needStream && !sessCanStream(s)) return "仅 TCP/relay 会话支持";
+  if (!sessHasCap(cap, s)) return "该载荷缺少 " + cap + " 能力，请重新生成新版载荷";
+  return "";
+}
+
+function opsSetTarget() {
+  const t = $("ops-target");
+  if (!t) return;
+  const s = curSession();
+  t.textContent = s
+    ? ("当前目标：" + (s.username || "-") + "@" + (s.hostname || s.id) + "  [" + s.id + "]")
+    : "当前目标：未选择会话";
+}
+
+function syncCapButtons() {
+  const s = curSession();
+  const set = (id, why) => {
+    const b = $(id);
+    if (!b) return;
+    b.disabled = !!why;
+    b.title = why || "";
+  };
+  set("pty-open", capReason(s, "pty", true));
+  set("dk-start", capReason(s, "desktop", true));
+  const xWhy = capReason(s, "xfer", true);
+  set("xfer-get-btn", xWhy);
+  set("xfer-put-btn", xWhy);
+  const cWhy = capReason(s, "hotcfg", false) || (OPS.cfgFor === S.cur ? "" : "请先点击「读取当前配置」");
+  set("ops-cfg-apply", cWhy);
+  const uWhy = capReason(s, "update", false) || (OPS.updRunning ? "更新进行中…" : "");
+  set("ops-upd-btn", uWhy);
+}
+
+function opsSessionChanged(id) {
+  if (OPS.pty) { ptyClose(); opsLog("pty-out", "\n[会话已切换，旧 PTY 已关闭]\n"); }
+  OPS.cfgFor = "";
+  OPS.updRunning = false;
+  clearInterval(OPS.updateTimer);
+  clearInterval(OPS.xferTimer);
+  ["ops-cfg-st", "ops-profile-out", "ops-upd-st", "ops-upd-kv", "ops-profile-kv"]
+    .forEach(x => opsStatus(x, ""));
+  const po = $("pty-out");
+  if (po) po.textContent = "";
+  opsSetTarget();
+  syncCapButtons();
+  if (S.tab === "ops" && id) opsLoadCfg();
+}
+
 async function ptyOpen() {
   if (!S.cur) return toast("先选择会话", true);
+  const s = curSession();
+  const why = capReason(s, "pty", true);
+  if (why) return toast(why, true);
+  if (OPS.pty) await ptyClose();
   try {
     const j = await api("/api/term/open", {method:"POST", body:{session:S.cur, shell:$("pty-shell").value, cols:100, rows:30}});
     OPS.pty = j.stream || j.stream_id || j.id;
-    opsKV("pty-badge", "已连接 <b>" + esc(OPS.pty) + "</b>");
+    opsKV("pty-badge", "已连接 <b>" + esc(OPS.pty) + "</b> · " +
+      esc((s.username || "-") + "@" + (s.hostname || s.id)) + " [" + esc(S.cur) + "]");
     opsLog("pty-out", "\n[PTY] opened " + OPS.pty + "\n");
   } catch (e) { toast("PTY 打开失败: " + e.message, true); }
 }
 async function ptyClose() {
   if (!OPS.pty) return;
-  try { await api("/api/term/close", {method:"POST", body:{stream:OPS.pty}}); } catch (e) {}
+  const sid = OPS.pty;
   OPS.pty = null; opsKV("pty-badge", "未连接");
+  try { await api("/api/term/close", {method:"POST", body:{stream:sid}}); } catch (e) {}
 }
 async function ptySend() {
   if (!OPS.pty) return toast("先打开 PTY", true);
@@ -29,14 +85,21 @@ async function ptySend() {
 
 async function opsLoadCfg() {
   if (!S.cur) return toast("先选择会话", true);
+  const sid = S.cur;
   try {
-    const j = await api("/api/sessions/" + S.cur + "/config");
+    const j = await api("/api/sessions/" + sid + "/config");
+    if (sid !== S.cur) return;
+    OPS.cfgFor = sid;
+    syncCapButtons();
     $("ops-sleep").value = j.sleep; $("ops-jitter").value = j.jitter;
-    opsStatus("ops-cfg-st", "已读取会话 " + S.cur + "\n" + JSON.stringify(j.runtime_config || j, null, 2));
+    opsStatus("ops-cfg-st", "已读取会话 " + sid + "\n" + JSON.stringify(j.runtime_config || j, null, 2));
   } catch (e) { toast("读取配置失败: " + e.message, true); }
 }
 async function opsApplyCfg() {
   if (!S.cur) return;
+  const why = capReason(curSession(), "hotcfg", false);
+  if (why) return toast(why, true);
+  if (OPS.cfgFor !== S.cur) return toast("请先点击「读取当前配置」，确认目标后应用", true);
   const patch = {sleep:Number($("ops-sleep").value), jitter:Number($("ops-jitter").value)};
   try {
     const j = await api("/api/sessions/" + S.cur + "/config", {method:"PATCH", body:{patch}});
@@ -45,10 +108,12 @@ async function opsApplyCfg() {
 }
 async function opsProfile() {
   if (!S.cur) return toast("先选择会话", true);
+  const sid = S.cur;
   const box = $("ops-profile-out");
   opsStatus("ops-profile-kv", "读取中…");
   try {
-    const j = await api("/api/sessions/" + S.cur + "/profile");
+    const j = await api("/api/sessions/" + sid + "/profile");
+    if (sid !== S.cur) return;
     const env = j.env || {}, advice = j.advice || {}, tags = j.tags || [];
     const risk = advice.risk || "unknown";
     const pname = {windows: "Windows", linux: "Linux", android: "Android"}[advice.platform] || "未知平台";
@@ -84,14 +149,18 @@ async function opsProfile() {
 }
 async function opsUpdate() {
   if (!S.cur) return toast("先选择会话", true);
-  const btn = $("ops-upd-btn");
-  if (btn) btn.disabled = true;
+  const sid = S.cur;
+  const why = capReason(curSession(), "update", false);
+  if (why) return toast(why, true);
+  OPS.updRunning = true;
+  syncCapButtons();
   const stages = {sent:"已下发", downloading:"下载中", verifying:"校验中", applying:"应用中",
     restarting:"等待系统确认并重启", done:"已完成", failed:"失败", rejected:"被拒绝",
     verify_failed:"校验失败"};
   const terminal = ["done", "failed", "rejected", "verify_failed"];
   try {
-    const j = await api("/api/update", {method:"POST", body:{session:S.cur}});
+    const j = await api("/api/update", {method:"POST", body:{session:sid}});
+    if (sid !== S.cur) return;
     const uid = j.update_id;
     opsKV("ops-upd-kv", "更新包 <b>" + esc(j.payload_name || "-") + "</b> · update_id <b>" + esc(uid) + "</b>");
     opsStatus("ops-upd-st", "已下发更新 " + (j.payload_name || "") + "，等待载荷回报…");
@@ -99,21 +168,25 @@ async function opsUpdate() {
     OPS.updateTimer = setInterval(async () => {
       try {
         const u = await api("/api/update/" + uid);
+        if (sid !== S.cur) return;
         const st = String(u.stage || u.status || "");
         let txt = "状态：" + (stages[st] || st) + "（" + String(u.status || "") + "）";
         if (u.error) txt += "\n错误：" + u.error;
         opsStatus("ops-upd-st", txt);
         if (terminal.includes(String(u.status || "")) || terminal.includes(st)) {
           clearInterval(OPS.updateTimer);
-          if (btn) btn.disabled = false;
+          OPS.updRunning = false;
+          syncCapButtons();
         }
       } catch (e) {
         clearInterval(OPS.updateTimer);
-        if (btn) btn.disabled = false;
+        OPS.updRunning = false;
+        syncCapButtons();
       }
     }, 1000);
   } catch (e) {
-    if (btn) btn.disabled = false;
+    OPS.updRunning = false;
+    syncCapButtons();
     opsStatus("ops-upd-st", "失败：" + e.message);
     toast("热更新失败: " + e.message, true);
   }
@@ -155,6 +228,8 @@ function opsXferPoll(id, prefix, isPut) {
 }
 async function xferGet() {
   if (!S.cur) return toast("先选择会话", true);
+  const why = capReason(curSession(), "xfer", true);
+  if (why) return toast(why, true);
   const path = $("xfer-get-path").value.trim(); if (!path) return toast("填写目标机路径", true);
   try {
     const body = {session:S.cur, path, enc:$("xfer-get-enc").value};
@@ -165,6 +240,8 @@ async function xferGet() {
 }
 async function xferPut() {
   if (!S.cur) return toast("先选择会话", true);
+  const why = capReason(curSession(), "xfer", true);
+  if (why) return toast(why, true);
   const local = $("xfer-put-local").value.trim(), remote = $("xfer-put-remote").value.trim();
   if (!local || !remote) return toast("填写 loot 文件名和目标路径", true);
   try {
@@ -179,6 +256,8 @@ function opsTabChange(name) {
   if (name === "xfer") xferLoadLoot();
   else if (name === "ops" && S.cur) opsLoadCfg();
   if (name !== "pty" && OPS.pty) ptyClose();
+  opsSetTarget();
+  syncCapButtons();
 }
 function opsOnEvent(k, d) {
   if (!OPS.pty || d.stream !== OPS.pty) return;
@@ -194,4 +273,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("ops-cfg-load").onclick = opsLoadCfg; $("ops-cfg-apply").onclick = opsApplyCfg;
   $("ops-profile-btn").onclick = opsProfile; $("ops-upd-btn").onclick = opsUpdate;
   $("xfer-get-btn").onclick = xferGet; $("xfer-put-btn").onclick = xferPut;
+  opsSetTarget();
+  syncCapButtons();
 });

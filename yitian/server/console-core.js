@@ -24,6 +24,16 @@ const S = {
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s)
   .replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function curSession() { return S.sessions.find(x => x.id === S.cur) || null; }
+function sessHasCap(name, s) {
+  const x = s || curSession();
+  const caps = x && x.meta && Array.isArray(x.meta.caps) ? x.meta.caps : [];
+  return caps.indexOf(name) >= 0;
+}
+function sessCanStream(s) {
+  const x = s || curSession();
+  return !!x && (x.transport === "tcp" || x.transport === "relay");
+}
 
 function fmtSize(n) {
   n = Number(n) || 0;
@@ -785,6 +795,7 @@ function selectSession(id) {
   if (S.tab === "files") loadFiles("");
   else if (S.tab === "tasks") loadTasks();
   if (typeof deskSessionChange === "function") deskSessionChange(id);
+  if (changed && typeof opsSessionChanged === "function") opsSessionChanged(id);
 }
 
 async function refresh() {
@@ -793,6 +804,7 @@ async function refresh() {
   S.sessions = j.sessions || [];
   if (typeof syncCmdTrack === "function") syncCmdTrack();
   renderSessions();
+  if (typeof syncCapButtons === "function") syncCapButtons();
   // 当前选中的会话被换过 id（同一 build 的另一台机器上线时服务端会
   // rekey）之后，S.cur 指向一个已经不存在的 id：标题栏还挂着旧主机名，
   // 每条命令都 404「会话不存在」。按 alias 或 hostname+username 认回
@@ -809,4 +821,11 @@ async function refresh() {
     nt.textContent = st.tasks || 0;
     nt.classList.toggle("hot", (st.tasks || 0) > 0);
   } catch (e) {}
+  // 用 v2 的 can 清单校准命令面板/快捷条（Python 载荷不再显示只属于 C# 的命令）
+  api("/api/v2/sessions").then(v2 => {
+    const byId = {};
+    (v2.sessions || []).forEach(x => { if (x.id && Array.isArray(x.can)) byId[x.id] = x.can; });
+    S.sessions.forEach(s => { if (byId[s.id]) s.can = byId[s.id]; });
+    if (typeof syncCmdTrack === "function") syncCmdTrack();
+  }).catch(() => {});
 }

@@ -454,6 +454,7 @@ def build_linux(server, spec_dict):
         "name": spec.name, "transport": spec.transport, "mode": spec.mode,
         "host": spec.host, "port": spec.port,
         "build_token": spec.build_token.hex(), "lang": "linux",
+        "path": out_path,
     })
 
     data = body.encode("utf-8")
