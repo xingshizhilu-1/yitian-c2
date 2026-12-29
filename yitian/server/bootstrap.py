@@ -23,6 +23,31 @@ _EXT = {"cs": ".exe", "linux": ".py", "apk": ".apk"}
 _BUILD_SEM = threading.BoundedSemaphore(2)
 
 
+def resolve_reuse_build(srv, rb):
+    """把 reuse_build（build_id hex 或名称）解析成 (build_id_hex, build_token_hex)。"""
+    rb = str(rb or "").strip()
+    if not rb:
+        return None
+    rec = srv.store.get_build(rb.lower()) if len(rb) == 32 else None
+    if rec is None:
+        stem = os.path.splitext(os.path.basename(rb.replace("\\", "/")))[0]
+        for b in srv.store.list_builds():
+            if b.get("name") in (rb, stem):
+                rec = b
+                break
+    if rec is None:
+        return None
+    try:
+        meta = json.loads(rec.get("meta") or "{}")
+        bid = bytes.fromhex(str(rec.get("id") or ""))
+        tok = bytes.fromhex(str(meta.get("build_token") or ""))
+    except Exception:
+        return None
+    if len(bid) != 16 or len(tok) != 32:
+        return None
+    return bid.hex(), tok.hex()
+
+
 def prepare_spec(srv, raw):
     """校验并清洗 /api/bootstrap 的构建参数（不调用 builder）。"""
     if not isinstance(raw, dict):
@@ -31,6 +56,16 @@ def prepare_spec(srv, raw):
     for k in ("ttl", "uses", "server_pub", "server_pub_b64", "server_p256_pub_b64",
               "build_id", "build_token", "build_id_hex", "build_token_hex"):
         cand.pop(k, None)
+    rb = cand.get("reuse_build")
+    if rb not in (None, ""):
+        if not isinstance(rb, str):
+            raise ValueError("reuse_build 必须是字符串")
+        hit = resolve_reuse_build(srv, rb)
+        if not hit:
+            raise ValueError("reuse_build 不存在: %s" % rb)
+        cand["reuse_build"] = hit[0]
+    else:
+        cand.pop("reuse_build", None)
     lang = str(cand.get("lang") or "cs").strip().lower()
     if lang not in LANGS:
         raise ValueError("未知 lang=%s，可选 cs / linux / apk" % lang)
@@ -152,7 +187,7 @@ def _unique_build_name(raw_name):
 
 
 def build_once(srv, row):
-    """按已 claim 的 token 行现构建；每次都用新的 build_id/token。"""
+    """按已 claim 的 token 行现构建；未指定 reuse_build 时用新的 build_id/token。"""
     try:
         spec = json.loads(row.get("spec") or "{}")
     except Exception as exc:
@@ -164,6 +199,13 @@ def build_once(srv, row):
         raise RuntimeError("未知构建轨")
     call = dict(spec)
     call["name"] = _unique_build_name(row.get("name") or spec.get("name"))
+    rb = call.pop("reuse_build", "")
+    if rb:
+        hit = resolve_reuse_build(srv, rb)
+        if not hit:
+            raise RuntimeError("reuse_build 不存在: %s" % rb)
+        call["build_id"] = bytes.fromhex(hit[0])
+        call["build_token"] = bytes.fromhex(hit[1])
     if lang == "cs":
         call.setdefault("icon", "")
         call.setdefault("console", False)

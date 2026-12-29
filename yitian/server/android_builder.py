@@ -526,7 +526,7 @@ def build_apk(server, spec_dict, spec_obj=None):
         "name": spec.name, "transport": transport, "mode": spec.mode,
         "host": spec.host, "port": spec.port,
         "build_token": spec.build_token.hex(), "lang": "java", "platform": "android",
-        "path": out_apk,
+        "path": out_apk, "sha256": hashlib.sha256(raw).hexdigest(),
     })
 
     # 记下真实体积，控制台与说明书上的数字读这里，不再手写

@@ -149,6 +149,15 @@ try:
     picked = UpdateRoutesMixin._auto_payload(srv, _AutoSess())
     chk("一键更新优先选同 build 产物",
         os.path.realpath(picked or "") == os.path.realpath(old_path), picked)
+    legacy_bid = "ab" * 16
+    srv.store.add_build(legacy_bid, "legacy", "tcp", "session",
+                        {"name": "legacy", "build_token": "cd" * 32})
+    class _LegacySess:
+        build_id = legacy_bid
+        meta = {"lang": "cs"}
+        os = "Windows"
+    chk("缺 sha256 的旧构建不做回退猜测",
+        UpdateRoutesMixin._auto_payload(srv, _LegacySess()) is None)
 
     # 1) 签名单测：任意字段篡改失败
     psk = srv.psk_of(bytes.fromhex(old_bid))

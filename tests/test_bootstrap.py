@@ -235,6 +235,21 @@ try:
     chk("再次使用生成新 build_id 且删除新产物",
         len(new_reuse) == 1 and not os.path.exists(os.path.join(pdir, new_reuse[0]["name"] + ".py")),
         new_reuse)
+    # 固定一行命令复用于热更新：现构建沿用旧 build_id，不产生新 build 记录
+    reuse_spec = dict(BASE_SPEC)
+    reuse_spec.update({"name": "boot_reuse", "reuse_build": builds[0]["id"]})
+    st_rq, _, jr = jreq("POST", "/api/bootstrap", reuse_spec)
+    chk("bootstrap 接受存在的 reuse_build", st_rq == 200 and bool(jr.get("url")), jr)
+    st_bad, _, jbad = jreq("POST", "/api/bootstrap",
+                           dict(BASE_SPEC, name="boot_bad", reuse_build="no-such-build"))
+    chk("bootstrap 拒绝不存在的 reuse_build", st_bad == 400 and "reuse_build" in str(jbad),
+        (st_bad, jbad))
+    ids_b4 = {b["id"] for b in srv.store.list_builds()}
+    st_r, _, blob_r = get_url(jr.get("url", ""))
+    ids_after = {b["id"] for b in srv.store.list_builds()}
+    chk("固定一行命令现构建沿用同 build 身份",
+        st_r == 200 and len(blob_r) > 10240 and ids_after == ids_b4,
+        (st_r, len(blob_r), ids_after - ids_b4))
 
     # 真正跑上线：Windows 用现构建 C# exe，Linux 用现构建 .py（CI 两平台都覆盖）。
     st, _, live = jreq("POST", "/api/bootstrap", live_spec("live1"), timeout=30)

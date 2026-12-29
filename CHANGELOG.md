@@ -7,6 +7,11 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.4.9
+
+- **固定一行命令复用构建身份**：`/api/bootstrap` 的 `prepare_spec` 校验并规范化 `reuse_build`（build_id hex 或名称；不存在返回 400），`build_once` 每次现构建时解析并填入旧 `build_id`/`build_token`；固定一行命令 `/b/<token>` 生成的载荷与所选旧 build 同身份，同会话热更新验签可通过。
+- **一键更新严格同身份匹配**：C# / Linux / Android 构建器在 build 记录 `meta` 写入产物 `sha256`；`_auto_payload` 只接受与会话构建记录 sha256 一致的产物（优先 `meta.path`，丢失时按哈希在 `payloads/` 查找），不再按同名/最新包猜测；找不到返回 409，并提示用「复用于热更新」或 CLI `gen --reuse-build` 重建同身份包。
+
 ## 1.4.8
 
 - **热更新同身份闭环**：C# / Linux / Android 构建器在 build 记录 `meta.path` 写入产物路径；一键更新优先选同 `build_id` 的构建产物，再退回同名最新包与当前平台最新包；控制台构建面板新增「复用于热更新（同 build 身份）」旧 build 下拉，默认不再下载即删除服务器副本；CLI `gen` 新增 `--reuse-build`，并补齐 `--lang apk` 与 Android 构建分派。

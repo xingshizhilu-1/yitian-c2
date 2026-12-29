@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """热更新 API：/api/update + 免鉴权 /u/<ticket> 下载。"""
+import hashlib
 import json
 import os
 import urllib.parse
@@ -46,50 +47,56 @@ class UpdateRoutesMixin:
         return files
 
     @staticmethod
-    def _build_base(srv, sess):
-        try:
-            rec = srv.store.get_build(str(getattr(sess, "build_id", "") or ""))
-            return str((rec or {}).get("name") or "").strip()
-        except Exception:
-            return ""
-
-    @staticmethod
-    def _same_build_file(srv, sess, pdir, exts):
-        """优先取该会话同 build_id 的构建产物（热更新验签要求同身份）。"""
+    def _build_meta(srv, sess):
         try:
             rec = srv.store.get_build(str(getattr(sess, "build_id", "") or ""))
             meta = json.loads((rec or {}).get("meta") or "{}")
-            raw = str(meta.get("path") or "")
+            return meta if isinstance(meta, dict) else {}
         except Exception:
+            return {}
+
+    @staticmethod
+    def _file_sha256(path):
+        h = hashlib.sha256()
+        try:
+            with open(path, "rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    h.update(chunk)
+        except OSError:
+            return ""
+        return h.hexdigest()
+
+    @staticmethod
+    def _usable_artifact(path, exts):
+        return bool(path) and path.lower().endswith(exts) and os.path.isfile(path)
+
+    @staticmethod
+    def _same_build_file(srv, sess, pdir, exts):
+        """只接受构建记录 sha256 与同 build_id 产物一致的更新包。"""
+        meta = UpdateRoutesMixin._build_meta(srv, sess)
+        want = str(meta.get("sha256") or "").lower()
+        if not want:
             return None
-        if not raw:
-            return None
-        path = os.path.realpath(raw)
-        if os.path.dirname(path) != os.path.realpath(pdir):
-            return None
-        if not path.lower().endswith(exts) or not os.path.isfile(path):
-            return None
-        return path
+        root = os.path.realpath(pdir)
+        hint = str(meta.get("path") or "")
+        if hint:
+            real = os.path.realpath(hint)
+            if os.path.dirname(real) == root and UpdateRoutesMixin._usable_artifact(real, exts):
+                if UpdateRoutesMixin._file_sha256(real) == want:
+                    return real
+        for p in UpdateRoutesMixin._list_candidates(pdir, exts):
+            if UpdateRoutesMixin._file_sha256(p) == want:
+                return p
+        return None
 
     @staticmethod
     def _auto_payload(srv, sess):
-        """一键更新：按会话平台自动选最新匹配的构建产物。"""
+        """一键更新：只选与当前会话同 build 身份（sha256 匹配）的产物。"""
         pdir = os.path.join(os.path.dirname(srv.cfg.path), "payloads")
         if not os.path.isdir(pdir):
             return None
         exts = UpdateRoutesMixin._payload_exts(sess)
-        same = UpdateRoutesMixin._same_build_file(srv, sess, pdir, exts)
-        if same:
-            return same
-        files = UpdateRoutesMixin._list_candidates(pdir, exts)
-        if not files:
-            return None
-        base = UpdateRoutesMixin._build_base(srv, sess)
-        if base:
-            for p in files:
-                if os.path.splitext(os.path.basename(p))[0].startswith(base):
-                    return p
-        return files[0]
+        return UpdateRoutesMixin._same_build_file(srv, sess, pdir, exts)
 
     def _route_update(self, h, method, path, qs):
         srv = self.server
@@ -117,7 +124,9 @@ class UpdateRoutesMixin:
         if not name:
             fp = self._auto_payload(srv, sess)
             if not fp:
-                return h._send(400, {"error": "没有可用的更新包，请先生成当前平台的载荷"})
+                return h._send(409, {"error": "没有与当前会话同 build 身份的更新包"
+                                     "（构建记录缺少 sha256 或产物已被清理）；"
+                                     "请用「复用于热更新」或 CLI gen --reuse-build 重建同身份包"})
             name = os.path.basename(fp)
         pdir = os.path.join(os.path.dirname(srv.cfg.path), "payloads")
         fp = _confine(pdir, name)

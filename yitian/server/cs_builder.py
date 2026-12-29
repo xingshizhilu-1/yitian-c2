@@ -461,7 +461,7 @@ def build_cs(server, spec_dict, spec_obj=None):
             "name": spec.name, "transport": spec.transport, "mode": spec.mode,
             "host": spec.host, "port": spec.port,
             "build_token": spec.build_token.hex(), "lang": "cs",
-            "path": out_path,
+            "path": out_path, "sha256": hashlib.sha256(raw).hexdigest(),
         })
 
     return {

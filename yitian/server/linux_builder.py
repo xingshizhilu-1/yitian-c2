@@ -450,14 +450,14 @@ def build_linux(server, spec_dict):
     with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(body)
 
+    data = body.encode("utf-8")
     server.register_build(spec.build_id, spec.build_token, {
         "name": spec.name, "transport": spec.transport, "mode": spec.mode,
         "host": spec.host, "port": spec.port,
         "build_token": spec.build_token.hex(), "lang": "linux",
-        "path": out_path,
+        "path": out_path, "sha256": hashlib.sha256(data).hexdigest(),
     })
 
-    data = body.encode("utf-8")
     # 记下真实体积，控制台与说明书上的数字读这里，不再手写
     try:
         from ..common import sizes

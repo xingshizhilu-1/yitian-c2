@@ -6,5 +6,5 @@
     yitian.implant     植入体（单文件、零第三方依赖）
 """
 
-__version__ = "1.4.8"
+__version__ = "1.4.9"
 CODENAME = "倚天剑"
