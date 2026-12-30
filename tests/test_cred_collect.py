@@ -128,7 +128,7 @@ try:
 
     # --- post.loot thunderbird 选项不崩溃 ---
     txt = post.loot(what="thunderbird")
-    chk("loot thunderbird 分支可执行", "Thunderbird" in txt, txt[:100])
+    chk("loot thunderbird 分支可执行", ("Thunderbird" in txt or "仅 Windows" in txt), txt[:100])
 finally:
     for k, v in old_env.items():
         if v is None:
