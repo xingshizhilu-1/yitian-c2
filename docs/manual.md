@@ -1,6 +1,6 @@
 # 倚天剑 · 完整使用手册
 
-> 当前版本：1.5.1 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
+> 当前版本：1.5.2 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
 
 ## 目录
 
@@ -94,14 +94,13 @@ python -c "import json,os;print(json.load(open(os.path.expanduser('~/.yitian/ser
 
 | 预设 | 连接方式 | 适合 |
 |---|---|---|
-| 快速上线 | 长连接（session），命令秒回 | 日常测试、自己盯着操作 |
-| 免杀优先 | 90 秒轮询（beacon，±40% 抖动），外连频率低 | 真实环境，愿意用延迟换隐蔽 |
+| 快速上线 | C# 长连接（session），命令秒回 | 日常测试、自己盯着操作 |
+| Linux | 单文件 .py（session），需 python3 | Linux 目标机、curl\|python3 一行命令 |
 | 安卓 | APK，约 36 KB | Android 5.0+ |
 
-> 两个 C# 预设的加壳、自动隐藏、自动持久化、全部对抗与反取证链都是默认开启，
-> 运行即自动执行。选「免杀优先」不会让免杀能力变强，只是把外连频率从常驻换成
-> 周期轮询，网络侧痕迹更少，代价是每条命令要等一个周期才回显。
-> 要秒回就选「快速上线」。
+> C# 预设的加壳、自动隐藏、自动持久化、对抗与反取证链默认开启，运行即自动执行；
+> Linux 预设默认开启自动持久化与自隐藏，不做加壳与反沙箱门禁。
+> 需要 beacon 轮询时可在「模式」下拉手动切到 beacon 并调整 sleep/jitter。
 
 需要确认的是「回连地址」：
 

@@ -7,6 +7,10 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.5.2
+
+- **删除「免杀优先」预设**：移除构建面板的 `stealth` 预设按钮（`console.html`）与 `PRESETS.stealth` 定义（`console-build.js`），保留「快速上线 / Linux / 安卓」三个预设；需要轮询时可在「模式」下拉手动选择 beacon 并调整 sleep/jitter。手册 1.4 预设说明同步更新。
+
 ## 1.5.1
 
 - **本地凭据自动采集增强（Python + C#）**：新增 `vpn`（OpenVPN `.ovpn` 配置解析、`auth-user-pass` 外置/内联账号密码、证书私钥落盘）、`sshkeys`（OpenSSH/PuTTY 私钥内容、`~/.ssh/config` 主机解析、known_hosts）、`email`（Thunderbird 账号配置与 `logins.json`/`key4.db` 落盘、Outlook 配置线索、cmdkey 邮箱项）、`secrets`（`.git-credentials`/`.aws`/`.docker`/`.kube`/FileZilla/WinSCP/PuTTY 会话等常见本地凭据文件）、`credall` 聚合；C# `collect scope=creds` 附带 `advanced` 结果。
