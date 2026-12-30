@@ -125,7 +125,8 @@ try:
         all(x in pc for x in ("vpn", "sshkeys", "email", "secrets", "credall",
                               "mailtest", "sshcheck", "lateral"))
         and all(x in cc for x in ("vpn", "sshkeys", "email", "secrets",
-                                  "credall", "lateral")), (sorted(pc)[:5], len(cc)))
+                                  "credall", "mailtest", "sshcheck", "lateral")),
+        (sorted(pc)[:5], len(cc)))
 
     # --- post.loot thunderbird 选项不崩溃 ---
     txt = post.loot(what="thunderbird")

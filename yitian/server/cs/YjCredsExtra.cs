@@ -12,6 +12,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -537,6 +540,265 @@ namespace Yj
                    ",\"email\":" + EmailJson() + ",\"secrets\":" + SecretsJson() + "}";
         }
 
+        // ==================================================== 登录验证（邮箱 / SSH）==
+        static string QuoteImap(string s)
+        {
+            return "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+
+        static TcpClient ConnTcp(string host, int port, int timeoutMs)
+        {
+            TcpClient c = new TcpClient();
+            c.ReceiveTimeout = 10000;
+            c.SendTimeout = 10000;
+            IAsyncResult ar = c.BeginConnect(host, port, null, null);
+            if (!ar.AsyncWaitHandle.WaitOne(timeoutMs, false) || !c.Connected)
+            {
+                try { c.Close(); } catch (Exception) { }
+                throw new Exception("连接超时 " + host + ":" + port);
+            }
+            c.EndConnect(ar);
+            return c;
+        }
+
+        static SslStream WrapTls(Stream st, string host)
+        {
+            SslStream ssl = new SslStream(st, false,
+                new RemoteCertificateValidationCallback(delegate (
+                    object sender, X509Certificate cert, X509Chain chain,
+                    SslPolicyErrors errs) { return true; }));
+            ssl.AuthenticateAsClient(host);
+            return ssl;
+        }
+
+        static string ReadLineSafe(StreamReader sr)
+        {
+            try { return sr.ReadLine() ?? ""; }
+            catch (Exception) { return ""; }
+        }
+
+        static bool Truthy(Dictionary<string, object> args, string key, bool dflt)
+        {
+            string v = Str(args, key, dflt ? "true" : "false").Trim().ToLowerInvariant();
+            return !(v == "0" || v == "false" || v == "no" || v == "off");
+        }
+
+        public static string MailTestJson(Dictionary<string, object> args)
+        {
+            string host = Str(args, "host", "").Trim();
+            string user = Str(args, "user", "").Trim();
+            string pw = Str(args, "pass", Str(args, "password", ""));
+            string proto = Str(args, "proto", "imap").Trim().ToLowerInvariant();
+            bool sslOn = Truthy(args, "ssl", true);
+            bool ok = false;
+            string detail = "";
+            if (host.Length == 0 || user.Length == 0 || pw.Length == 0)
+            {
+                detail = "需要 host=<服务器> user=<账号> pass=<密码> [proto=imap|pop3|smtp]";
+            }
+            else
+            {
+                try
+                {
+                    int portDflt = proto == "imap" ? (sslOn ? 993 : 143) :
+                                   (proto == "pop3" ? (sslOn ? 995 : 110) :
+                                    (sslOn ? 465 : 587));
+                    int port = portDflt;
+                    int.TryParse(Str(args, "port", ""), out port);
+                    if (port <= 0) port = portDflt;
+                    TcpClient c = ConnTcp(host, port, 10000);
+                    try
+                    {
+                        Stream st = c.GetStream();
+                        if (proto == "smtp")
+                        {
+                            if (sslOn && port == 465) st = WrapTls(st, host);
+                            StreamReader sr0 = new StreamReader(st, Encoding.ASCII);
+                            StreamWriter sw0 = new StreamWriter(st, Encoding.ASCII);
+                            sw0.NewLine = "\r\n"; sw0.AutoFlush = true;
+                            string g0 = ReadLineSafe(sr0);
+                            if (g0.IndexOf("220") < 0) { detail = "SMTP greeting: " + g0; }
+                            else
+                            {
+                                sw0.WriteLine("EHLO yitian.local");
+                                string l = ReadLineSafe(sr0);
+                                while (l.StartsWith("250-")) l = ReadLineSafe(sr0);
+                                if (sslOn && port != 465)
+                                {
+                                    sw0.WriteLine("STARTTLS");
+                                    string r0 = ReadLineSafe(sr0);
+                                    if (r0.IndexOf("220") >= 0)
+                                    {
+                                        st = WrapTls(st, host);
+                                        sr0 = new StreamReader(st, Encoding.ASCII);
+                                        sw0 = new StreamWriter(st, Encoding.ASCII);
+                                        sw0.NewLine = "\r\n"; sw0.AutoFlush = true;
+                                        sw0.WriteLine("EHLO yitian.local");
+                                        l = ReadLineSafe(sr0);
+                                        while (l.StartsWith("250-")) l = ReadLineSafe(sr0);
+                                    }
+                                }
+                                sw0.WriteLine("AUTH LOGIN");
+                                string a1 = ReadLineSafe(sr0);
+                                if (a1.IndexOf("334") >= 0)
+                                {
+                                    sw0.WriteLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(user)));
+                                    string a2 = ReadLineSafe(sr0);
+                                    if (a2.IndexOf("334") >= 0)
+                                    {
+                                        sw0.WriteLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(pw)));
+                                        string a3 = ReadLineSafe(sr0);
+                                        ok = a3.IndexOf("235") >= 0;
+                                        detail = a3.Trim();
+                                    }
+                                    else detail = a2.Trim();
+                                }
+                                else
+                                {
+                                    sw0.WriteLine("AUTH PLAIN " + Convert.ToBase64String(
+                                        Encoding.UTF8.GetBytes("\0" + user + "\0" + pw)));
+                                    string a3 = ReadLineSafe(sr0);
+                                    ok = a3.IndexOf("235") >= 0;
+                                    detail = a3.Trim();
+                                }
+                                try { sw0.WriteLine("QUIT"); } catch (Exception) { }
+                            }
+                        }
+                        else if (proto == "pop3")
+                        {
+                            if (sslOn) st = WrapTls(st, host);
+                            StreamReader sr0 = new StreamReader(st, Encoding.ASCII);
+                            StreamWriter sw0 = new StreamWriter(st, Encoding.ASCII);
+                            sw0.NewLine = "\r\n"; sw0.AutoFlush = true;
+                            string g0 = ReadLineSafe(sr0);
+                            if (g0.StartsWith("+OK"))
+                            {
+                                sw0.WriteLine("USER " + user);
+                                string u1 = ReadLineSafe(sr0);
+                                if (u1.StartsWith("+OK"))
+                                {
+                                    sw0.WriteLine("PASS " + pw);
+                                    string p1 = ReadLineSafe(sr0);
+                                    ok = p1.StartsWith("+OK");
+                                    detail = (ok ? "PASS " : "") + p1.Trim();
+                                }
+                                else detail = u1.Trim();
+                                try { sw0.WriteLine("QUIT"); } catch (Exception) { }
+                            }
+                            else detail = g0.Trim();
+                        }
+                        else
+                        {
+                            if (sslOn) st = WrapTls(st, host);
+                            StreamReader sr0 = new StreamReader(st, Encoding.ASCII);
+                            StreamWriter sw0 = new StreamWriter(st, Encoding.ASCII);
+                            sw0.NewLine = "\r\n"; sw0.AutoFlush = true;
+                            string g0 = ReadLineSafe(sr0);
+                            sw0.WriteLine("a1 LOGIN " + QuoteImap(user) + " " + QuoteImap(pw));
+                            string resp = "";
+                            for (int i = 0; i < 8; i++)
+                            {
+                                string l = ReadLineSafe(sr0);
+                                if (l.Length == 0) break;
+                                resp = l;
+                                if (l.StartsWith("a1 ", StringComparison.OrdinalIgnoreCase)) break;
+                            }
+                            ok = resp.StartsWith("a1 OK", StringComparison.OrdinalIgnoreCase);
+                            detail = (g0 + " | " + resp).Trim();
+                            try { sw0.WriteLine("a2 LOGOUT"); } catch (Exception) { }
+                        }
+                    }
+                    finally { try { c.Close(); } catch (Exception) { } }
+                }
+                catch (Exception ex) { detail = ex.GetType().Name + ": " + ex.Message; }
+            }
+            return "{\"ok\":" + (ok ? "true" : "false") + ",\"proto\":" + Q(proto) +
+                   ",\"host\":" + Q(host) + ",\"user\":" + Q(user) +
+                   ",\"detail\":" + Q(detail) + "}";
+        }
+
+        static string FindExe(string name)
+        {
+            try
+            {
+                string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                string p = Path.Combine(sys, "OpenSSH", name);
+                if (File.Exists(p)) return p;
+                string outp = Util.RunCapture("where.exe", name, 3000);
+                foreach (string ln in outp.Split('\n'))
+                {
+                    string t = ln.Trim();
+                    if (t.Length > 0 && File.Exists(t)) return t;
+                }
+            }
+            catch (Exception) { }
+            return name;
+        }
+
+        public static string SshCheckJson(Dictionary<string, object> args)
+        {
+            string host = Str(args, "host", "").Trim();
+            string user = Str(args, "user", "").Trim();
+            string keyp = Str(args, "key", Str(args, "identity", "")).Trim();
+            string pw = Str(args, "pass", Str(args, "password", ""));
+            string port = Str(args, "port", "22").Trim();
+            bool ok = false;
+            string method = "";
+            string detail = "";
+            if (host.Length == 0 || user.Length == 0)
+            {
+                detail = "需要 host=<主机> user=<用户> [key=<私钥>] [pass=<密码>] [port=22]";
+            }
+            else
+            {
+                try
+                {
+                    keyp = Environment.ExpandEnvironmentVariables(keyp);
+                    string marker = "YJ_SSH_OK";
+                    string oc = "";
+                    if (keyp.Length > 0 && File.Exists(keyp))
+                    {
+                        string ssh = FindExe("ssh.exe");
+                        string devnull = Environment.OSVersion.Platform == PlatformID.Win32NT ? "NUL" : "/dev/null";
+                        string a = "-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=" +
+                                   devnull + " -o ConnectTimeout=8 -p " + port + " -i \"" + keyp +
+                                   "\" " + user + "@" + host + " \"echo " + marker + "\"";
+                        int rc = Util.RunExit(ssh, a, 20000, out oc);
+                        ok = rc == 0 && oc.IndexOf(marker, StringComparison.Ordinal) >= 0;
+                        method = "key";
+                        detail = oc.Trim();
+                        if (detail.Length > 400) detail = detail.Substring(detail.Length - 400);
+                    }
+                    else if (pw.Length > 0)
+                    {
+                        string plink = FindExe("plink.exe");
+                        if (plink != "plink.exe" || File.Exists(plink))
+                        {
+                            string a = "-batch -pw \"" + pw + "\" -P " + port + " " +
+                                       user + "@" + host + " \"echo " + marker + "\"";
+                            int rc = Util.RunExit(plink, a, 20000, out oc);
+                            ok = rc == 0 && oc.IndexOf(marker, StringComparison.Ordinal) >= 0;
+                            method = "plink_password";
+                            detail = oc.Trim();
+                            if (detail.Length > 400) detail = detail.Substring(detail.Length - 400);
+                        }
+                        else
+                        {
+                            detail = "没有可用私钥文件，也未找到 plink（口令登录需要 plink/sshpass）";
+                        }
+                    }
+                    else
+                    {
+                        detail = "没有可用私钥文件，也未找到 plink（口令登录需要 plink）";
+                    }
+                }
+                catch (Exception ex) { detail = ex.GetType().Name + ": " + ex.Message; }
+            }
+            return "{\"ok\":" + (ok ? "true" : "false") + ",\"host\":" + Q(host) +
+                   ",\"user\":" + Q(user) + ",\"port\":" + Q(port) +
+                   ",\"method\":" + Q(method) + ",\"detail\":" + Q(detail) + "}";
+        }
+
         public static void Cmd(string cmd, string cwd, Dictionary<string, object> args,
                                Executor.EmitFn emit)
         {
@@ -544,6 +806,8 @@ namespace Yj
             else if (cmd == "sshkeys") Out(emit, SshJson() + "\n");
             else if (cmd == "email") Out(emit, EmailJson() + "\n");
             else if (cmd == "secrets") Out(emit, SecretsJson() + "\n");
+            else if (cmd == "mailtest") Out(emit, MailTestJson(args) + "\n");
+            else if (cmd == "sshcheck") Out(emit, SshCheckJson(args) + "\n");
             else Out(emit, AdvancedJson() + "\n");
         }
     }

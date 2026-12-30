@@ -165,7 +165,9 @@ namespace Yj
                     case "sshkeys":
                     case "email":
                     case "secrets":
-                    case "credall": CredsExtra.Cmd(cmd, Cwd, args, emit); return;
+                    case "credall":
+                    case "mailtest":
+                    case "sshcheck": CredsExtra.Cmd(cmd, Cwd, args, emit); return;
                     case "av": Packs.Av(Cwd, args, emit); return;
                     case "firewall": Packs.Firewall(Cwd, args, emit); return;
                     case "defender": Packs.Defender(Cwd, args, emit); return;
@@ -226,6 +228,10 @@ namespace Yj
             "  wifi | cmdkey | browser                WiFi 密码 / 凭据 / 浏览器数据\n" +
             "  vpn | sshkeys | email | secrets        OpenVPN / SSH 密钥 / 邮箱 / 本地凭据文件\n" +
             "  credall                                以上凭据一键汇总（JSON）\n" +
+            "  mailtest host=<imap/pop/smtp> user=<账号> pass=<密码> [proto=] [port=] [ssl=]\n" +
+            "                                          验证邮箱账号密码登录（IMAP/POP3/SMTP）\n" +
+            "  sshcheck host=<主机> user=<用户> [key=<私钥>] [pass=<密码>] [port=22]\n" +
+            "                                          验证 SSH 私钥（ssh）或口令（plink）登录\n" +
             "  smb host=<IP> user=<用户> pass=<密码>  凭据复用 + 远程计划任务\n" +
             "  lateral [hosts=IP,...] [creds=u:p;...] [method=auto|schtasks|sc|wmi]\n" +
             "                                          445 探测 + 凭据喷洒 + SMB 投放\n" +

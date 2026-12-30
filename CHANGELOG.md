@@ -7,6 +7,10 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.5.3
+
+- **C# 轨补齐登录验证**：新增内置 `mailtest`（IMAP/POP3/SMTP 原始协议登录校验，支持隐式 TLS 与 SMTP STARTTLS/AUTH LOGIN/PLAIN）与 `sshcheck`（OpenSSH `ssh.exe` BatchMode 私钥验证或 `plink` 口令验证），与 Python `cred` 包的凭据登录验证命令对齐；C# 内置命令 101 → 103 条，命令面板与帮助同步。
+
 ## 1.5.2
 
 - **删除「免杀优先」预设**：移除构建面板的 `stealth` 预设按钮（`console.html`）与 `PRESETS.stealth` 定义（`console-build.js`），保留「快速上线 / Linux / 安卓」三个预设；需要轮询时可在「模式」下拉手动选择 beacon 并调整 sleep/jitter。手册 1.4 预设说明同步更新。
