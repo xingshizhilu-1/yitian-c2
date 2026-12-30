@@ -2,7 +2,6 @@
 """植入体身份 / 单实例 / 驻留辅助函数（自 agent.py 拆出，1.0.7）。"""
 import os
 import socket
-import sys
 import tempfile
 
 from ..common.protocol import derive_host_uid, session_id_for, session_id_for_host

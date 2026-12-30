@@ -290,6 +290,8 @@ def build_cs(server, spec_dict, spec_obj=None):
             os.path.join(CS_DIR, "YjCryptoV4.cs"),
             os.path.join(CS_DIR, "YjProto.cs"),
             os.path.join(CS_DIR, "YjCollect.cs"),
+            os.path.join(CS_DIR, "YjCredsExtra.cs"),
+            os.path.join(CS_DIR, "YjLateral.cs"),
             os.path.join(CS_DIR, "YjPacks.cs"),
             os.path.join(CS_DIR, "YjStress.cs"),
             os.path.join(CS_DIR, "YjEvasion.cs"),

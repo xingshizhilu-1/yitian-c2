@@ -4,31 +4,19 @@
 方法来自原 api.py 的 OperatorAPI；票据、限速、各领域路由已拆到同包其他模块，
 通过 Mixin 组合回本类。对外仍是同一个 OperatorAPI。
 """
-import base64
-import hashlib
-import hmac
-import io
-import ipaddress
 import json
 import os
 import re
 import select
-import shutil
-import socket
-import struct
 import threading
-import time
 import urllib.parse
-import zipfile
 
-from ...common import codec
-from ...common.protocol import MSG_STREAM, envelope, now_ms
 from http.server import BaseHTTPRequestHandler
 
 from .. import logs as yj_logs
 from ..errors import classify_error
 from .access import AccessLogMixin
-from .common import BodyError, SERVER_DIR, _ct_eq, _jsonable
+from .common import BodyError, _ct_eq, _jsonable
 from .httpd import _ExclusiveHTTPServer
 from .ratelimit import LoginRateLimitMixin
 from .router import RouterMixin

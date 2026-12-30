@@ -1,15 +1,8 @@
 # -*- coding: utf-8 -*-
 """持久化安装编排：按 method 分派到 ops_win / ops_linux（1.1.2 自 ops.py 拆出）。"""
-import base64
-import json
-import os
-import subprocess
-import sys
 
-from .ops_common import (_PERSIST_MARKS, _IS_WIN, _IS_MAC, _RUN_NAME_POOL, _bid_tag, _run,
-                         _self_paths, _launch_cmd, _mark, _raw_marks, _load_marks, _have,
-                         _pick_auto_method)
-from .ops_win import (_run_name, _persist_win_run, _persist_startup, _persist_schtask,
+from .ops_common import (_IS_WIN, _IS_MAC, _launch_cmd, _pick_auto_method)
+from .ops_win import (_persist_win_run, _persist_startup, _persist_schtask,
                       _persist_service)
 from .ops_linux import (_persist_cron, _persist_shellrc, _persist_systemd,
                         _persist_launchagent)

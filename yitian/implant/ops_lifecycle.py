@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 from .ops_common import (_IS_WIN, _PERSIST_MARKS, _load_marks, _run, _self_paths,
-                         _running_unit_target, _unit_exec_target)
+                         _unit_exec_target)
 
 
 # ========================================================== 持久化体检 ====

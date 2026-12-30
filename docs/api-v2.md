@@ -116,7 +116,7 @@ Linux 取 `/etc/machine-id`，Android 取 `ANDROID_ID`）。同一份载荷投�
 老载荷（1.0.0）没有这个字段，值为空串。此时会话按 `build_id`（HTTP 再叠 IP）
 区分，同 NAT 多机会互顶——这是已知限制，不是接口 bug。
 
-`can` 是为了让按钮能灰掉。C# 载荷 95 条命令，Python 轨 28 条，Android 24 条，
+`can` 是为了让按钮能灰掉。C# 载荷 101 条命令，Python 轨 57 条，Android 24 条，
 不分轨的话操作员在 Python 会话上点「内核层」，只会收到一句
 「kernel 只有 C# 载荷有」，白点一次。
 

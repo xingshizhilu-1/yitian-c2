@@ -10,7 +10,7 @@ import threading
 import time
 
 from .. import __version__
-from ..common.protocol import (MSG_CONTROL, MSG_ERROR, MSG_EVENT, MSG_PING, MSG_POLL,
+from ..common.protocol import (MSG_CONTROL, MSG_ERROR, MSG_PING, MSG_POLL,
                                MSG_PONG, MSG_REGISTER, MSG_REGISTER_ACK, MSG_RELAY,
                                MSG_RESULT, MSG_STREAM, MSG_TASK, derive_psk, envelope)
 from . import ops
@@ -273,11 +273,6 @@ class Agent:
     # ------------------------------------------------------- P2P 父节点 --
     def _start_relay_parent(self, listen_port):
         return start_relay_parent(self, listen_port)
-
-    def _jittered_sleep(self):
-        base = max(1, self.sleep)
-        j = random.uniform(0, max(0, min(99, self.jitter)) / 100.0)
-        return base * (1 + j)
 
     # --------------------------------------------------------- 信封处理 --
     def _handle_env(self, env, push=True):

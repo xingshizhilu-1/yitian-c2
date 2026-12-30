@@ -1,6 +1,6 @@
 # 倚天剑 · 架构与分层
 
-> 当前版本：1.5.0 · 分层决策状态：Accepted（见 §8、§9）
+> 当前版本：1.5.1 · 分层决策状态：Accepted（见 §8、§9）
 
 本文记录 1.1.2 分层解耦后的系统边界、模块职责、依赖方向与仍存债务。约束由
 `tools/arch_check.py` 在 CI `quality gates` 中自动校验；决策记录见
@@ -133,7 +133,7 @@ API `POST /api/task` → `TeamServer.create_task` → store 入队 → 植入体
 | 复杂度热点 `unpersist`/`DnsListener._handle`/`_route_files` | 拆为小函数 + `routes_files_upload.py` mixin | 存量热点 33→31；主方法可读性/可测性提升 |
 | 无自动架构门禁 | 新增 `tools/arch_check.py` + `tests/test_architecture.py` + CI 步骤 | R1–R5 违规/模块级循环直接红 |
 
-当前基线：**105 个模块、0 个模块级循环、arch check OK**。
+当前基线：**107 个模块、0 个模块级循环、arch check OK**。
 
 ## 6. 仍存架构债务（按优先级）
 

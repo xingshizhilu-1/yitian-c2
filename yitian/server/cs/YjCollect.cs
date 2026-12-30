@@ -516,6 +516,7 @@ namespace Yj
                 AppendList(c, CredFiles());
                 c.Append(",\"cmdkey\":\"").Append(Esc(Util.RunCapture(
                     "cmdkey.exe", "/list", 8000))).Append("\"");
+                c.Append(",\"advanced\":").Append(CredsExtra.AdvancedJson());
                 c.Append("}");
                 parts.Add(c.ToString());
             }

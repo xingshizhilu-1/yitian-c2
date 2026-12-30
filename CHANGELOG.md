@@ -7,6 +7,15 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.5.1
+
+- **本地凭据自动采集增强（Python + C#）**：新增 `vpn`（OpenVPN `.ovpn` 配置解析、`auth-user-pass` 外置/内联账号密码、证书私钥落盘）、`sshkeys`（OpenSSH/PuTTY 私钥内容、`~/.ssh/config` 主机解析、known_hosts）、`email`（Thunderbird 账号配置与 `logins.json`/`key4.db` 落盘、Outlook 配置线索、cmdkey 邮箱项）、`secrets`（`.git-credentials`/`.aws`/`.docker`/`.kube`/FileZilla/WinSCP/PuTTY 会话等常见本地凭据文件）、`credall` 聚合；C# `collect scope=creds` 附带 `advanced` 结果。
+- **邮箱密码解密**：Python 与 C# 的 `loot` 新增 `thunderbird` 分支，复用现有 NSS `key4.db + logins.json` 解密逻辑，将 Thunderbird 保存的账号密码解成明文；Firefox/Thunderbird 合并为通用 `_nss_pass`/`NssPass`。
+- **凭据登录验证**：Python `cred` 包新增 `mailtest`（IMAP/POP3/SMTP 账号密码验证）与 `sshcheck`（OpenSSH 私钥 BatchMode 或 plink 口令登录验证）。
+- **横向传播增强**：修复 `spread mode=lan` 的 CIDR 解析（支持 `x.x.x.0/24`）并新增端口参数；SMB 横向新增 `method=auto|schtasks|sc|wmi` 回退与当前会话（空凭据）复用；Python `spread mode=auto` / C# `lateral` 支持 445 探测 + 凭据列表逐条 net use（限制单机尝试数）+ 成功后投放启动。
+- **冗余清理与缺陷修复**：删除 3 个无引用方法（`BuildSpec.to_dict`、`EndpointPool.cfg_for`、`Agent._jittered_sleep`）；清理 server/implant 模块约 270 处未使用 import（保留 `listeners/common` 等对外重新导出的门面）；修复能力包 `exec()` 命名空间缺 `__package__` 导致 `from . import ops` 失败的问题；`spread` 能力包改为委托执行器内置实现（去重）；执行器 `_cmd_spread` 移入 `ops_spread` 以降低复杂度/行数。
+- **测试与文档**：新增 `tests/test_cred_collect.py`（套件 47 → 48）；更新手册命令表/能力包表/横向流程与 v2 `can` 计数（C# 101 / Python 57 / Android 24）；架构模块数 105 → 107。
+
 ## 1.5.0
 
 - **移除投递功能（做减法）**：删除控制台右栏「投递」标签页、投递表单与全部前端 `dv-*` 逻辑（`console.html` / `console-files.js` / `console-boot.js` / `console-core.js` / `console-build.js` / `console.css`）；右栏只保留「构建」，右侧标签栏同步移除。

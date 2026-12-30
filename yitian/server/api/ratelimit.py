@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """管理面登录限速与真实客户端 IP 解析（可信反代才采信转发头）。"""
 import ipaddress
-import threading
 import time
 
 

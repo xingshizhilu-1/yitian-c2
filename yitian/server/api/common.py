@@ -1,14 +1,10 @@
 # -*- coding: utf-8 -*-
 """API 公共工具：常量时间比较、BodyError、路径/文本/载荷分类、v2 命令自省。"""
 import base64
-import hashlib
 import hmac
-import json
 import os
 import re
 import socket
-import struct
-import time
 
 # yitian/server 目录（console.html 与 cs/ 的定位基准；本文件在 api/ 子包里）
 SERVER_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -260,7 +256,9 @@ _V2_GROUPS = [
     ("exec", "执行", ["shell", "psh", "memexec", "scrun", "windbg", "open"]),
     ("file", "文件", ["upload", "download", "grab", "rm", "mkdir", "cd"]),
     ("cred", "凭据", ["loot", "samdump", "lsassdump", "wdigest", "cmdkey",
-                      "browserpass", "rdp", "pslog", "clipmon", "keylog"]),
+                      "browserpass", "rdp", "pslog", "clipmon", "keylog",
+                      "wifi", "browser", "vpn", "sshkeys", "email", "secrets",
+                      "credall", "mailtest", "sshcheck"]),
     ("privesc", "提权", ["privs", "fodhelper", "comhijack", "wmipersist",
                          "adduser", "rmusr", "asetup"]),
     ("inject", "注入", ["inject", "hollow", "apc", "ppid", "masq", "stealtoken",
@@ -270,7 +268,7 @@ _V2_GROUPS = [
                          "defender", "defenderkill", "firewall", "exclude"]),
     ("persist", "驻留", ["persist", "evtpersist", "unpersist", "hide",
                          "memhide", "pebmask", "mask", "sticky", "selfdel"]),
-    ("lateral", "横向", ["spread", "lan", "smb", "usb", "flood", "wipe"]),
+    ("lateral", "横向", ["spread", "lan", "smb", "usb", "lateral", "flood", "wipe"]),
     ("ctrl", "控制", ["sleep", "kill", "selfdestruct", "help", "packinfo",
                       "packs", "extend", "screenshot", "vs", "msgbox",
                       "wallpaper", "regread", "regwrite", "regdel", "hv"]),
@@ -306,8 +304,16 @@ def _v2_py_cmds():
     base = os.path.dirname(SERVER_DIR)
     ap = os.path.join(base, "implant", "executor.py")
     pp = os.path.join(base, "server", "plugins.py")
+    pack_dir = os.path.join(SERVER_DIR, "pack_defs")
+    extra_paths = []
     try:
-        mt = max(os.path.getmtime(ap), os.path.getmtime(pp))
+        extra_paths = [os.path.join(pack_dir, n) for n in os.listdir(pack_dir)
+                       if n.endswith(".py")] if os.path.isdir(pack_dir) else []
+    except OSError:
+        extra_paths = []
+    try:
+        mt = max([os.path.getmtime(ap), os.path.getmtime(pp)]
+                 + [os.path.getmtime(x) for x in extra_paths])
     except OSError:
         return set()
     if _V2_PY_CACHE["cmds"] is not None and _V2_PY_CACHE["mtime"] == mt:
@@ -321,6 +327,14 @@ def _v2_py_cmds():
             src = fh.read()
         for blk in _re.findall(r"COMMANDS\s*=\s*\{(.*?)\}", src, _re.S):
             cmds.update(_re.findall(r'"([a-zA-Z_0-9]+)"\s*:', blk))
+        for xp in extra_paths:
+            try:
+                with open(xp, "r", encoding="utf-8") as fh:
+                    psrc = fh.read()
+                for blk in _re.findall(r"COMMANDS\s*=\s*\{(.*?)\}", psrc, _re.S):
+                    cmds.update(_re.findall(r'"([a-zA-Z_0-9]+)"\s*:', blk))
+            except OSError:
+                continue
     except OSError:
         return set()
     _V2_PY_CACHE["mtime"] = mt

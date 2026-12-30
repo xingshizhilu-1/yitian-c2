@@ -339,10 +339,3 @@ class BuildSpec:
             "port": self.port, "uri_poll": self.uri_poll, "user_agent": self.user_agent,
             "dns_domain": self.dns_domain, "resolver": getattr(self, "resolver", ""),
             "resolver_port": getattr(self, "resolver_port", 0)})
-
-    def to_dict(self):
-        d = dict(self.__dict__)
-        d["server_pub"] = self.server_pub.hex()
-        d["build_id"] = self.build_id.hex()
-        d["build_token"] = self.build_token.hex()
-        return d

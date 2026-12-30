@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 """SOCKS5 跳板：SocksServer（监听/认证/连接管理）与 SocksStream（流封装）。"""
-import base64
-import hashlib
 import hmac
 import os
 import select
@@ -11,7 +9,6 @@ import threading
 import time
 
 from ...common.protocol import MSG_STREAM, envelope
-from .common import _ct_eq, _int
 
 
 class SocksStream:

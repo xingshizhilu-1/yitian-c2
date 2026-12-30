@@ -2,7 +2,6 @@
 """多 C2 端点调度（）：按优先级选端点，失败指数冷却，全部冷却时给出最小等待。"""
 import time
 
-from .runtime import cfg_int
 
 CAP_SECONDS = 300.0
 BASE_BACKOFF = 2.0
@@ -73,9 +72,3 @@ class EndpointPool:
         keys = ("host", "port", "transport", "mode", "uri_poll", "user_agent",
                 "dns_domain", "resolver", "resolver_port")
         return tuple(str(ep.get(k, "")) for k in keys)
-
-    def cfg_for(self, slot):
-        ep = slot["cfg"] if slot else {}
-        keys = ("host", "port", "transport", "mode", "uri_poll", "user_agent",
-                "dns_domain", "resolver", "resolver_port")
-        return {k: ep[k] for k in keys if k in ep}

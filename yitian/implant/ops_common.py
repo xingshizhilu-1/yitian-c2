@@ -23,16 +23,11 @@
       漏洞利用，扫描 + 凭据复用 + 远程计划任务是唯一路径。
 """
 
-import base64
 import json
 import os
-import random
 import shutil
-import socket
 import subprocess
 import sys
-import threading
-import time
 
 # ---------------------------------------------------------------- 常量 --
 _PERSIST_MARKS = os.path.join(os.path.expanduser("~"), ".yj_persist.json")

@@ -11,13 +11,12 @@ from ..common.config import Config
 from ..common.protocol import (MSG_CONTROL, MSG_ERROR, MSG_PING, MSG_POLL,
                                MSG_PONG, MSG_REGISTER, MSG_REGISTER_ACK,
                                MSG_EVENT, MSG_RESULT, MSG_RELAY, MSG_STREAM, MSG_TASK,
-                               Handshake, ProtocolError,
-                               derive_psk, envelope, now_ms, parse_envelope)
+                               Handshake, derive_psk, envelope, now_ms)
 from ..common.purecrypto import x25519_keypair
 from ..common.protocol_v4 import load_or_create_p256_key
 from .registry import KEEP_DEAD, Registry, Session
 from .store import Store
-from .meta import dump_meta, load_meta, parse_caps, update_register_meta
+from .meta import dump_meta, load_meta, update_register_meta
 from .events import dispatch_event
 from .relay_route import handle_relay_msg
 from . import adaptive

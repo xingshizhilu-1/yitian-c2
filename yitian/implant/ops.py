@@ -27,5 +27,5 @@ from .ops_lifecycle import (_run_key_value, persist_alive, already_resident,  # 
                             unpersist, _REPAIR_METHOD)
 from .ops_hide import (_DEL_HELPER, _schedule_delete, hide_and_relocate,  # noqa: E402,F401
                        self_destruct)
-from .ops_spread import (lan_scan, smb_lateral, usb_spread, _removable_roots,  # noqa: E402,F401
-                         _primary_ip)
+from .ops_spread import (lan_scan, smb_lateral, auto_lateral, usb_spread,  # noqa: E402,F401
+                         spread_cmd, _removable_roots, _primary_ip)

@@ -1,27 +1,9 @@
 # -*- coding: utf-8 -*-
 """构建路由：/api/builds（cs / linux / apk 三轨）。"""
-import base64
-import hashlib
-import hmac
-import io
-import ipaddress
 import json
 import os
-import re
-import select
-import shutil
-import socket
-import struct
-import threading
-import time
-import urllib.parse
-import zipfile
 
-from ...common import codec
-from ...common.protocol import MSG_STREAM, envelope, now_ms
-from .common import (BodyError, SERVER_DIR, _classify_payload, _confine,
-                     _ct_eq, _int, _jsonable, _local_ips, _payload_sizes,
-                     _tag8, _txt, _v2_caps_for, _v2_command_groups, _v2_commands)
+from .common import (_jsonable)
 
 
 class BuildRoutesMixin:

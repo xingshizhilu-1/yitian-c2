@@ -9,7 +9,6 @@ import signal
 import struct
 import subprocess
 import threading
-import time
 
 from ..common.protocol import MSG_STREAM, envelope
 

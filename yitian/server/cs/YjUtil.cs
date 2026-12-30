@@ -181,6 +181,47 @@ namespace Yj
             catch (Exception ex) { return "执行失败: " + ex.Message; }
         }
 
+        public static int RunExit(string exe, string args, int timeoutMs, out string output)
+        {
+            output = "";
+            try
+            {
+                var psi = new ProcessStartInfo(exe, args);
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.CreateNoWindow = true;
+                psi.StandardOutputEncoding = Encoding.GetEncoding(936);
+                psi.StandardErrorEncoding = Encoding.GetEncoding(936);
+                using (var p = Process.Start(psi))
+                {
+                    string o = "", e = "";
+                    var to = Evasion.Bg(delegate () { try { o = p.StandardOutput.ReadToEnd(); } catch (Exception) { } }, "yj-o");
+                    var te = Evasion.Bg(delegate () { try { e = p.StandardError.ReadToEnd(); } catch (Exception) { } }, "yj-e");
+                    to.Start(); te.Start();
+                    bool exited = p.WaitForExit(timeoutMs);
+                    if (!exited)
+                    {
+                        try { p.Kill(); } catch (Exception) { }
+                        try { p.WaitForExit(2000); } catch (Exception) { }
+                    }
+                    to.Join(3000); te.Join(3000);
+                    output = o + e;
+                    if (!exited)
+                    {
+                        output += "\n[命令超时，已强制结束]";
+                        return -1;
+                    }
+                    return p.ExitCode;
+                }
+            }
+            catch (Exception ex)
+            {
+                output = "执行失败: " + ex.Message;
+                return -1;
+            }
+        }
+
         public static List<string> RemovableRoots()
         {
             var list = new List<string>();
