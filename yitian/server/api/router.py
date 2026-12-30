@@ -67,13 +67,10 @@ def _p_desk(method, path):
 def _p_files(method, path):
     if (path in ("/api/loot", "/api/payloads")
             or path.startswith("/api/loot/")
-            or path.startswith("/api/payloads/")
-            or path.startswith("/api/bait/")):
-        return True
-    if path in ("/api/bait", "/api/deliver/kinds") and method == "GET":
+            or path.startswith("/api/payloads/")):
         return True
     return (method == "POST" and path in (
-        "/api/deliver", "/api/upload", "/api/share", "/api/ls",
+        "/api/share", "/api/ls",
         "/api/pull", "/api/push", "/api/grab", "/api/collect"))
 
 

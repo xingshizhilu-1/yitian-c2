@@ -17,8 +17,8 @@ class AccessLogMixin:
         "/api/extend": "task.extend",
         "/api/builds": "build.create", "/api/v2/builds": "build.create",
         "/api/pull": "file.pull", "/api/push": "file.push", "/api/grab": "file.grab",
-        "/api/collect": "intel.collect", "/api/upload": "file.upload",
-        "/api/share": "file.share", "/api/deliver": "deliver.create",
+        "/api/collect": "intel.collect",
+        "/api/share": "file.share",
         "/api/pivot": "pivot.set",
     }
 
@@ -66,8 +66,6 @@ class AccessLogMixin:
             return "session.remove"
         if path.startswith("/api/loot/"):
             return "loot.delete"
-        if path.startswith("/api/bait/"):
-            return "bait.delete"
         if path.startswith("/api/payloads/"):
             return "payload.delete"
         return method.lower() + " " + path
@@ -109,4 +107,3 @@ class AccessLogMixin:
             result = "ERROR"
         yj_logs.audit(action, actor=actor, source_ip=ip, target=target, result=result,
                       detail=detail, trace_id=trace_id)
-

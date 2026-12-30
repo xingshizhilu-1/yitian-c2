@@ -418,7 +418,7 @@ button.danger:hover{border-color:var(--bad);color:#ffd0d4;background:#200e12}
 button.sm{padding:2px 9px;font-size:11px;border-radius:3px;letter-spacing:.04em}
 
 /* ---------------- 主栅格 ---------------- */
-/* 右栏 388px，容得下投递形态列表与构建表单。
+/* 右栏 388px，容得下构建表单。
    三栏之间不用实线分割，靠中栏抬升与两侧内阴影分层。 */
 main{
   flex:1;min-height:0;display:grid;
@@ -907,17 +907,15 @@ tbody tr.sel td:first-child{box-shadow:2px 0 0 var(--acc) inset}
   letter-spacing:.12em;text-transform:uppercase;font-weight:600}
 .row{display:flex;gap:6px;min-width:0}
 .row>button{flex:0 0 auto}
-#rtabs{padding:0 8px;border-bottom:1px solid var(--hair);background:var(--raise);
-  display:flex;gap:0}
 .rpane{display:none;flex:1;min-height:0;min-width:0;flex-direction:column;overflow:hidden}
 .rpane.on{display:flex}
 
-/* 构建结果 / 投递结果容器 */
-.build-out,#dv-out{
+/* 构建结果容器 */
+.build-out{
   margin-top:10px;display:flex;flex-direction:column;gap:5px;
   font-size:12px;min-width:0;overflow-wrap:anywhere;
 }
-.build-out:empty,#dv-out:empty{display:none;margin:0}
+.build-out:empty{display:none;margin:0}
 
 /* 预设卡片：选中态用左侧 2px 冷青实条 */
 .presets{display:flex;flex-direction:column;gap:5px}
@@ -939,27 +937,6 @@ tbody tr.sel td:first-child{box-shadow:2px 0 0 var(--acc) inset}
 }
 .presets button.on b{color:var(--acc)}
 
-/* 投递形态：单列卡片。348px 窄轨里两列会把标题挤到折行 */
-.khead{
-  font-size:9.5px;color:var(--ink4);letter-spacing:.15em;margin:14px 0 6px;
-  padding-bottom:5px;border-bottom:1px solid var(--hair);text-transform:uppercase;
-  font-weight:600;
-}
-.khead:first-child{margin-top:0}
-.kgrid{display:grid;grid-template-columns:1fr;gap:4px}
-.kgrid button{
-  padding:7px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;
-  background:var(--raise);border-color:var(--hair2);line-height:1.35;
-  text-align:left;white-space:normal;border-radius:var(--r);position:relative;
-  transition:border-color .16s var(--ease),background .16s var(--ease);
-}
-.kgrid button b{font-size:12px;font-weight:600;color:var(--ink2)}
-.kgrid button span{font-size:10.5px;color:var(--ink4);line-height:1.5}
-.kgrid button:hover{border-color:var(--hair3);background:var(--raise2)}
-.kgrid button:hover b{color:var(--ink)}
-.kgrid button.on{border-color:var(--acc-dim);background:rgba(0,224,184,.05);
-  box-shadow:2px 0 0 var(--acc) inset}
-.kgrid button.on b{color:var(--acc)}
 .pf{margin-top:9px}
 /* 配置摘要：等宽小字 + 分隔线，像仪表读数 */
 .summary{

@@ -108,7 +108,6 @@ function boot() {
   refresh().catch(e => term('<span class="err">' + esc(e.message) + "</span>"));
   connectWs();
   pollEvents();
-  loadPayloads();
   if (typeof loadReuseBuilds === "function") loadReuseBuilds();
   // 回连地址候选和真实端口都靠 /api/env 拿，而它需要 token。
   // 页面加载时那次 loadHosts() 跑在登录之前，必然 401，
@@ -191,10 +190,6 @@ $("build").onclick = doBuild;
 document.querySelectorAll("#tabs button").forEach(b => {
   b.onclick = () => switchTab(b.dataset.tab);
 });
-document.querySelectorAll("#rtabs button").forEach(b => {
-  b.onclick = () => switchRTab(b.dataset.rtab);
-});
-
 $("b-lang").onchange = () => {
   syncLangFields();
   updateNameHint();
@@ -336,21 +331,6 @@ fsBody.addEventListener("drop", e => {
   }
 });
 
-document.querySelectorAll("#dv-src button").forEach(function (b) {
-  b.onclick = () => setDeliverSrc(b.dataset.src);
-});
-$("dv-show-junk").onchange = renderPayloadOptions;
-$("dv-exe").onchange = updatePickHint;
-$("dv-build").onclick = doDeliver;
-$("dv-upload").onclick = doUploadPayload;
-$("dv-bait-up").onclick = () => $("dv-bait-file").click();
-$("dv-bait-file").onchange = doUploadBait;
-$("dv-file").onchange = function () {
-  const f = $("dv-file").files[0];
-  $("dv-up-hint").textContent = f
-    ? "已选 " + f.name + "（" + fmtSize(f.size) + "），点「上传到服务器」。"
-    : "上传后会自动出现在②下面，可直接生成。";
-};
 $("tk-refresh").onclick = loadTasks;
 $("tk-all").onchange = loadTasks;
 $("pv-set").onclick = () => setPivot($("pv-sess").value);
@@ -439,15 +419,10 @@ $("pv-socksstatus").onclick = async () => {
   }
 };
 
-renderKinds();
-setDeliverKind("iso");
-syncDeliverFields();
 applyPreset("quick");
 bindCombo("b-host-box", "b-host");
-bindCombo("dv-host-box", "dv-host");
 // 这里不拉 /api/env：此刻还没登录，必然 401，候选一定是空的。
 // 真正的首次拉取在 boot() 里，登录成功后才会执行。
-loadPayloads();
 renderChips();
 renderPalette("");
 

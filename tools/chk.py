@@ -38,8 +38,4 @@ refs = set(re.findall(r'\$\("([^"]+)"\)', js))
 missing = sorted(refs - ids)
 print("IDS:", len(ids), "REFS:", len(refs), "MISSING:", missing or "none")
 
-# dv-* 专项
-dv_refs = sorted(r for r in refs if r.startswith("dv-"))
-print("DV REFS:", dv_refs)
-
 os.remove(tmp)

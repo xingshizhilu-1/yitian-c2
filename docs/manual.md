@@ -1,6 +1,6 @@
 # 倚天剑 · 完整使用手册
 
-> 当前版本：1.4.9 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
+> 当前版本：1.5.0 · [返回 README](../README.md) · [架构与分层](architecture.md) · [API v2](api-v2.md)
 
 ## 目录
 
@@ -82,7 +82,7 @@ python -c "import json,os;print(json.load(open(os.path.expanduser('~/.yitian/ser
 ```
 ┌──────────┬─────────────────────────┬──────────────┐
 │          │  终端 / 文件 / 任务 / 跳板  │              │
-│  会话列表  │                         │  构建 / 投递   │
+│  会话列表  │                         │  构建          │
 │          │                         │              │
 └──────────┴─────────────────────────┴──────────────┘
    左：谁上线了      中：对选中的那台做什么      右：生成新载荷
@@ -353,55 +353,7 @@ Linux 单文件 .py 对应的行为
 - 「生成后自动下载」默认关闭；下载不再删除服务器副本，产物保留在 `payloads/`
   供一键更新或再次下载。即使勾选自动下载，服务器副本也仍然保留。
 
-## 2.7 右侧 · 投递
-
-把载荷包成一个点开就执行的文件。19 种形态，按网关能拦什么来分组：
-
-**容器型** —— 一个文件自带载荷，目标只需双击或解压
-
-| 形态 | 原理 | 适用 |
-|---|---|---|
-| `iso` | 光盘镜像，Win10/11 双击挂载 | 绕过 Mark-of-the-Web，最稳 |
-| `img` | 磁盘镜像，同 iso | 网关只拦 `.iso` 时换这个 |
-| `zip` | 压缩包（lnk + 隐藏载荷 + 诱饵目录） | 任何 Windows 都能用 |
-
-**解释器型** —— 系统自带宿主直接执行
-
-| 形态 | 原理 | 适用 |
-|---|---|---|
-| `hta` | HTML Application，`mshta.exe` 解释 | 最通用，双击就执行 |
-| `htm` | HTML 网页，内嵌浏览器打开触发 ActiveX | 伪装成帮助文件 |
-| `vbs` | VBScript，`wscript` 执行 | 老系统兼容好 |
-| `vbe` | VBScript 编码版 | 绕过只查 `.vbs` 的过滤 |
-| `wsf` | Windows Script File，XML 分节 | 能塞更大载荷 |
-| `js` | JScript，`wscript` 执行 | — |
-| `jse` | JScript 编码版 | 绕过只查 `.js` 的过滤 |
-| `bat` | 批处理，`certutil` 解码落盘 | 无脚本宿主限制时最直接 |
-| `ps1` | PowerShell，`FromBase64String` 落盘 | 域内默认放行 |
-
-**直接可执行型**
-
-| 形态 | 原理 | 适用 |
-|---|---|---|
-| `scr` | 屏保程序（exe 改扩展名） | 伪装成屏保 |
-| `lnk` | 快捷方式，指向载荷或 UNC | 体积最小，不触发 MOTW |
-
-**文档 / 外壳型**
-
-| 形态 | 原理 | 适用 |
-|---|---|---|
-| `docm` | Word + DDE 字段 | 打开即触发，绕宏安全设置 |
-| `pdf` | PDF + OpenAction JavaScript | 阅读器弹窗触发 |
-| `url` | Internet 快捷方式 | 指向 UNC 路径 |
-| `scf` | Shell Command File | 资源管理器里直接执行 |
-| `reg` | 注册表文件 | 导入即写启动项 |
-
-用法：选形态 → 选载荷 → 填受害者看到的文件名 → 生成。
-
----
-
-
-## 2.8 实时桌面
+## 2.7 实时桌面
 
 仅支持 **TCP/relay 会话 + 带 `desktop` 能力的新版 C# 载荷**。切到「桌面」标签会自动开流，
 顶部可调帧率 / JPEG 质量 / 最大宽度；点击画面后可用鼠标、滚轮、键盘，输入框可发送中文文本。
@@ -410,7 +362,7 @@ Linux 单文件 .py 对应的行为
 当前会话不支持时，「开始」按钮会被禁用并在悬停提示原因（HTTP/DNS 会话或旧载荷缺 `desktop`），
 不会等到 API 返回 409 才发现。
 
-## 2.9 PTY 终端
+## 2.8 PTY 终端
 
 仅支持 **TCP/relay 会话 + `pty` 能力**（新版 C# / Python 载荷）。
 
@@ -421,7 +373,7 @@ Linux 单文件 .py 对应的行为
 与主「终端」的区别：主终端是逐条命令的任务模式（beacon 也能用、断线可排队）；
 PTY 是真正的交互 shell，只支持长连接，会话切换时会强制关闭，避免把输入发到上一台机器。
 
-## 2.10 分块传输
+## 2.9 分块传输
 
 仅支持 **TCP/relay 会话 + `xfer` 能力**。两种方向：
 
@@ -432,7 +384,7 @@ PTY 是真正的交互 shell，只支持长连接，会话切换时会强制关�
 
 进度条显示字节进度、wire/raw 大小与编码；失败原因写在状态行。`POST /api/xfer/cancel` 可取消。
 
-## 2.11 运维
+## 2.10 运维
 
 进入运维页顶部会显示「当前目标：user@host [会话ID]」。切换会话会关闭旧 PTY、
 清空配置/画像/更新状态并按需重载，不会把上一台机器的参数应用到新机器。
@@ -704,22 +656,6 @@ python -m yitian.server.cli gen --host 192.168.1.10 --transport dns --dns-domain
 | `--relay-port` | 该载荷可作 P2P 父节点，监听此端口转发子节点 |
 | `--persist-method` | 指定持久化方式，默认 `auto` |
 | `--debug` | 植入体开调试输出 |
-
-## 3.4 投递文件
-
-```powershell
-# HTA，自动现场编译一个 C# 载荷塞进去
-python -m yitian.server.cli deliver --kind hta --host 192.168.1.10 --name-display "报销单明细"
-
-# ISO（绕过 Mark-of-the-Web，Win10/11 双击挂载）
-python -m yitian.server.cli deliver --kind iso --host 192.168.1.10 --vol DATA --decoy "资料"
-
-# 用现成的 exe
-python -m yitian.server.cli deliver --kind scr --exe ".\yj_01.exe" --name-display "屏幕保护程序"
-```
-
----
-
 
 # 第四部分 · 进阶用法
 
@@ -1358,10 +1294,7 @@ yitian/
 │   ├── linux_builder.py    Linux 轨：单 .py，curl|python3 一行命令
 │   ├── android_builder.py  APK 生成
 │   ├── plugins.py          7 个运行时能力包
-│   ├── delivery.py         19 种投递形态生成
-│   ├── bait.py             投递伪装（20 种文档图标 + 隐藏目录 + lnk）
-│   ├── lnk.py              手写 MS-SHLLINK
-│   ├── transfer.py         文件传输 / loot 管理
+│   │   │   │   ├── transfer.py         文件传输 / loot 管理
 │   ├── logs.py             结构化 JSON 日志 + 独立审计日志 + 全局脱敏（1.0.4）
 │   ├── errors.py           稳定错误码 ErrorCode + classify_error（1.0.4）
 │   ├── cli.py              命令行入口
@@ -1372,7 +1305,7 @@ yitian/
 │   ├── agent.py            植入体：4 种传输 + Executor + 主循环
 │   └── ops.py              自运维：持久化 / 隐藏迁移 / 自毁 / 传播
 spec/                       协议单一事实来源 protocol.json + 黄金向量 test_vectors.json
-tests/                      48 个测试套件
+tests/                      47 个测试套件
 tools/                      运维与调试脚本
 tools/codegen/              gen_protocol.py：读 spec 生成三端协议常量（--check 给 CI）
 tools/lock_deps.py          依赖锁文件生成（requirements*.lock，--check 校验）
@@ -1466,7 +1399,7 @@ GitHub Actions，手改生成文件或漏跑生成器会直接拦下。
 | `logs/server.jsonl` | 访问日志、连接拒绝告警、内部错误 | `ts / level / logger / event_type / message / trace_id / session_id / duration_ms` + 扩展（`http.access` 带 method/path/status/source_ip；`conn.rejected` 带 component/cap） |
 | `logs/audit.log` | 管理面操作审计 | `ts / actor / source_ip / action / target / result / trace_id / detail` |
 
-- 审计动作：`auth.login`、`task.create`、`task.extend`、`build.create`、`file.pull/push/grab/upload/share`、`intel.collect`、`deliver.create`、`pivot.set`、`session.remove`、`loot.delete`、`payload.delete`、`bait.delete`、`share.download`。
+- 审计动作：`auth.login`、`task.create`、`task.extend`、`build.create`、`file.pull/push/grab/share`、`intel.collect`、`pivot.set`、`session.remove`、`loot.delete`、`payload.delete`、`share.download`。
 - 全局脱敏：`mask_text` 处理 `token=` / `password=` / `secret=` / `authorization` / `cookie` 键值、`Bearer ...`、GitHub PAT、私钥块；启动时把 `api_token` / `api_password` / `_socks_pass` 登记为字面量密钥，Formatter 输出前统一替换为 `***`。
 - 两个文件均按 5MB × 3 轮转，权限 600（POSIX；systemd `UMask=0077` 兜底）。`log_dir` 可改目录，`log_stdout` / `YJ_LOG_STDOUT=1` 可同时输出 JSON 到 stdout。
 - 错误响应兼容：保留旧 `{"error": "..."}`，新增稳定 `error_code`（`yitian/server/errors.py` 的 `ErrorCode`）与 `trace_id`，响应头带 `X-Trace-Id`；`trace_id` 同时出现在对应 `http.access`、审计记录与 500 异常日志里。常见错误码：`ERR_AUTH_REQUIRED` / `ERR_AUTH_INVALID` / `ERR_AUTH_LOCKED` / `ERR_NOT_FOUND` / `ERR_PATH_FORBIDDEN` / `ERR_BODY_INVALID` / `ERR_BODY_TOO_LARGE` / `ERR_METHOD_NOT_ALLOWED` / `ERR_INTERNAL`。
@@ -1658,7 +1591,7 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 }
 ```
 
-全量 48 个套件由 `tests/helpers/runall.py` 统一运行，下面列主要套件：
+全量 47 个套件由 `tests/helpers/runall.py` 统一运行，下面列主要套件：
 
 | 套件 | 覆盖 |
 |---|---|
@@ -1688,7 +1621,6 @@ Get-ChildItem tests\test_*.py | ForEach-Object {
 | `test_semaphore_bounds` | BoundedSemaphore(2) 打满即拒、不新增线程、finally 归还、归还后可继续处理 |
 | `test_logging_audit` | JSON 行日志、审计字段、trace_id 串联、token/口令/SOCKS 密码脱敏、错误码、600 权限 |
 | `test_cors_body_limits` | CORS 默认同源/白名单回显/显式 `*`；请求体上限 413 + ERR_BODY_TOO_LARGE；配置校验 |
-| `test_delivery_unit` | delivery 包 19 种外壳用假 exe 全部生成非空产物 |
 | `test_listeners_unit` | listeners 包 read_hello v2/v3/v4 回显与坏魔数/未知版本拒绝、_b32/_unb32 往返 |
 | `test_cli_commands_unit` | cli_commands 纯辅助函数、argparse --help 构建、旧导入符号保持 |
 | `test_implant_units` | implant 拆分模块门面导出、identity/ops/executor 纯函数路径 |

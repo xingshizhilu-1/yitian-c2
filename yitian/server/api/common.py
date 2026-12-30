@@ -58,7 +58,7 @@ def _classify_payload(name, size):
     扩展名 + 体积三条线索推断：
 
         lang   cs / linux / apk / src / unknown   轨道
-        junk   True 表示不该出现在投递列表里
+        junk   True 表示不该出现在载荷列表里
         label  一句话人话说明
     """
     low = name.lower()
@@ -194,14 +194,10 @@ def _int(v, default, lo=None, hi=None):
 def _confine(base, raw):
     """把用户给的路径收敛到 base 目录内，返回绝对路径；越界返回 None。
 
-    为什么必须有这一层：`/api/deliver` 的 body 里 `exe` 和 `bait` 都是
-    操作员可控的字符串，早期实现是
-        exe_path = body.get("exe")
-        if not os.path.isabs(exe_path): exe_path = os.path.join(out_dir, exe_path)
-        if os.path.exists(exe_path): ...直接用
-    于是传一个绝对路径（/etc/passwd、C:\\Windows\\System32\\config\\SAM）
-    就能把服务器上任意文件打进投递产物再下载回来，一个纯粹的
-    任意文件读取原语。`bait` 分支同理。
+    为什么必须有这一层：构建记录、分享、热更新等接口里的文件名/路径
+    参数都是操作员可控的字符串。早期实现直接用 os.path.join，传一个
+    绝对路径（/etc/passwd、C:\\Windows\\System32\\config\\SAM）就能
+    逃出目标目录，形成任意文件读取原语。
 
     注意不能用 os.path.abspath 比较，符号链接/`..` 会绕过；
     用 realpath 后再比前缀，且前缀必须是 base + sep（否则 /opt/yitian2

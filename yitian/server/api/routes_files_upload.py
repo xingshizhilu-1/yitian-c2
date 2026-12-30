@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
-"""列表/上传路由实现（自 routes_files.py 拆出，1.1.1）：FileUploadMixin._ls/_upload。"""
-"""文件与投递路由：loot / payloads / bait / deliver / share / ls / pull / push /
-grab / collect / upload，以及三个实现辅助 _ls / _upload / _deliver。"""
+"""列表路由实现（自 routes_files.py 拆出，1.1.1）：FileUploadMixin._ls。"""
 import base64
 import hashlib
 import hmac
@@ -116,60 +114,3 @@ class FileUploadMixin:
         entries.sort(key=lambda e: (not e["dir"], e["name"].lower()))
         return h._send(200, {"path": cwd or ".", "entries": entries,
                              "task_id": tid, "raw": text})
-
-    # -------------------------------------------------------- 投递文件生成 --
-    # ------------------------------------------------------------ 上传 --
-    def _upload(self, h, body):
-        """接收操作员本机文件，落盘到服务器，供投递模块当载荷/诱饵用。
-
-        为什么用 base64 JSON 而不是 multipart/form-data
-            Handler._body() 的契约是「Content-Length + json.loads」，全站
-            十几个端点都依赖它。为了一个上传接口把 _body() 改成 multipart
-            解析器，风险面远大于收益（边界解析、分块、文件名编码全是坑）。
-            base64 只是把线上体积放大 33%，而实际载荷在 100 KB ~ 9 MB 量级，
-            浏览器 fetch 一次传完毫无压力。
-
-        两种用途（role）
-            payload  可执行载荷（exe/pyz/apk…），投递时被包进外壳
-            bait     诱饵真文件（pdf/docx/xlsx/图片…），原样放进 iso/zip 的
-                     诱饵目录，目标解压后看到一份真实合同/发票。
-                     会自然认为整个包都是正常资料
-        """
-        name = os.path.basename((body.get("name") or "").strip())
-        data_b64 = body.get("data") or ""
-        role = (body.get("role") or "payload").lower()
-        if not name or not data_b64:
-            return h._send(400, {"error": "缺少 name / data"})
-
-        try:
-            blob = base64.b64decode(data_b64, validate=False)
-        except Exception as exc:
-            return h._send(400, {"error": "base64 解码失败: %s" % exc})
-        if not blob:
-            return h._send(400, {"error": "文件为空"})
-        if len(blob) > 96 * 1024 * 1024:
-            return h._send(413, {"error": "文件过大（上限 96 MB）"})
-
-        root = os.path.join(os.path.dirname(self.cfg.path), "payloads")
-        os.makedirs(root, exist_ok=True)
-
-        if role == "bait":
-            dst_dir = os.path.join(root, "_bait")
-        else:
-            dst_dir = root
-        os.makedirs(dst_dir, exist_ok=True)
-
-        # 落盘名：保留原文件名（操作员要能认出来），前面加短前缀避免
-        # 覆盖服务器上已有的构建产物，也避免同名上传互相踩。
-        safe = re.sub(r"[^\w.\-()\u4e00-\u9fff ]+", "_", name)[:120]
-        stored = ("up_%s_%s" % (_tag8(), safe)) if role != "bait" else safe
-        dst = os.path.join(dst_dir, stored)
-        with open(dst, "wb") as fh:
-            fh.write(blob)
-
-        rel = os.path.relpath(dst, root).replace("\\", "/")
-        return h._send(200, {"ok": True, "name": stored, "rel": rel,
-                             "role": role, "size": len(blob),
-                             "path": dst})
-
-    # ------------------------------------------------------------ 投递 --

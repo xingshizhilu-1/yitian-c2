@@ -294,7 +294,7 @@ function bindCombo(boxId, inputId) {
   };
 
   /* 面板定位：默认向下弹；下方空间不够就向上弹。
-     宽度跟着输入框，左右夹在视口内，避免靠右的投递面板溢出。 */
+     宽度跟着输入框，左右夹在视口内，避免在右栏边缘溢出。 */
   const place = (pop) => {
     const r = inp.getBoundingClientRect();
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -371,21 +371,17 @@ function bindCombo(boxId, inputId) {
 
 async function loadHosts() {
   const inp = $("b-host");
-  const inp2 = $("dv-host");
   try {
     const j = await api("/api/env");
     S.env = j;                       // 候选从这里取，见 hostOptions()
 
     // 只在输入框为空时补默认值，已经有内容就不动
     if (inp && !inp.value.trim() && j.default_host) inp.value = j.default_host;
-    if (inp2 && !inp2.value.trim() && j.default_host) inp2.value = j.default_host;
 
     // 端口必须与服务端实际监听一致。硬编码 8443 而服务器在 18443 时，
     // 载荷连的是空端口，握手被拒，服务端不会有任何连接日志。
     if (j.default_port) {
       $("b-port").value = j.default_port;
-      const dp = $("dv-port");
-      if (dp) dp.value = j.default_port;
     }
     // 三个传输各自的实际监听端口，供 doBuild() 做错配拦截
     S.envPorts = j.ports || null;
@@ -611,7 +607,6 @@ async function doBuild() {
       $("build-out").innerHTML = "";
       doBuild();
     };
-    loadPayloads();
     loadReuseBuilds();
   } catch (e) {
     $("build-out").innerHTML = '<div class="bad">失败: ' + esc(e.message) + "</div>";

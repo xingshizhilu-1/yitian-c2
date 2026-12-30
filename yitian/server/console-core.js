@@ -10,9 +10,6 @@ const S = {
   fsHome: "",
   fsMode: "remote",
   preset: "quick",
-  payloads: [],
-  dvSrc: "build",
-  dvKind: "iso",
   // /api/env 返回的 {tcp, http, api} 实际监听端口。doBuild() 用它拦截端口错配。
   envPorts: null,
   // /api/env 的完整响应。回连地址下拉的候选从这里取，避免每次开面板
@@ -681,16 +678,6 @@ async function doWipe() {
 }
 
 
-function switchRTab(name) {
-  document.querySelectorAll("#rtabs button").forEach(b => {
-    b.classList.toggle("on", b.dataset.rtab === name);
-  });
-  document.querySelectorAll(".rpane").forEach(p => {
-    p.classList.toggle("on", p.id === "r-" + name);
-  });
-  if (name === "deliver") loadPayloads();
-}
-
 /* -------------------------------------------------------------- 终端 -- */
 function term(html, cls) {
   const el = $("term");
@@ -719,7 +706,7 @@ function termEmpty() {
       '<div class="steps">' +
         '<div><i>1</i><span>在左栏点一个会话，主机名旁亮绿灯即为在线</span></div>' +
         '<div><i>2</i><span>下方输入命令；<kbd>Ctrl</kbd>+<kbd>K</kbd> 开命令面板，<kbd>Tab</kbd> 补全</span></div>' +
-        '<div><i>3</i><span>右上角「构建」生成载荷，「投递」把它包成诱饵文件</span></div>' +
+        '<div><i>3</i><span>右上角「构建」生成载荷，上线后即可在这里下发命令</span></div>' +
       '</div>' +
     '</div>';
 }
@@ -731,7 +718,7 @@ function renderSessions() {
     box.innerHTML =
       '<div class="empty-list">' +
         '<div class="el-t">暂无在线主机</div>' +
-        '<div class="el-h">生成载荷并投递到目标，<br>它跑起来后会自己出现在这里。</div>' +
+        '<div class="el-h">生成载荷并让它在目标机上线，<br>它跑起来后会自己出现在这里。</div>' +
         '<div class="el-s">右上角「构建」→ 选预设 → 生成</div>' +
       '</div>';
   }

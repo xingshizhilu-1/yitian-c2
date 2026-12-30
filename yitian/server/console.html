@@ -59,7 +59,7 @@
   </div>
   <div class="spacer"></div>
   <div id="ws-state">WS 未连接</div>
-  <button class="sm" id="r-toggle" title="构建 / 投递面板">构建</button>
+  <button class="sm" id="r-toggle" title="构建面板">构建</button>
   <button class="sm" id="logout">退出</button>
 </header>
 
@@ -98,7 +98,7 @@
           <div class="steps">
             <div><i>1</i><span>在左栏点一个会话，主机名旁亮绿灯即为在线</span></div>
             <div><i>2</i><span>下方输入命令；<kbd>Ctrl</kbd>+<kbd>K</kbd> 开命令面板，<kbd>Tab</kbd> 补全</span></div>
-            <div><i>3</i><span>右上角「构建」生成载荷，「投递」把它包成诱饵文件</span></div>
+            <div><i>3</i><span>右上角「构建」生成载荷，上线后即可在这里下发命令</span></div>
           </div>
         </div>
       </div>
@@ -439,12 +439,8 @@
     </div>
   </div>
 
-  <!-- ================= 右：构建 / 投递 ================= -->
+  <!-- ================= 右：构建 ================= -->
   <div class="col" id="right-col">
-    <div class="tabs" id="rtabs">
-      <button data-rtab="build" class="on">构建</button>
-      <button data-rtab="deliver">投递</button>
-    </div>
 
     <!-- ---------- 构建 ---------- -->
     <div class="rpane on" id="r-build">
@@ -616,105 +612,6 @@
       </div>
     </div>
 
-    <!-- ---------- 投递 ---------- -->
-    <div class="rpane" id="r-deliver">
-      <div class="form">
-        <div class="hint" style="margin:-2px 0 2px">
-          把载荷包成一个点开就执行的文件。三步：选载荷 → 选外壳 → 生成。
-        </div>
-
-        <div class="card2">
-          <h3>① 用哪个载荷</h3>
-          <div class="presets" id="dv-src">
-            <button data-src="build" class="on">
-              <b>现场编一个 C#</b>
-              <span><i data-psize="cs">—</i> · 3~8 秒 · 最省心</span>
-            </button>
-            <button data-src="pick">
-              <b>服务器上的已有文件</b>
-              <span id="dv-pick-sum">payloads 目录里的历史产物</span>
-            </button>
-            <button data-src="upload">
-              <b>上传本机文件</b>
-              <span>你自己的 exe / py / apk，传上来直接包</span>
-            </button>
-          </div>
-          <div id="dv-g-build" class="pf">
-            <div class="frow">
-              <div><label>回连地址</label>
-                <div class="cbox" id="dv-host-box">
-                  <input id="dv-host" value="payload.x5m.pro" autocomplete="off"
-                         spellcheck="false" placeholder="域名或 IP">
-                  <button type="button" class="cbox-btn"
-                          aria-label="选择回连地址" aria-haspopup="listbox"
-                          aria-expanded="false"></button>
-                </div></div>
-              <div style="max-width:78px"><label>端口</label><input id="dv-port" value="18443"></div>
-            </div>
-            <div class="frow">
-              <div><label>传输</label>
-                <select id="dv-tr">
-                  <option value="tcp">tcp（最快）</option>
-                  <option value="http">http</option>
-                  <option value="https">https</option>
-                </select></div>
-              <div><label>模式</label>
-                <select id="dv-mode">
-                  <option value="session">session（长连）</option>
-                  <option value="beacon">beacon（轮询）</option>
-                </select></div>
-            </div>
-          </div>
-          <div id="dv-g-pick" class="pf" style="display:none">
-            <label>选一个文件</label>
-            <select id="dv-exe"></select>
-            <label class="chk" style="margin-top:6px">
-              <input type="checkbox" id="dv-show-junk"> 显示测试残留
-            </label>
-            <div class="hint" id="dv-pick-hint"></div>
-          </div>
-          <div id="dv-g-upload" class="pf" style="display:none">
-            <label>选本机文件（exe / py / apk / 任意二进制）</label>
-            <input type="file" id="dv-file">
-            <div style="height:6px"></div>
-            <button class="sm" id="dv-upload">上传到服务器</button>
-            <div class="hint" id="dv-up-hint">上传后会自动出现在②下面，可直接生成。</div>
-          </div>
-        </div>
-
-        <div class="card2">
-          <h3>② 想让人怎么打开（19 种）</h3>
-          <div id="dv-kinds"></div>
-          <div class="pf">
-            <label>伪装文件名（留空自动取名）</label>
-            <input id="dv-display" placeholder="如 会议纪要">
-          </div>
-          <div class="frow" id="dv-g-iso">
-            <div><label>卷标</label><input id="dv-vol" value="DATA"></div>
-            <div><label>诱饵目录名</label><input id="dv-decoy" value="资料"></div>
-          </div>
-          <div id="dv-g-bait" style="display:none">
-            <label>诱饵真文件（可选 · 放进诱饵目录当掩护）</label>
-            <div class="frow">
-              <div><select id="dv-bait"></select></div>
-              <div style="max-width:96px"><button class="sm" id="dv-bait-up">上传</button></div>
-            </div>
-            <input type="file" id="dv-bait-file" style="display:none">
-            <div class="hint">解压后先看到一份真实合同或发票，会认为整包都是正常资料。</div>
-          </div>
-          <div id="dv-g-hta"><label>窗口标题</label><input id="dv-title" value="文档"></div>
-          <div id="dv-g-url"><label>UNC / 目标路径（留空指向本机载荷）</label><input id="dv-unc" placeholder="\\host\share\a.exe"></div>
-          <div id="dv-g-docm"><label>DDE 命令（留空用默认）</label><input id="dv-cmd" placeholder="cmd /c ..."></div>
-        </div>
-
-        <div id="dv-out"></div>
-      </div>
-      <!-- 生成按钮必须在 .form 之外。.form 是滚动容器，放里面只能靠 sticky，
-           而 sticky 的吸底位置会被后面的 #dv-out 干扰，生成结果一出现按钮就被顶离底部 -->
-      <div class="pfoot">
-        <button class="primary" id="dv-build">生成投递文件</button>
-      </div>
-    </div>
   </div>
 </main>
 

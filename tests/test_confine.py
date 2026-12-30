@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""验证 /api/deliver 的路径收敛 _confine()。"""
+"""验证路径收敛 _confine()。"""
 import os
 import sys
 import tempfile
@@ -11,7 +11,7 @@ from yitian.server.api import _confine  # noqa: E402
 
 def main():
     base = tempfile.mkdtemp(prefix="yj_conf_")
-    os.makedirs(os.path.join(base, "_bait"), exist_ok=True)
+    os.makedirs(os.path.join(base, "sub"), exist_ok=True)
     good = os.path.join(base, "yj_ok.exe")
     open(good, "wb").write(b"MZ")
 
@@ -48,10 +48,10 @@ def main():
             "穿越未被阻断: %r -> %r" % (evil, got)
     print("\n[+] 所有穿越输入都被收敛到 base 内")
 
-    # bait 子目录
-    got = _confine(os.path.join(base, "_bait"), "/etc/passwd")
+    # 子目录
+    got = _confine(os.path.join(base, "sub"), "/etc/passwd")
     assert got is None or got.startswith(os.path.realpath(base) + os.sep), got
-    print("[+] bait 子目录同样收敛正确")
+    print("[+] 子目录同样收敛正确")
 
     print("\nRESULT: ALL PASS" if bad == 0 else "\nRESULT: %d FAIL" % bad)
     return 0 if bad == 0 else 1

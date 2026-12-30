@@ -1,6 +1,6 @@
 # 倚天剑 · Yitian
 
-**版本 1.4.9** · [完整使用手册](docs/manual.md) · [架构](docs/architecture.md) · [更新日志](CHANGELOG.md) · [MIT](LICENSE)
+**版本 1.5.0** · [完整使用手册](docs/manual.md) · [架构](docs/architecture.md) · [更新日志](CHANGELOG.md) · [MIT](LICENSE)
 
 自研 C2（Command & Control）框架：一套 team server + 多传输植入体 + Web 控制台。
 服务端是**纯标准库 Python**（不装任何第三方包也能跑），植入体可编成 C# 原生 exe、
@@ -15,7 +15,7 @@ Linux 单文件 `.py` 或 Android APK。
 | [docs/manual.md](docs/manual.md) | 完整使用手册：快速上手、控制台、命令参考、进阶、部署、排障、原理、边界、配置、测试、基准、环境依赖 |
 | [docs/api-v2.md](docs/api-v2.md) | 外部图形化分控接入的 `/api/v2/*` REST/WS 接口 |
 | [docs/architecture.md](docs/architecture.md) | 分层架构、模块地图、依赖规则（CI 门禁）、调用链、决策记录（ADR 0001/0002）与架构债务 |
-| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录（当前 1.4.9） |
+| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录（当前 1.5.0） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 环境、本地检查、代码规范、tools 约定、PR 要求、发布流程 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告渠道、响应时效与安全基线 |
 | [产品介绍演示稿 · Release 附件](https://github.com/xingshizhilu-1/yitian-c2/releases/download/v1.0.4/yitian-product-intro.pptx) | 20 页 PPT（二进制不入库） |
@@ -29,7 +29,7 @@ python -m yitian.server.cli serve --socks 1080
 
 浏览器打开 `http://127.0.0.1:5000/console`（本地默认监听 127.0.0.1:5000）。
 在线生成的 token 会写进 `~/.yitian/server.json`；启动日志只打印脱敏值。
-详细步骤、界面说明、载荷生成与投递、线上部署见 [docs/manual.md](docs/manual.md)。
+详细步骤、界面说明、载荷生成、线上部署见 [docs/manual.md](docs/manual.md)。
 
 ## 新增能力速览（1.3.x）
 
@@ -58,7 +58,7 @@ python -m yitian.server.cli serve --socks 1080
 ```
 yitian/
 ├── common/       协议 / 密码学（purecrypto 可选 cryptography 后端）/ codec / config / protocol_gen
-├── server/       TeamServer、监听器、API 包（api/）、构建器、投递、日志、错误码、控制台
+├── server/       TeamServer、监听器、API 包（api/）、构建器、日志、错误码、控制台
 ├── implant/      Linux/测试用 Python 植入体（agent.py / ops.py / post.py）
 ├── android/      Android Java 植入体源码
 spec/             protocol.json（协议 SSOT）+ test_vectors.json
@@ -69,7 +69,7 @@ docs/             手册、API、ADR、工具清单
 
 ## 质量与治理（1.3.2）
 
-- **测试**：`python tests/helpers/runall.py` 跑全部 48 个脚本式套件（`standard` 与 `pure`
+- **测试**：`python tests/helpers/runall.py` 跑全部 47 个脚本式套件（`standard` 与 `pure`
   两种加密后端均验证）；Windows 上额外由 CI 真实 `csc.exe` 构建 C# 载荷并做
   C#/Java 黄金向量对拍。
 - **CI**：GitHub Actions 4+1 个 job——`python 3.10`、`python 3.12`（含覆盖率）、

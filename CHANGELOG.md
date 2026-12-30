@@ -7,6 +7,12 @@
 每一段按十进制 0–9 计数，满 10 进位（例如 1.3.9 之后是 1.4.0）。
 此前误记为 1.3.10–1.3.12 的三个版本已更正为 1.4.0–1.4.2。
 
+## 1.5.0
+
+- **移除投递功能（做减法）**：删除控制台右栏「投递」标签页、投递表单与全部前端 `dv-*` 逻辑（`console.html` / `console-files.js` / `console-boot.js` / `console-core.js` / `console-build.js` / `console.css`）；右栏只保留「构建」，右侧标签栏同步移除。
+- **后端与 CLI 一并删除**：移除 `yitian/server/delivery/`（19 种投递外壳生成）、`bait.py`、`lnk.py`；移除 `/api/deliver`、`/api/deliver/kinds`、`/api/upload`、`/api/bait`、`/api/bait/<name>` 路由及其访问审计/路由分发项；移除 CLI `bait` 与 `deliver` 子命令（`cmd_bait` / `delivery_kinds` / `cmd_deliver`）。
+- **测试与文档同步**：删除 `tests/test_delivery_unit.py`（套件 48 → 47），更新 `test_cli_commands_unit` / `test_route_matrix` / `test_confine`、`tools/_tri_check.py`、`tools/chk.py` 与质量基线；手册移除 2.7 投递、3.4 投递文件章节与相关树/审计/测试条目，架构文档移除 delivery 层与调用链；`docs/api-v2.md` 边界说明同步去除 `/api/deliver*`。
+
 ## 1.4.9
 
 - **固定一行命令复用构建身份**：`/api/bootstrap` 的 `prepare_spec` 校验并规范化 `reuse_build`（build_id hex 或名称；不存在返回 400），`build_once` 每次现构建时解析并填入旧 `build_id`/`build_token`；固定一行命令 `/b/<token>` 生成的载荷与所选旧 build 同身份，同会话热更新验签可通过。

@@ -1,6 +1,6 @@
 # 倚天剑 · 架构与分层
 
-> 当前版本：1.4.9 · 分层决策状态：Accepted（见 §8、§9）
+> 当前版本：1.5.0 · 分层决策状态：Accepted（见 §8、§9）
 
 本文记录 1.1.2 分层解耦后的系统边界、模块职责、依赖方向与仍存债务。约束由
 `tools/arch_check.py` 在 CI `quality gates` 中自动校验；决策记录见
@@ -22,7 +22,7 @@
                 │ 只向下调用域服务                             │
 ┌───────────────┴──────────── L2 域服务层 ────────────────────┴──────────────┐
 │ server: core.TeamServer(编排) · registry/store · listeners/*（Tcp/Http/Dns/ │
-│         Relay） · transfer · delivery/* · cs_builder/cs_packer/cs_toolchain/│
+│         Relay） · transfer · cs_builder/cs_packer/cs_toolchain/            │
 │         linux_builder/android_builder · plugins + pack_defs/*               │
 │ implant: runtime（共享常量/帮助） · transports · executor · identity ·      │
 │          ops.py（门面）+ ops_common/ops_persist/ops_win/ops_linux/         │
@@ -38,7 +38,7 @@
 ```
 
 依赖方向严格向下：**L4 → L3 → L2 → L1**；同层内只允许单向（如 `api/*` 可复用
-`api/common`，`delivery/*` 可复用 `delivery/common`、`delivery/iso`）。
+`api/common`）。
 
 ## 2. 依赖规则（CI 自动门禁）
 
@@ -87,7 +87,6 @@
 | `server/adaptive.py` | L2 | 环境画像分类与对抗建议规则引擎 | 纯函数 + 注册接线，不新增协议消息 |
 | `server/desk.py` | L2 | 实时桌面 DeskSession / JPEG 帧广播 / 输入控制 | 复用 MSG_STREAM，仅 TCP/relay |
 | `listeners/relay.py`（） | L1 | 多跳 relay 深度/跳数/父容量/环检测 | RelayPipe 新建会话时校验 |
-| `server/delivery/*` | L2 | 19 种投递外壳生成（`KINDS/GROUPS/deliver`） | 包内按 common/iso/docs/scripts 分模块 |
 | `server/cs_toolchain.py` | L2 | 定位 csc/mcs 与官方引用程序集 | 无反向依赖（1.1.2 新增，拆环） |
 | `server/cs_builder.py` / `cs_packer.py` | L2 | C# 载荷生成 / 壳再编译 | 均依赖 cs_toolchain，互不 import |
 | `server/linux_builder.py` / `android_builder.py` | L2 | Python `.pyz` 与 APK 构建 | 域服务 |
@@ -112,18 +111,14 @@ C# 植入体侧：`YjAgent.cs`/`YjTransport.cs`/`YjUtil.cs`/`YjProgram.cs`、`Yj
 ### 4.2 管理面请求
 `console` → Cloudflare/Caddy → `OperatorAPI.Handler.dispatch`（安全头/CORS/限速/鉴权/访问日志）
 → `RouterMixin._route` → 领域 Mixin（`Core/Task/Build/File/Env/V2/Share/Socks`）→ 域服务
-（`transfer/delivery/builder/core.registry/store`）；错误统一为 `{error,error_code,trace_id}`。
+（`transfer/builder/core.registry/store`）；错误统一为 `{error,error_code,trace_id}`。
 
 ### 4.3 任务下发
 API `POST /api/task` → `TeamServer.create_task` → store 入队 → 植入体轮询 `MSG_POLL`
 （TCP 长连接或 HTTP/DNS beacon）→ `Agent._exec_task` → `Executor.run(cmd)`（能力包可
 `exec` 注入 `COMMANDS`）→ `MSG_RESULT` 回传 → 更新任务状态并唤醒等待者。
 
-### 4.4 投递文件生成
-`delivery.deliver(exe, out_dir, kind)` → `__init__._GEN` 分发 → `iso.py/docs.py/scripts.py`
-各自的 `_gen_*`（共享 `common.py` 的 `_write/_b64wrap/_lnk` 等工具）→ 返回 artifact 元数据。
-
-### 4.5 能力包
+### 4.4 能力包
 `server/plugins.py` 目录 + `pack_defs/*.py` 源码字符串 → `plugins.packed(name)` lzma 压缩 →
 `POST /api/extend` 下发 → 植入体 `Executor._cmd_extend` 解压、compile、exec 到独立命名空间，
 注册 `_cmd_<name>`；卸载时回收命名空间。
@@ -138,14 +133,14 @@ API `POST /api/task` → `TeamServer.create_task` → store 入队 → 植入体
 | 复杂度热点 `unpersist`/`DnsListener._handle`/`_route_files` | 拆为小函数 + `routes_files_upload.py` mixin | 存量热点 33→31；主方法可读性/可测性提升 |
 | 无自动架构门禁 | 新增 `tools/arch_check.py` + `tests/test_architecture.py` + CI 步骤 | R1–R5 违规/模块级循环直接红 |
 
-当前基线：**80 个模块、0 个模块级循环、arch check OK**。
+当前基线：**105 个模块、0 个模块级循环、arch check OK**。
 
 ## 6. 仍存架构债务（按优先级）
 
 1. **`TeamServer` 仍是域内编排中心**：密钥管理、build 注册、握手、任务分派、文件/流集中一处。
    后续可拆为 `KeyStore` / `BuildRegistry` / `HandshakeService` / `TaskService`，listeners 只依赖接口。
 2. **API 路由直接调用域模块**：`routes_builds`/`routes_files`/`routes_v2` 在 handler 内 import
-   builder/transfer/delivery；后续引入 service 层（`api → services → domain`）便于替换与单测。
+   builder/transfer；后续引入 service 层（`api → services → domain`）便于替换与单测。
 3. **`common/config.py` 混合 Config / BuildSpec / 校验**：可拆 `buildspec.py`、`validate.py`；
    当前保持兼容导出，暂未动。
 4. **`protocol_v4` 在函数内延迟 import `protocol.ProtocolError`**：为避免 common 内环的有意妥协；

@@ -27,7 +27,7 @@
 - 分块传输：`/api/xfer/*`
 - 实时桌面：`/api/desk/*`
 - 拓扑与中继候选：`GET /api/topology`、`GET /api/sessions/<id>/relay_candidates`
-- 现构建 / 投递：`/api/bootstrap`、`/api/deliver*`
+- 现构建：`/api/bootstrap`
 
 ## 连上之前
 
