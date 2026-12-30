@@ -37,7 +37,8 @@ try:
     os.environ["LOCALAPPDATA"] = os.path.join(TMP, "AppData", "Local")
 
     # --- OpenVPN：inline 账号密码 + 外部 auth-user-pass + remote ---
-    vpn_dir = os.path.join(appdata, "OpenVPN", "config")
+    vpn_dir = (os.path.join(appdata, "OpenVPN", "config") if os.name == "nt"
+               else os.path.join(TMP, ".config", "openvpn"))
     os.makedirs(vpn_dir, exist_ok=True)
     with open(os.path.join(vpn_dir, "corp.ovpn"), "w", encoding="utf-8") as fh:
         fh.write("client\nremote vpn.corp.example 1194 udp\nproto udp\n"
